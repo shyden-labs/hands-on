@@ -69,6 +69,22 @@ function updatedAt(now: Date): string {
   return `${date} at ${localTime(now).slice(11)} ${zone.replace(/^GMT\+7$/, 'WIB')}`;
 }
 
+/** Saves the log in order: work done without the AI is recorded later, with its own time in `at`. */
+function saveLog(file: string, log: Entry[]): void {
+  log.sort((a, b) => a.at.localeCompare(b.at));
+  writeFileSync(`${file}.new`, `[\n${log.map((entry) => JSON.stringify(entry)).join(',\n')}\n]\n`);
+  renameSync(`${file}.new`, file);
+}
+
+/** Wears a badge that has been won, or none. Returns what to say. */
+function wearBadge(file: string, id: string, badges: { id: string; name: string; on: string }[]): string {
+  const won = badges.filter((badge) => badge.on);
+  const chosen = won.find((badge) => badge.id === id);
+  if (id && !chosen) throw new Error(`badges won so far: ${won.map((badge) => badge.id).join(', ')}`);
+  writeFileSync(file, id);
+  return `Wearing ${chosen?.name ?? 'no badge'}`;
+}
+
 /**
  * Records the result in `args`, if there is one, then rebuilds the page. `root` holds the player's log and the page's
  * template; `logs` and `search` are where the AI keeps its own logs, and how to find the errors in one. Returns what to say.
@@ -86,10 +102,7 @@ export function record(to: { root: string; args: string[]; now: Date; logs: stri
   const added = adding ? parseResult(arg, stamp) : undefined;
   if (added) {
     log.push(added);
-    // Work done without the AI is given its own time with `at`, so the log is kept in order.
-    log.sort((a, b) => a.at.localeCompare(b.at));
-    writeFileSync(at('log.json.new'), `[\n${log.map((entry) => JSON.stringify(entry)).join(',\n')}\n]\n`);
-    renameSync(at('log.json.new'), at('log.json'));
+    saveLog(at('log.json'), log);
   }
 
   const logDays = [...new Set(log.map((entry) => entry.at.slice(0, 10)))];
@@ -107,13 +120,7 @@ export function record(to: { root: string; args: string[]; now: Date; logs: stri
   });
 
   const said: string[] = [];
-  if (wearing) {
-    const won = badges.filter((badge) => badge.on);
-    const chosen = won.find((badge) => badge.id === choice);
-    if (choice && !chosen) throw new Error(`badges won so far: ${won.map((badge) => badge.id).join(', ')}`);
-    writeFileSync(at('badge.txt'), choice);
-    said.push(`Wearing ${chosen?.name ?? 'no badge'}`);
-  }
+  if (wearing) said.push(wearBadge(at('badge.txt'), choice, badges));
 
   const data = JSON.stringify({
     ...p,
