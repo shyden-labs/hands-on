@@ -16,6 +16,8 @@
     "format:check": "prettier --check .",
     "build": "tsc --noEmit -p .",
     "workflow-lint": "node scripts/workflow-lint/build.ts && node scripts/workflow-lint/dist/lint.mjs",
+    "setup": "node setup.mjs",
+    "update": "node update.mjs",
     "prepare": "husky"
   },
   "devDependencies": {

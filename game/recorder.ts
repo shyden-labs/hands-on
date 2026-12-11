@@ -2,14 +2,13 @@
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { BADGES } from './badges.ts';
-import { playerCard } from './card.ts';
+import { playerCard, safe } from './card.ts';
 import { addResult, dayDetail } from './day.ts';
 import { DAY_TARGET, dayNumber, heldUntilChecked, LEVELS, progress, streakOf, TOP } from './engine.ts';
 import { localTime, markChecked, suspendedDays } from './limits.ts';
 import { ACHIEVEMENTS, LANGUAGES, TOPICS } from './list.ts';
 import { ART, artOf } from './medals.ts';
 import { pick } from './pick.ts';
-import { makePrompt } from './prompt.ts';
 import type { Entry, Grade, Scored } from './types.ts';
 
 const isOneOf = (list: readonly unknown[], value: unknown) => list.includes(value);
@@ -106,6 +105,7 @@ export function record(to: { root: string; args: string[]; now: Date; logs: stri
     saveLog(at('log.json'), log);
   }
 
+  const { name } = JSON.parse(read('player.json') || '{"name":"Player"}') as { name: string };
   const logDays = [...new Set(log.map((entry) => entry.at.slice(0, 10)))];
   if (checked) markChecked(at('limits.json'), today);
   const suspended = suspendedDays({ ...to, file: at('limits.json'), since: logDays[0] ?? today, today, logDays });
@@ -141,20 +141,21 @@ export function record(to: { root: string; args: string[]; now: Date; logs: stri
     held,
     built: dayNumber(stamp),
     zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-    prompt: makePrompt(),
+    name,
   }).replaceAll('<', String.raw`\u003c`);
   const picture = existsSync(at('photo.jpg')) ? `data:image/jpeg;base64,${readFileSync(at('photo.jpg')).toString('base64')}` : undefined;
   const photo = picture
-    ? `<img alt="Shyden" src="${picture}">`
-    : '<svg viewBox="0 0 100 100" role="img" aria-label="Shyden"><text x="50" y="66" text-anchor="middle">S</text></svg>';
+    ? `<img alt="${safe(name)}" src="${picture}">`
+    : `<svg viewBox="0 0 100 100" role="img" aria-label="${safe(name)}"><text x="50" y="66" text-anchor="middle">${safe(name.slice(0, 1))}</text></svg>`;
   const page = read('page.html')
+    .replaceAll('__NAME__', () => safe(name))
     .replace('__DATA__', () => data)
     .replace('/* __STREAK__ */', () => [streakOf, heldUntilChecked, addResult, dayDetail].map(String).join('\n'))
     .replace('__PHOTO__', () => photo);
   writeFileSync(at('index.html'), page);
   const wonOf = (grade: Grade) => p.achievements.filter((a) => a.on && a.grade === grade).length;
   const card = playerCard({
-    name: 'Shyden',
+    name,
     photo: picture,
     badge: badges.find((badge) => badge.id === read('badge.txt').trim()),
     coder: p.coder,
