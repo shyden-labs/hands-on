@@ -47,12 +47,13 @@ export async function setUp(wizard: Wizard): Promise<boolean> {
     return false;
   }
   const name = await askName(wizard);
+  const about = (await wizard.ask('A line about you, shown under your name (press Enter for none): ')).trim();
   const steps: [what: string, step: () => void][] = [
     ['Sign in to GitHub first, with: gh auth login. Checking it', () => run('gh', ['auth', 'status'])],
     [
       'Saving your name and time zone',
       () => {
-        write('player.json', `${JSON.stringify({ name, zone })}\n`);
+        write('player.json', `${JSON.stringify({ name, zone, ...(about && { about }) })}\n`);
       },
     ],
     [

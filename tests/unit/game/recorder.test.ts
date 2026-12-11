@@ -9,7 +9,7 @@ import { code, times } from './answers.ts';
 
 const NOW = new Date(2026, 11, 14, 10, 30);
 const PAGE =
-  '<title>__NAME__</title><h1>__NAME__</h1><main>__PHOTO__</main><script type="application/json">__DATA__</script><script>/* __STREAK__ */</script>';
+  '<title>__NAME__</title><h1>__NAME__</h1>__ABOUT__<main>__PHOTO__</main><script type="application/json">__DATA__</script><script>/* __STREAK__ */</script>';
 
 /** A player's folder: their results, and any other file they keep there. */
 function player(log: Entry[] | undefined, files: Record<string, string> = {}) {
@@ -26,6 +26,19 @@ const answer = (over: Partial<Entry> = {}) => {
 };
 /** What the built page was given to show. */
 const shown = (html: string): unknown => JSON.parse(/json">(.*?)<\/script>/s.exec(html)?.[1] ?? '');
+
+describe("the player's own line", () => {
+  it('shows the line from the player file, made safe', () => {
+    const p = player([], { 'player.json': '{"name":"Ada","about":"Builds <b>apps</b> & games"}' });
+    p.run();
+    expect(p.read('index.html')).toContain('<h1>Ada</h1><p class="lead">Builds &lt;b>apps&lt;/b> &amp; games</p>');
+  });
+  it('shows no line when the player has none', () => {
+    const p = player([], { 'player.json': '{"name":"Ada"}' });
+    p.run();
+    expect(p.read('index.html')).toContain('<h1>Ada</h1><main>');
+  });
+});
 
 describe('a page that can be edited', () => {
   it('knows its repository, and how to save there', () => {

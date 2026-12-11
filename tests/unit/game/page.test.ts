@@ -16,3 +16,7 @@ it('saves through GitHub alone, and no longer through a Claude artifact', () => 
   expect(page).not.toMatch(/window\.claude|_blob|profile\//);
   expect(page).not.toContain('id="link"');
 });
+it('says nothing about its player but what their own file says', () => {
+  expect(page).toContain('__ABOUT__');
+  expect(page).not.toMatch(/ShyTalk|Yawelo/);
+});

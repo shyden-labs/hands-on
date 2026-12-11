@@ -113,7 +113,7 @@ export function record(to: {
     saveLog(at('log.json'), log);
   }
 
-  const { name } = JSON.parse(read('player.json') || '{"name":"Player"}') as { name: string };
+  const { name, about: line = '' } = JSON.parse(read('player.json') || '{"name":"Player"}') as { name: string; about?: string };
   const logDays = [...new Set(log.map((entry) => entry.at.slice(0, 10)))];
   if (checked) markChecked(at('limits.json'), today);
   const suspended = suspendedDays({ ...to, file: at('limits.json'), since: logDays[0] ?? today, today, logDays });
@@ -159,6 +159,7 @@ export function record(to: {
     : `<svg viewBox="0 0 100 100" role="img" aria-label="${safe(name)}"><text x="50" y="66" text-anchor="middle">${safe(name.slice(0, 1))}</text></svg>`;
   const page = read('page.html')
     .replaceAll('__NAME__', () => safe(name))
+    .replace('__ABOUT__', () => (line ? `<p class="lead">${safe(line)}</p>` : ''))
     .replace('__DATA__', () => data)
     .replace('/* __STREAK__ */', () => [streakOf, heldUntilChecked, addResult, dayDetail, pageStore].map(String).join('\n'))
     .replace('__PHOTO__', () => photo);
