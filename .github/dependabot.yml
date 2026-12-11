@@ -1,0 +1,86 @@
+# Dependency updates for every ecosystem this repo carries, plus the Actions
+# themselves. Version updates are NOT inheritable org-wide -- only SECURITY
+# updates are -- so this file is mandatory in every repo and must be created
+# deliberately each time. Never assume an org setting covers it.
+# No updater names a target-branch: every pull request goes to the default branch, `main` once the
+# repository has one branch (design, Branching). Each waits 7 days before proposing a new version
+# (zizmor's dependabot-cooldown audit); security updates are not delayed.
+version: 2
+updates:
+  # The visual stand-in projects (shyden-labs/repo-template#333) lock their own @playwright/test, which names the
+  # Playwright image the visual check runs in, so they are read with the root.
+  - package-ecosystem: 'npm'
+    directories: ['/', '/tests/fixtures/ci/visual-*']
+    schedule:
+      interval: 'weekly'
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 10
+    groups:
+      # Vitest and @vitest/coverage-v8 must stay at one exact version
+      # (tests/unit/coverage-tool.test.ts), so they move in one pull request.
+      vitest:
+        patterns:
+          - 'vitest'
+          - '@vitest/*'
+      # @playwright/test moves in the root and both stand-ins in one pull request: `group-by: dependency-name`
+      # groups one dependency across an entry's directories (Dependabot's options reference).
+      playwright:
+        group-by: dependency-name
+        patterns:
+          - '@playwright/test'
+      # Dependabot scores groups rather than reading them in order, so the
+      # catch-all names what each pattern group holds, or a patch bump of one
+      # of them could land here alone.
+      patch-updates:
+        update-types:
+          - 'patch'
+        exclude-patterns:
+          - 'vitest'
+          - '@vitest/*'
+          - '@playwright/test'
+
+  - package-ecosystem: 'github-actions'
+    # `/` alone reads only .github/workflows and a root action.yml (Dependabot's options reference), so the
+    # SHA pins of local actions in .github/actions need their own entry.
+    directories: ['/', '/.github/actions/*']
+    schedule:
+      interval: 'weekly'
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 10
+    groups:
+      # CONFIGURED, not described. Dependabot treats actions/cache,
+      # actions/cache/restore and actions/cache/save as three dependencies, so
+      # ungrouped they arrive as three PRs, each moving one SHA while its
+      # siblings lag behind. ShyTalk shipped that bug as SHY-0226.
+      #
+      # Declaring it is not enough. Dependabot offers a package to every group
+      # that can hold it, and a group with no patterns outscores any wildcard,
+      # so order decides nothing (Shyden 2026-10-20). patch-updates excludes
+      # this group's pattern, so only this group can take a cache sub-path.
+      # tests/unit/supply-chain.test.ts checks every pattern group this way.
+      #
+      # It is declared here even though a new repo uses no sub-path actions
+      # yet, because the failure is silent on the day someone adds one.
+      actions-subpaths:
+        patterns:
+          - 'actions/cache*'
+      patch-updates:
+        update-types:
+          - 'patch'
+        exclude-patterns:
+          - 'actions/cache*'
+
+  # The exact Node CI runs (shyden-labs/repo-template#143): Dependabot opens one pull request per Node
+  # release, which alone goes red if the release warns. Majors are chosen.
+  - package-ecosystem: 'docker'
+    directory: '/docker/node'
+    schedule:
+      interval: 'weekly'
+    ignore:
+      - dependency-name: 'node'
+        update-types:
+          - 'version-update:semver-major'
+    cooldown:
+      default-days: 7
