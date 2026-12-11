@@ -245,5 +245,6 @@ meet it; a framework's own checker meets it where the template's tool cannot see
 | `typecheck` | `checks.yml` | Every type error in every source file the project ships, framework files included. | `tsc --noEmit -p . && tsc --noEmit -p tests/fixtures/ci` (the browser-test stand-ins are their own project, with DOM types) |
 | `test:coverage` | `checks.yml` | Every failing unit test, and coverage under the project's one overall threshold; it writes `coverage/lcov.info`. | `vitest run --config vitest.unit.config.ts --coverage.enabled` |
 | `test:integration` | `checks.yml` | Every failing integration test: tests that start real processes or local servers, with nothing outside the runner. | `vitest run --config vitest.integration.config.ts` |
+| `test:e2e` | browser.yml | Checks the page in a real browser, in light and dark |
 | `test:visual` | `visual.yml` | Every page that no longer matches its committed baseline, compared in the Playwright image of the project's locked `@playwright/test`. `--update-snapshots=all` must rewrite them (visual-capture.yml passes it). | `playwright test` over the project's visual suite |
 | `workflow-lint` | `workflow-lint.yml` | Every finding from GitHub's workflow checker, shellcheck and zizmor, and a stale lockfile. | `node scripts/workflow-lint/build.ts && node scripts/workflow-lint/dist/lint.mjs`, copied as is. |

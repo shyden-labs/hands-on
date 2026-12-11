@@ -35,6 +35,12 @@ jobs:
     secrets:
       sonar-token: ${{ secrets.SONAR_TOKEN }}
 
+  # The page in a real browser.
+  browser:
+    permissions:
+      contents: read
+    uses: $/.github/workflows/browser.yml
+
   # GitHub's checker and shellcheck, zizmor and the lockfile check, on every workflow and action.
   workflow-lint:
     permissions:
