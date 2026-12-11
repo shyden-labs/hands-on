@@ -2742,10 +2742,7 @@
           i.src = url;
         };
         const use = (n) => (window.claude?.use ? window.claude.use(n).catch(() => null) : Promise.resolve(null));
-        const connect = async () => {
-          const [db, assets] = await Promise.all([use('db'), use('assets')]);
-          if (!db || !assets) compareHere();
-          if (!db) return;
+        const savedProfile = async (db) => {
           try {
             const snap = await db.doc('profile/badge').get();
             if (snap.exists) {
@@ -2757,7 +2754,8 @@
             const snap = await db.doc('profile/photo').get();
             if (snap.exists) photo('/_blob/' + encodeURIComponent(snap.data().id));
           } catch {}
-          if (!assets) return;
+        };
+        const ownersTools = async (db) => {
           // The owner's last look is kept with the page, so it is the same on every device.
           try {
             const d = db.doc('profile/seen'),
@@ -2776,8 +2774,23 @@
           }
           wear = (id) => db.doc('profile/badge').set({ id, at: new Date().toISOString() });
           badges();
+        };
+        const connect = async () => {
+          const [db, assets] = await Promise.all([use('db'), use('assets')]);
+          if (!db || !assets) compareHere();
+          // Away from Claude nothing can be saved here, so the owner opens the page at #picture and downloads the picture instead.
+          const here = !db && location.hash === '#picture';
+          if (!db && !here) return;
+          if (db) await savedProfile(db);
+          if (!assets && !here) return;
+          if (db) await ownersTools(db);
           $('edit').hidden = false;
           const say = (t) => ($('said').textContent = t);
+          $('form')
+            .querySelectorAll('label[for="link"], .row')
+            .forEach((el) => {
+              el.hidden = here;
+            });
           $('open').onclick = () => {
             $('form').hidden = !$('form').hidden;
           };
@@ -2906,9 +2919,20 @@
             $('cropSaid').textContent = 'Saving the picture…';
             try {
               const blob = await new Promise((ok, no) =>
-                  cv.toBlob((b) => (b ? ok(b) : no(new Error('it could not be saved as a picture.'))), 'image/jpeg', 0.9),
-                ),
-                a = await assets.upload(blob);
+                cv.toBlob((b) => (b ? ok(b) : no(new Error('it could not be saved as a picture.'))), 'image/jpeg', 0.9),
+              );
+              if (here) {
+                const link = document.createElement('a');
+                link.href = URL.createObjectURL(blob);
+                link.download = 'photo.jpg';
+                link.click();
+                $('crop').close();
+                say('Downloaded photo.jpg. Move it into the hands-on folder, then run: node record.mjs --publish');
+                $('form').hidden = true;
+                $('keep').disabled = false;
+                return;
+              }
+              const a = await assets.upload(blob);
               await db.doc('profile/photo').set({ id: a.id, at: new Date().toISOString() });
               photo(a.url);
               $('crop').close();

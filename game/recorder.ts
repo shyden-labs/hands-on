@@ -2,6 +2,7 @@
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { BADGES } from './badges.ts';
+import { playerCard } from './card.ts';
 import { addResult, dayDetail } from './day.ts';
 import { DAY_TARGET, dayNumber, heldUntilChecked, LEVELS, progress, streakOf, TOP } from './engine.ts';
 import { localTime, markChecked, suspendedDays } from './limits.ts';
@@ -9,7 +10,7 @@ import { ACHIEVEMENTS, LANGUAGES, TOPICS } from './list.ts';
 import { ART, artOf } from './medals.ts';
 import { pick } from './pick.ts';
 import { makePrompt } from './prompt.ts';
-import type { Entry, Scored } from './types.ts';
+import type { Entry, Grade, Scored } from './types.ts';
 
 const isOneOf = (list: readonly unknown[], value: unknown) => list.includes(value);
 
@@ -69,6 +70,22 @@ function updatedAt(now: Date): string {
   return `${date} at ${localTime(now).slice(11)} ${zone.replace(/^GMT\+7$/, 'WIB')}`;
 }
 
+/** Saves the log in order: work done without the AI is recorded later, with its own time in `at`. */
+function saveLog(file: string, log: Entry[]): void {
+  log.sort((a, b) => a.at.localeCompare(b.at));
+  writeFileSync(`${file}.new`, `[\n${log.map((entry) => JSON.stringify(entry)).join(',\n')}\n]\n`);
+  renameSync(`${file}.new`, file);
+}
+
+/** Wears a badge that has been won, or none. Returns what to say. */
+function wearBadge(file: string, id: string, badges: { id: string; name: string; on: string }[]): string {
+  const won = badges.filter((badge) => badge.on);
+  const chosen = won.find((badge) => badge.id === id);
+  if (id && !chosen) throw new Error(`badges won so far: ${won.map((badge) => badge.id).join(', ')}`);
+  writeFileSync(file, id);
+  return `Wearing ${chosen?.name ?? 'no badge'}`;
+}
+
 /**
  * Records the result in `args`, if there is one, then rebuilds the page. `root` holds the player's log and the page's
  * template; `logs` and `search` are where the AI keeps its own logs, and how to find the errors in one. Returns what to say.
@@ -78,17 +95,15 @@ export function record(to: { root: string; args: string[]; now: Date; logs: stri
   const read = (name: string) => (existsSync(at(name)) ? readFileSync(at(name), 'utf8') : '');
   const stamp = localTime(to.now);
   const today = stamp.slice(0, 10);
-  const [arg] = to.args;
+  const [arg, choice = ''] = to.args;
   const checked = arg === '--checked';
-  const adding = arg !== undefined && !checked;
+  const wearing = arg === '--badge';
+  const adding = arg !== undefined && !checked && !wearing && arg !== '--publish';
   const log = JSON.parse(read('log.json') || '[]') as Entry[];
   const added = adding ? parseResult(arg, stamp) : undefined;
   if (added) {
     log.push(added);
-    // Work done without the AI is given its own time with `at`, so the log is kept in order.
-    log.sort((a, b) => a.at.localeCompare(b.at));
-    writeFileSync(at('log.json.new'), `[\n${log.map((entry) => JSON.stringify(entry)).join(',\n')}\n]\n`);
-    renameSync(at('log.json.new'), at('log.json'));
+    saveLog(at('log.json'), log);
   }
 
   const logDays = [...new Set(log.map((entry) => entry.at.slice(0, 10)))];
@@ -104,6 +119,9 @@ export function record(to: { root: string; args: string[]; now: Date; logs: stri
     );
     return { ...badge, on, what, have, goal, medal: name };
   });
+
+  const said: string[] = [];
+  if (wearing) said.push(wearBadge(at('badge.txt'), choice, badges));
 
   const data = JSON.stringify({
     ...p,
@@ -125,16 +143,29 @@ export function record(to: { root: string; args: string[]; now: Date; logs: stri
     zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     prompt: makePrompt(),
   }).replaceAll('<', String.raw`\u003c`);
-  const photo = existsSync(at('photo.jpg'))
-    ? `<img alt="Shyden" src="data:image/jpeg;base64,${readFileSync(at('photo.jpg')).toString('base64')}">`
+  const picture = existsSync(at('photo.jpg')) ? `data:image/jpeg;base64,${readFileSync(at('photo.jpg')).toString('base64')}` : undefined;
+  const photo = picture
+    ? `<img alt="Shyden" src="${picture}">`
     : '<svg viewBox="0 0 100 100" role="img" aria-label="Shyden"><text x="50" y="66" text-anchor="middle">S</text></svg>';
   const page = read('page.html')
     .replace('__DATA__', () => data)
     .replace('/* __STREAK__ */', () => [streakOf, heldUntilChecked, addResult, dayDetail].map(String).join('\n'))
     .replace('__PHOTO__', () => photo);
   writeFileSync(at('index.html'), page);
+  const wonOf = (grade: Grade) => p.achievements.filter((a) => a.on && a.grade === grade).length;
+  const card = playerCard({
+    name: 'Shyden',
+    photo: picture,
+    badge: badges.find((badge) => badge.id === read('badge.txt').trim()),
+    coder: p.coder,
+    xp: p.xp,
+    level: p.level,
+    stage: pick(LEVELS, p.level - 1).stage,
+    streak: streak.run,
+    medals: { bronze: wonOf('bronze'), silver: wonOf('silver'), gold: wonOf('gold'), platinum: wonOf('platinum') },
+  });
+  writeFileSync(at('card.svg'), card);
 
-  const said: string[] = [];
   const last = p.entries.at(-1);
   if (added && last) {
     said.push(...celebrations(last, { title: p.coder.title, streak: streak.run }));

@@ -109,6 +109,42 @@ describe('the built page', () => {
   });
 });
 
+it('only rebuilds the page when asked to publish', () => {
+  const p = player([code()]);
+  p.run('--publish');
+  expect(JSON.parse(p.read('log.json'))).toHaveLength(1);
+});
+
+describe('choosing a badge', () => {
+  const chosen = () => player([code()]);
+  it('wears one that has been won', () => {
+    const p = chosen();
+    expect(p.run('--badge', 'first-light')).toContain('Wearing First Light');
+    expect(shown(p.read('index.html'))).toMatchObject({ worn: 'first-light' });
+  });
+  it('takes it off again', () => {
+    const p = chosen();
+    p.run('--badge', 'first-light');
+    expect(p.run('--badge')).toContain('Wearing no badge');
+    expect(shown(p.read('index.html'))).toMatchObject({ worn: '' });
+  });
+  it.each(['crown', 'nonsense'])('refuses %s, which has not been won', (id) => {
+    const p = chosen();
+    expect(() => p.run('--badge', id)).toThrow('badges won so far: first-light');
+    expect(existsSync(join(p.root, 'badge.txt'))).toBe(false);
+  });
+});
+
+it('draws the player card, with the picture, the badge and the medals won', () => {
+  const p = player(times(3), { 'photo.jpg': 'x', 'badge.txt': 'first-light' });
+  p.run();
+  const card = p.read('card.svg');
+  expect(card).toContain('>Shyden<');
+  expect(card).toContain('data:image/jpeg;base64,eA==');
+  expect(card).toContain('data:image/svg+xml;base64,');
+  expect(card).toContain('>2 of 50, Copyist<');
+});
+
 describe('suspended days', () => {
   const limits = (...days: string[]) => ({
     'limits.json': JSON.stringify({ looked: 0, days: Object.fromEntries(days.map((day) => [day, 'waiting'])) }),

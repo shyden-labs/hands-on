@@ -1,0 +1,101 @@
+# The public page. Its code is the newest release's; its results are the results branch's, where each result recorded
+# is sent. Recording a result runs this with no approval. A new version of the page goes live only when it is started
+# by hand naming its release, and then waits for approval in the prod environment.
+name: pages
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: The release to put live, such as v0.1.0. Empty rebuilds the live one with the newest results.
+        type: string
+        default: ''
+
+permissions: {}
+
+# One at a time, and only the newest waits: every run builds from the newest results.
+concurrency:
+  group: pages-${{ inputs.release != '' && 'release' || 'results' }}
+  cancel-in-progress: false
+
+jobs:
+  approve:
+    if: inputs.release != ''
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    environment: prod
+    permissions:
+      contents: write # marks the release as the live one
+    steps:
+      - name: Make it the live release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE: ${{ inputs.release }}
+        run: gh release edit "$RELEASE" --repo "$GITHUB_REPOSITORY" --prerelease=false --latest
+
+  build:
+    needs: approve
+    # Runs when nothing needed approving; never after an approval that failed or was refused.
+    if: ${{ !cancelled() && (needs.approve.result == 'success' || inputs.release == '') }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Find the live release
+        id: live
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # Anything but a version stops here, so the page's code is never taken from a branch by mistake.
+        run: |
+          tag="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)"
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::The live release is not a version: $tag"; exit 1; }
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: refs/tags/${{ steps.live.outputs.tag }}
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: refs/heads/results
+          path: results
+          persist-credentials: false
+      - name: Read the exact Node version
+        id: node
+        run: |
+          version="$(sed -nE 's/^FROM node:([0-9]+\.[0-9]+\.[0-9]+)$/\1/p' docker/node/Dockerfile)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v7.2.0
+        timeout-minutes: 5
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+          package-manager-cache: false
+      - name: Build the page
+        env:
+          TZ: ${{ vars.PLAYER_TIME_ZONE }}
+        run: |
+          # Only the player's own files (RESULTS in game/publish.ts), so the results branch can never replace any code.
+          for file in badge.txt limits.json log.json photo.jpg; do
+            if [ -f "results/$file" ] && [ ! -L "results/$file" ]; then cp "results/$file" .; fi
+          done
+          rm -rf results
+          node record.mjs
+          mkdir site
+          cp index.html card.svg site/
+      - uses: actions/upload-pages-artifact@v5.0.0
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployed.outputs.page_url }}
+    permissions:
+      pages: write
+      id-token: write # proves to Pages which workflow is deploying
+    steps:
+      - id: deployed
+        uses: actions/deploy-pages@v5.0.1
