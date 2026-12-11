@@ -56,7 +56,7 @@ format. It needs no API key of its own.
 
 | Assistant | How to add it | Tested |
 | --- | --- | --- |
-| Claude Code | Copy `skills/hands-on` into `~/.claude/skills/` | The rules, yes; this file, not yet |
+| Claude Code | Copy `skills/hands-on` into `~/.claude/skills/` | Yes                              |
 | Aider | `aider --read skills/hands-on/SKILL.md` | Not yet |
 | Any other that reads Agent Skills | Copy `skills/hands-on` into its skills folder | Not yet |
 
