@@ -133,7 +133,7 @@ const SCENES = {
       `<path d="M28 100a72 20 0 0 1 144 0" fill="none" stroke="${a}" stroke-width="9" opacity=".85"/><path d="M44 100a56 14 0 0 1 112 0" fill="none" stroke="#fff" stroke-width="3" opacity=".6"/>${ball(100, 100, 40, '#fff0d0', b)}<path d="M62 88q38 10 76 0M60 104q40 12 80 0M66 120q34 8 68 0" fill="none" stroke="#0002" stroke-width="6"/><path d="M28 100a72 20 0 0 0 144 0" fill="none" stroke="${a}" stroke-width="9"/><path d="M44 100a56 14 0 0 0 112 0" fill="none" stroke="#fff" stroke-width="3" opacity=".8"/>`,
     ),
   frost: ({ a }: Paint) =>
-    `${glow(100, 100, 74, a, 0.8)}${ball(100, 100, 46, '#fff', '#3a8fd8')}<path d="M62 92l20 8 8 18 22-6 12 14M96 56l6 22 20 6 4 20M70 128l18-10" fill="none" stroke="#eafaff" stroke-width="3" stroke-linejoin="round"/>${times(6, (i) => turn(i * 60, `<path d="M100 100V62M100 76l-9-9M100 76l9-9" stroke="#fff" stroke-width="4" stroke-linecap="round" fill="none"/>`))}`,
+    `${glow(100, 100, 74, a, 0.8)}${ball(100, 100, 46, '#fff', '#3a8fd8')}<path d="M62 92l20 8 8 18 22-6 12 14M96 56l6 22 20 6 4 20M70 128l18-10" fill="none" stroke="#eafaff" stroke-width="3" stroke-linejoin="round"/>${times(6, (i) => turn(i * 60, '<path d="M100 100V62M100 76l-9-9M100 76l9-9" stroke="#fff" stroke-width="4" stroke-linecap="round" fill="none"/>'))}`,
   meteors: ({ a, b }: Paint) =>
     times(6, (i) => {
       const x = pick([70, 122, 150, 52, 104, 136], i),

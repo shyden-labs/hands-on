@@ -62,8 +62,6 @@ function medalList() {
     .join(', ');
   lines.push(
     `- **One card for each language** (${LANGUAGES.join(', ')}; swap in what the learner uses): get N pieces of it right. N = ${each}. The first is "First <language>"; the rest are "<language>" and then, in order: ${PATTERN.slice(1).join(', ')}.`,
-  );
-  lines.push(
     [
       `- **One card for each skill**: get N of it right, with the same numbers. The skills, with the word their medals are named after: `,
       TOPICS.map(([id, title, , , theme]) => `${title} (\`${id}\`, "${theme}")`).join('; '),
