@@ -11,5 +11,5 @@ it('gives no hidden medal away in the source: not its name, not its meaning', ()
   const told = ACHIEVEMENTS.filter((a) => a.hidden).flatMap((a) => [`'${a.name}'`, `"${a.name}"`, a.what]);
   // Counted, not listed: a failure must not print what it found.
   expect(told).toHaveLength(90);
-  expect(told.filter((words) => source.includes(words)).length).toBe(0);
+  expect(told.filter((words) => source.includes(words)).map(() => 'told')).toHaveLength(0);
 });

@@ -103,8 +103,7 @@ export type Held = Record<number, string>;
  */
 export function streakOf(days: Days, today: number, target = 3, held: Held = {}) {
   const s = { run: 0, best: 0, freezes: 0, earned: 0, used: 0, broken: 0, frozen: [] as number[], held: [] as number[] };
-  let first = today + 1;
-  for (const d of Object.keys(days).map(Number)) if (d < first) first = d;
+  const first = Math.min(today + 1, ...Object.keys(days).map(Number));
   for (let d = first; d <= today; d++) {
     if ((days[d] ?? 0) >= target) {
       s.run++;
@@ -218,65 +217,91 @@ export function progress(log: Entry[], held: Held = {}) {
   const recent: (string | undefined)[] = [];
   const lineCounts: Record<string, number> = {};
 
-  /** Counts a right answer. Returns whether it is the one that makes the day count. */
-  const win = (e: Entry, day: string, facts: Facts): boolean => {
-    // `up` marks a piece from the first rules, when one right answer was enough.
+  /** Moves the difficulty up after enough right answers at it. `up` marks a piece from the first rules, when one was enough. */
+  const climb = (e: Entry) => {
     if (level < TOP && (++here === TO_MOVE_UP || e.up)) {
       level++;
       here = 0;
     }
-    const { lines = 0, blanks = 0, topics = [] } = e;
     m.bestLevel = Math.max(m.bestLevel, level);
+  };
+
+  /** Counts what one right answer was made of. */
+  const countAnswer = (e: Entry) => {
+    const { lines = 0, blanks = 0, topics = [] } = e;
     m.wins++;
     m.run++;
     m.bestRun = Math.max(m.bestRun, m.run);
-    if (missed) m.comebacks++;
+    m.comebacks += Number(missed);
     missed = false;
     m.lines += lines;
     m.blanks += blanks;
+    m.biggest = Math.max(m.biggest, lines);
     add(m.language, String(e.language));
     m.languages = Object.keys(m.language).length;
     projects.add(e.project);
     m.projects = projects.size;
     for (const t of topics) add(m.topic, t);
-    if (e.alternative) m.alternatives++;
-    if (e.alternative === 'mine') m.keptMine++;
-    if (e.alternative === 'claude') m.keptClaude++;
+    m.skills = Object.keys(m.topic).length;
+    m.alternatives += Number(Boolean(e.alternative));
+    m.keptMine += Number(e.alternative === 'mine');
+    m.keptClaude += Number(e.alternative === 'claude');
+  };
+
+  /** Starts a day's counts at its first right answer. */
+  const startDay = (day: string, facts: Facts) => {
+    if (day === lastDay) return;
+    const date = new Date(`${day}T00:00Z`);
+    m.days++;
+    mixToday = new Set();
+    langToday = new Set();
+    add(m.perMonth, date.getUTCMonth());
+    add(m.perDay, date.getUTCDay());
+    if (lastDay) {
+      facts['gap'] = dayNumber(day) - dayNumber(lastDay);
+      facts['dayBefore'] = days[dayNumber(lastDay)];
+    }
+    today = 0;
+    lastDay = day;
+  };
+
+  /** Counts when one right answer came. */
+  const countWhen = (e: Entry, day: string) => {
     const date = new Date(`${day}T00:00Z`);
     const hour = Number(e.at.slice(11, 13));
     const weekday = date.getUTCDay();
     const n = dayNumber(day);
-    if (day !== lastDay) {
-      m.days++;
-      mixToday = new Set();
-      langToday = new Set();
-      add(m.perMonth, date.getUTCMonth());
-      if (lastDay) {
-        facts['gap'] = n - dayNumber(lastDay);
-        facts['dayBefore'] = days[dayNumber(lastDay)];
-      }
-      add(m.perDay, weekday);
-      today = 0;
-      lastDay = day;
-    }
     m.bestDay = Math.max(m.bestDay, ++today);
     days[n] = today;
-    m.biggest = Math.max(m.biggest, lines);
-    m.skills = Object.keys(m.topic).length;
     langToday.add(e.language);
     m.langDay = Math.max(m.langDay, langToday.size);
-    if (hour < 9) m.mornings++;
-    const minute = Date.parse(`${e.at.slice(0, 16)}Z`) / 60_000;
+    for (const t of e.topics ?? []) mixToday.add(t);
+    m.skillMix = Math.max(m.skillMix, mixToday.size);
+    m.mornings += Number(hour < 9);
     hoursToday.push(hour);
-    first ||= day;
+    clock.add(hour);
+    m.clock = clock.size;
+    m.times.add(e.at.slice(11, 16));
+    for (const [id, , , within] of HOURS) if (within(hour)) m.hours.add(id);
+    m.weekdays.add(weekday);
+    m.months.add(date.getUTCMonth());
+    m.dates.add(day.slice(5));
+    m.friday13 ||= weekday === 5 && day.endsWith('-13');
+    m.weekends += Number(today === 1 && weekday === 0 && Boolean(days[n - 1]));
+  };
+
+  /** Gathers the facts of one right answer that the hidden medals may ask about. */
+  const gather = (e: Entry, day: string, facts: Facts) => {
+    const minute = Date.parse(`${e.at.slice(0, 16)}Z`) / 60_000;
     const sameLines = add(lineCounts, String(e.lines));
+    first ||= day;
     recent.push(e.language);
     if (recent.length > 10) recent.shift();
     const mix = (k: number) => (recent.length >= k ? new Set(recent.slice(-k)).size : undefined);
     Object.assign(facts, {
       clock: e.at.slice(11, 16),
-      hour,
-      weekday,
+      hour: Number(e.at.slice(11, 13)),
+      weekday: new Date(`${day}T00:00Z`).getUTCDay(),
       date: day.slice(5),
       today,
       missesToday,
@@ -295,73 +320,66 @@ export function progress(log: Entry[], held: Held = {}) {
       kept: e.alternative && `${lastAlt} ${e.alternative}`,
       years: day.slice(5) === first.slice(5) ? Number(day.slice(0, 4)) - Number(first.slice(0, 4)) : undefined,
     });
-    if (e.alternative) lastAlt = e.alternative;
+    lastAlt = e.alternative ?? lastAlt;
     prev = minute;
     missRun = 0;
-    clock.add(hour);
-    m.clock = clock.size;
-    for (const t of topics) mixToday.add(t);
-    m.skillMix = Math.max(m.skillMix, mixToday.size);
-    m.times.add(e.at.slice(11, 16));
-    for (const [id, , , within] of HOURS) if (within(hour)) m.hours.add(id);
-    m.weekdays.add(weekday);
-    m.months.add(date.getUTCMonth());
-    m.dates.add(day.slice(5));
-    if (weekday === 5 && day.endsWith('-13')) m.friday13 = true;
-    if (today === 1 && weekday === 0 && days[n - 1]) m.weekends++;
-    if (today === DAY_TARGET * 2) m.doubles++;
-    if (today !== DAY_TARGET) return false;
-    m.active++;
-    if (missDay !== day) m.flawless++;
-    const hit = (d: number) => (days[d] ?? 0) >= DAY_TARGET;
-    if (weekday === 0 && [1, 2, 3, 4, 5, 6].every((k) => hit(n - k))) m.weeks++;
+  };
+
+  /** Counts a day whose target has just been met. */
+  const meetTarget = (day: string) => {
+    const date = new Date(`${day}T00:00Z`);
+    const n = dayNumber(day);
     const dom = date.getUTCDate();
-    const lastOfMonth = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), dom + 1)).getUTCDate() === 1;
-    if (lastOfMonth && Array.from({ length: dom }, (_, k) => n - k).every(hit)) m.fullMonths++;
+    const hit = (d: number) => (days[d] ?? 0) >= DAY_TARGET;
+    const allHit = (length: number) => Array.from({ length }, (_, k) => n - k).every(hit);
+    const tomorrow = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), dom + 1));
+    m.active++;
+    m.flawless += Number(missDay !== day);
+    m.weeks += Number(date.getUTCDay() === 0 && allHit(7));
+    m.fullMonths += Number(tomorrow.getUTCDate() === 1 && allHit(dom));
     const st = streakOf(days, n, DAY_TARGET, held);
     m.streak = Math.max(m.streak, st.run);
     m.freezesEarned = st.earned;
     m.freezesUsed = st.used;
-    if (st.broken && st.run === 7) m.again++;
-    return true;
+    m.again += Number(st.broken > 0 && st.run === 7);
   };
 
-  const entries = log.map((e): Scored => {
-    const before = level;
-    const coderBefore = m.coder;
-    const day = e.at.slice(0, 10);
-    const coded = e.kind !== 'action';
-    const facts: Facts = { right: coded ? e.ok : undefined, from: before };
-    if (day !== entryDay) {
-      entryDay = day;
-      moved = new Set();
-      hoursToday = [];
-      missesToday = 0;
-    }
-    const counts = coded && e.at >= COMBO_FROM;
+  /** Counts a right answer. Returns whether it is the one that makes the day count. */
+  const win = (e: Entry, day: string, facts: Facts): boolean => {
+    climb(e);
+    countAnswer(e);
+    startDay(day, facts);
+    countWhen(e, day);
+    gather(e, day, facts);
+    m.doubles += Number(today === DAY_TARGET * 2);
+    if (today === DAY_TARGET) meetTarget(day);
+    return today === DAY_TARGET;
+  };
+
+  /** Counts a wrong answer. */
+  const miss = (day: string) => {
+    level = Math.max(1, level - 1);
+    here = 0;
+    m.misses++;
+    m.run = 0;
+    missed = true;
+    missDay = day;
+    missRun++;
+    missesToday++;
+  };
+
+  /** The XP one entry earns. A combo adds to it, and only ever to an answer that was not shown. */
+  const earn = (e: Entry): number => {
+    if (e.kind === 'action') return e.ok ? 5 : 0;
+    const counts = e.at >= COMBO_FROM;
     const bonus = counts && !e.given ? comboBonus(combo) : 0;
-    const worth = coded ? Math.round((e.given ? 1 : 10) * level * (1 + bonus / 100)) : 5;
-    const xp = e.ok ? worth : 0;
-    if (counts) combo = e.ok ? combo + (e.given ? 0 : 1) : 0;
-    m.xp += xp;
-    m.coder = coderAt(m.xp).n;
-    let streakDay = false;
-    if (!coded) {
-      if (e.ok) m.actions++;
-    } else if (e.ok) {
-      streakDay = win(e, day, facts);
-    } else {
-      level = Math.max(1, level - 1);
-      here = 0;
-      m.misses++;
-      m.run = 0;
-      missed = true;
-      missDay = day;
-      missRun++;
-      missesToday++;
-    }
-    if (coded && level !== before) moved.add(Math.sign(level - before));
-    Object.assign(facts, { to: level, best: m.bestLevel, xp, xpTotal: m.xp, moves: moved.size, earned: 0 });
+    const base = e.given ? 1 : 10;
+    if (counts) combo = e.ok ? combo + Number(!e.given) : 0;
+    return e.ok ? Math.round(base * level * (1 + bonus / 100)) : 0;
+  };
+
+  /** The medals won by what has just been counted. */
+  const award = (day: string, facts: Facts): typeof ACHIEVEMENTS => {
     const find = () => {
       for (const { when } of secret) if (holds(when, facts)) m.found.add(when);
       secret = secret.filter(({ when }) => !m.found.has(when));
@@ -379,6 +397,30 @@ export function progress(log: Entry[], held: Held = {}) {
       find();
       m.badges = BADGES.filter((b) => on.has(b.needs)).length;
     }
+    return earned;
+  };
+
+  const entries = log.map((e): Scored => {
+    const before = level;
+    const coderBefore = m.coder;
+    const day = e.at.slice(0, 10);
+    const coded = e.kind !== 'action';
+    const facts: Facts = { right: coded ? e.ok : undefined, from: before };
+    if (day !== entryDay) {
+      entryDay = day;
+      moved = new Set();
+      hoursToday = [];
+      missesToday = 0;
+    }
+    const xp = earn(e);
+    m.xp += xp;
+    m.coder = coderAt(m.xp).n;
+    const streakDay = coded && e.ok && win(e, day, facts);
+    if (coded && !e.ok) miss(day);
+    if (!coded && e.ok) m.actions++;
+    if (coded && level !== before) moved.add(Math.sign(level - before));
+    Object.assign(facts, { to: level, best: m.bestLevel, xp, xpTotal: m.xp, moves: moved.size, earned: 0 });
+    const earned = award(day, facts);
     return {
       ...e,
       xp,

@@ -2,7 +2,7 @@
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { BADGES } from './badges.ts';
-import { dayDetail } from './day.ts';
+import { addResult, dayDetail } from './day.ts';
 import { DAY_TARGET, dayNumber, heldUntilChecked, LEVELS, progress, streakOf, TOP } from './engine.ts';
 import { localTime, markChecked, suspendedDays } from './limits.ts';
 import { ACHIEVEMENTS, LANGUAGES, TOPICS } from './list.ts';
@@ -53,7 +53,7 @@ export function celebrations(last: Change, now: { title: string; streak: number 
 
 /** What to say about suspended days: to ask about work on those gone by, or that today's streak is safe. */
 function aboutSuspended(waiting: string[], today: string): string[] {
-  const past = waiting.filter((day) => day < today).sort();
+  const past = waiting.filter((day) => day < today).sort((a, b) => a.localeCompare(b));
   if (past.length) {
     return [
       `CHECK FOR WORK DONE WITHOUT THE AI: suspended on ${past.join(', ')}. Ask, review and record it (with its own "at"), then run record.mjs --checked`,
@@ -124,13 +124,13 @@ export function record(to: { root: string; args: string[]; now: Date; logs: stri
     built: dayNumber(stamp),
     zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     prompt: makePrompt(),
-  }).replaceAll('<', '\\u003c');
+  }).replaceAll('<', String.raw`\u003c`);
   const photo = existsSync(at('photo.jpg'))
     ? `<img alt="Shyden" src="data:image/jpeg;base64,${readFileSync(at('photo.jpg')).toString('base64')}">`
     : '<svg viewBox="0 0 100 100" role="img" aria-label="Shyden"><text x="50" y="66" text-anchor="middle">S</text></svg>';
   const page = read('page.html')
     .replace('__DATA__', () => data)
-    .replace('__STREAK__', () => [streakOf, heldUntilChecked, dayDetail].map(String).join('\n'))
+    .replace('/* __STREAK__ */', () => [streakOf, heldUntilChecked, addResult, dayDetail].map(String).join('\n'))
     .replace('__PHOTO__', () => photo);
   writeFileSync(at('index.html'), page);
 
