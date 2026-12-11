@@ -109,6 +109,26 @@ describe('the built page', () => {
   });
 });
 
+describe('choosing a badge', () => {
+  const chosen = () => player([code()]);
+  it('wears one that has been won', () => {
+    const p = chosen();
+    expect(p.run('--badge', 'first-light')).toContain('Wearing First Light');
+    expect(shown(p.read('index.html'))).toMatchObject({ worn: 'first-light' });
+  });
+  it('takes it off again', () => {
+    const p = chosen();
+    p.run('--badge', 'first-light');
+    expect(p.run('--badge')).toContain('Wearing no badge');
+    expect(shown(p.read('index.html'))).toMatchObject({ worn: '' });
+  });
+  it.each(['crown', 'nonsense'])('refuses %s, which has not been won', (id) => {
+    const p = chosen();
+    expect(() => p.run('--badge', id)).toThrow('badges won so far: first-light');
+    expect(existsSync(join(p.root, 'badge.txt'))).toBe(false);
+  });
+});
+
 describe('suspended days', () => {
   const limits = (...days: string[]) => ({
     'limits.json': JSON.stringify({ looked: 0, days: Object.fromEntries(days.map((day) => [day, 'waiting'])) }),

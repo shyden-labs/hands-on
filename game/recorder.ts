@@ -78,9 +78,10 @@ export function record(to: { root: string; args: string[]; now: Date; logs: stri
   const read = (name: string) => (existsSync(at(name)) ? readFileSync(at(name), 'utf8') : '');
   const stamp = localTime(to.now);
   const today = stamp.slice(0, 10);
-  const [arg] = to.args;
+  const [arg, choice = ''] = to.args;
   const checked = arg === '--checked';
-  const adding = arg !== undefined && !checked;
+  const wearing = arg === '--badge';
+  const adding = arg !== undefined && !checked && !wearing;
   const log = JSON.parse(read('log.json') || '[]') as Entry[];
   const added = adding ? parseResult(arg, stamp) : undefined;
   if (added) {
@@ -104,6 +105,15 @@ export function record(to: { root: string; args: string[]; now: Date; logs: stri
     );
     return { ...badge, on, what, have, goal, medal: name };
   });
+
+  const said: string[] = [];
+  if (wearing) {
+    const won = badges.filter((badge) => badge.on);
+    const chosen = won.find((badge) => badge.id === choice);
+    if (choice && !chosen) throw new Error(`badges won so far: ${won.map((badge) => badge.id).join(', ')}`);
+    writeFileSync(at('badge.txt'), choice);
+    said.push(`Wearing ${chosen?.name ?? 'no badge'}`);
+  }
 
   const data = JSON.stringify({
     ...p,
@@ -134,7 +144,6 @@ export function record(to: { root: string; args: string[]; now: Date; logs: stri
     .replace('__PHOTO__', () => photo);
   writeFileSync(at('index.html'), page);
 
-  const said: string[] = [];
   const last = p.entries.at(-1);
   if (added && last) {
     said.push(...celebrations(last, { title: p.coder.title, streak: streak.run }));
