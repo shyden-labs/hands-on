@@ -7,7 +7,7 @@ interface Setting {
   origin?: string;
 }
 /** A copy of the repository being set up: what was asked, run, written and said. */
-function copy({ answers = ['Ada'], fails = {}, origin = 'https://github.com/ada/hands-on' }: Setting = {}) {
+function copy({ answers = ['Ada', ' Learning Rust '], fails = {}, origin = 'https://github.com/ada/hands-on' }: Setting = {}) {
   const ran: string[] = [];
   const said: string[] = [];
   const files: Record<string, string> = {};
@@ -32,7 +32,7 @@ describe('setting up a copy', () => {
   it('makes the copy belong to its new owner, and publishes their page', async () => {
     const { done, files, ran, said } = copy();
     expect(await done).toBe(true);
-    expect(JSON.parse(files['player.json'] ?? '')).toEqual({ name: 'Ada', zone: 'Europe/London' });
+    expect(JSON.parse(files['player.json'] ?? '')).toEqual({ name: 'Ada', zone: 'Europe/London', about: 'Learning Rust' });
     expect(ran).toEqual([
       'git remote get-url origin',
       'gh auth status',
@@ -58,8 +58,13 @@ describe('setting up a copy', () => {
     await done;
     expect(ran).toContain('gh release create v0.1.0 --title v0.1.0 --notes The first version of this copy.');
   });
+  it('needs no line about the player', async () => {
+    const { done, files } = copy({ answers: ['Ada', ' '] });
+    await done;
+    expect(JSON.parse(files['player.json'] ?? '')).toEqual({ name: 'Ada', zone: 'Europe/London' });
+  });
   it('asks again until it has a name', async () => {
-    const { done, files } = copy({ answers: ['', '   ', ' Grace '] });
+    const { done, files } = copy({ answers: ['', '   ', ' Grace ', ''] });
     await done;
     expect(JSON.parse(files['player.json'] ?? '')).toEqual({ name: 'Grace', zone: 'Europe/London' });
   });
