@@ -5,7 +5,7 @@ process.env['TZ'] = 'UTC';
 
 /** The browser checks (tests/e2e), run in CI on every pull request: every check in light and in dark. */
 export default defineConfig({
-  testDir: 'tests/e2e',
+  testDir: '.',
   fullyParallel: true,
   forbidOnly: true,
   retries: 0,
