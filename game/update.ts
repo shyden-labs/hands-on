@@ -9,10 +9,14 @@ interface Tools {
 
 const ORIGINAL = 'https://github.com/shyden-labs/hands-on';
 
+/** Whether this is the original repository, which is neither set up nor updated as a copy is. */
+export function isOriginal(run: Tools['run']): boolean {
+  return /[/:]shyden-labs\/hands-on(\.git)?\s*$/.test(run('git', ['remote', 'get-url', 'origin']));
+}
+
 /** Why this copy cannot be updated, if it cannot. */
 function refusal(run: Tools['run']): string | undefined {
-  if (/[/:]shyden-labs\/hands-on(\.git)?\s*$/.test(run('git', ['remote', 'get-url', 'origin'])))
-    return 'This is the original, not a copy of it.';
+  if (isOriginal(run)) return 'This is the original, not a copy of it.';
   if (run('git', ['status', '--porcelain']).trim()) return 'Commit or undo your own changes first, so none of them are lost.';
   return undefined;
 }
