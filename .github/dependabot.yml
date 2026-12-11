@@ -14,6 +14,11 @@ updates:
     cooldown:
       default-days: 7
     open-pull-requests-limit: 10
+    ignore:
+      # No typescript-eslint release accepts TypeScript 6.1 or later yet, and trying it fails the whole run. Remove this
+      # when one does (shyden-labs/repo-template#127).
+      - dependency-name: 'typescript'
+        versions: ['>=6.1.0']
     groups:
       # Vitest and @vitest/coverage-v8 must stay at one exact version
       # (tests/unit/coverage-tool.test.ts), so they move in one pull request.
