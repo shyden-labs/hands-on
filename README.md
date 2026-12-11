@@ -1,5 +1,7 @@
 # Hands-On
 
+[![Shyden's coding progress](https://shyden-labs.github.io/hands-on/card.svg)](https://progress.shyden.co.uk)
+
 **A live player:** [progress.shyden.co.uk](https://progress.shyden.co.uk)
 
 **Project progress:** [what is done and what is left](https://claude.ai/artifact/VvJuSZPH4y4Wxtcp5Y5efi)
