@@ -27,6 +27,20 @@ const answer = (over: Partial<Entry> = {}) => {
 /** What the built page was given to show. */
 const shown = (html: string): unknown => JSON.parse(/json">(.*?)<\/script>/s.exec(html)?.[1] ?? '');
 
+describe('a page that can be edited', () => {
+  it('knows its repository, and how to save there', () => {
+    const p = player([]);
+    record({ root: p.root, args: [], now: NOW, logs: join(p.root, 'none'), search: () => '', repo: 'me/hands-on' });
+    expect(shown(p.read('index.html'))).toMatchObject({ repo: 'me/hands-on' });
+    expect(p.read('index.html')).toContain('function pageStore(');
+  });
+  it('has no repository when it was built anywhere but there', () => {
+    const p = player([]);
+    p.run();
+    expect(shown(p.read('index.html'))).toMatchObject({ repo: '' });
+  });
+});
+
 describe('recording a result', () => {
   it('starts a log, stamped with the local time, and says what was earned', () => {
     const p = player(undefined);

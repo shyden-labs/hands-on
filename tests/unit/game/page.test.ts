@@ -12,3 +12,7 @@ it('names the player it is built for, and no one else', () => {
   expect(page.match(/__NAME__/g)).toHaveLength(2);
   expect(page.replaceAll('Shyden Labs', '')).not.toMatch(/Shyden/);
 });
+it('saves through GitHub alone, and no longer through a Claude artifact', () => {
+  expect(page).not.toMatch(/window\.claude|_blob|profile\//);
+  expect(page).not.toContain('id="link"');
+});

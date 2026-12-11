@@ -89,7 +89,14 @@ function wearBadge(file: string, id: string, badges: { id: string; name: string;
  * Records the result in `args`, if there is one, then rebuilds the page. `root` holds the player's log and the page's
  * template; `logs` and `search` are where the AI keeps its own logs, and how to find the errors in one. Returns what to say.
  */
-export function record(to: { root: string; args: string[]; now: Date; logs: string; search: (path: string) => string }): string[] {
+export function record(to: {
+  root: string;
+  args: string[];
+  now: Date;
+  logs: string;
+  search: (path: string) => string;
+  repo?: string;
+}): string[] {
   const at = (name: string) => join(to.root, name);
   const read = (name: string) => (existsSync(at(name)) ? readFileSync(at(name), 'utf8') : '');
   const stamp = localTime(to.now);
