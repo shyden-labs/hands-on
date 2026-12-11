@@ -9,12 +9,6 @@ interface Tools {
 
 const ORIGINAL = 'https://github.com/shyden-labs/hands-on';
 
-/** The newest version among the tags `git ls-remote` lists. */
-export function newest(tags: string): string | undefined {
-  const versions = [...tags.matchAll(/refs\/tags\/(v\d+\.\d+\.\d+)$/gm)].flatMap((match) => match.slice(1));
-  return versions.sort((a, b) => a.localeCompare(b, 'en', { numeric: true })).at(-1);
-}
-
 /** Why this copy cannot be updated, if it cannot. */
 function refusal(run: Tools['run']): string | undefined {
   if (/[/:]shyden-labs\/hands-on(\.git)?\s*$/.test(run('git', ['remote', 'get-url', 'origin'])))
@@ -35,8 +29,9 @@ function unchanged(run: Tools['run']): boolean {
 function replaceCode({ say, run }: Tools): void {
   const no = refusal(run);
   if (no) throw new Error(no);
-  const version = newest(run('git', ['ls-remote', '--tags', '--refs', ORIGINAL]));
-  if (!version) throw new Error('There is no version to update to yet.');
+  // The original's live release, which has been tested and approved; never a tag still waiting for that.
+  const version = run('gh', ['release', 'view', '--repo', 'shyden-labs/hands-on', '--json', 'tagName', '--jq', '.tagName']).trim();
+  if (!/^v\d+\.\d+\.\d+$/.test(version)) throw new Error(`The newest release, ${version}, is not a version.`);
   run('git', ['fetch', '--depth', '1', ORIGINAL, `refs/tags/${version}`]);
   run('git', ['read-tree', '--reset', '-u', 'FETCH_HEAD']);
   if (unchanged(run)) {
