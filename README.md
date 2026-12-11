@@ -38,6 +38,17 @@ Results, the profile picture and the built page are the player's own, so they ar
 
 The copy starts from nothing: no results, medals or pictures come with it.
 
+## Using it with an AI assistant
+
+[`skills/hands-on/SKILL.md`](skills/hands-on/SKILL.md) holds the rules, in the open [Agent Skills](https://agentskills.io)
+format. It needs no API key of its own.
+
+| Assistant | How to add it | Tested |
+| --- | --- | --- |
+| Claude Code | Copy `skills/hands-on` into `~/.claude/skills/` | The rules, yes; this file, not yet |
+| Aider | `aider --read skills/hands-on/SKILL.md` | Not yet |
+| Any other that reads Agent Skills | Copy `skills/hands-on` into its skills folder | Not yet |
+
 ## Working on it
 
 ```sh

@@ -8,7 +8,7 @@ import { HIDDEN, holds, type Facts } from './hidden.ts';
 import { ACHIEVEMENTS, HOURS } from './list.ts';
 import type { Entry, Scored, Tally } from './types.ts';
 
-const STAGES: [stage: string, about: string, steps: string[]][] = [
+export const STAGES: [stage: string, about: string, steps: string[]][] = [
   ['Copyist', 'Type the code exactly as shown.', ['up to 3 lines', 'up to 5 lines', 'up to 8 lines', 'up to 12 lines', 'up to 20 lines']],
   [
     'Gap filler',
