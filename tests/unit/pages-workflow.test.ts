@@ -17,3 +17,8 @@ it('takes only the files of the player from the results branch, and the code onl
 it('waits for approval before a new version goes live', () => {
   expect(jobs['approve']?.environment).toBe('prod');
 });
+
+it("dates the page in the player's own time zone", () => {
+  expect(text).toContain('JSON.parse(fs.readFileSync("player.json", "utf8")).zone');
+  expect(text).not.toContain('vars.');
+});

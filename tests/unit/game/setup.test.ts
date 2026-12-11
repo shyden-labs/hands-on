@@ -27,11 +27,10 @@ describe('setting up a copy', () => {
   it('makes the copy belong to its new owner, and publishes their page', async () => {
     const { done, files, ran, said } = copy();
     expect(await done).toBe(true);
-    expect(JSON.parse(files['player.json'] ?? '')).toEqual({ name: 'Ada' });
+    expect(JSON.parse(files['player.json'] ?? '')).toEqual({ name: 'Ada', zone: 'Europe/London' });
     expect(ran).toEqual([
       'gh auth status',
       'gh api --method POST repos/{owner}/{repo}/pages -f build_type=workflow',
-      'gh variable set PLAYER_TIME_ZONE --body Europe/London',
       'gh release view v0.1.0',
       'git config hands-on.publish true',
       'node record.mjs --publish',
@@ -46,7 +45,7 @@ describe('setting up a copy', () => {
   it('asks again until it has a name', async () => {
     const { done, files } = copy({ answers: ['', '   ', ' Grace '] });
     await done;
-    expect(JSON.parse(files['player.json'] ?? '')).toEqual({ name: 'Grace' });
+    expect(JSON.parse(files['player.json'] ?? '')).toEqual({ name: 'Grace', zone: 'Europe/London' });
   });
   it('carries on when Pages is already on', async () => {
     const { done } = copy({ fails: { 'gh api': 'gh: GitHub Pages is already enabled. (HTTP 409)' } });

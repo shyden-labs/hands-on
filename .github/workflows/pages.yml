@@ -70,14 +70,15 @@ jobs:
           node-version: ${{ steps.node.outputs.version }}
           package-manager-cache: false
       - name: Build the page
-        env:
-          TZ: ${{ vars.PLAYER_TIME_ZONE }}
         run: |
           # Only the player's own files (RESULTS in game/publish.ts), so the results branch can never replace any code.
           for file in badge.txt limits.json log.json photo.jpg player.json; do
             if [ -f "results/$file" ] && [ ! -L "results/$file" ]; then cp "results/$file" .; fi
           done
           rm -rf results
+          # The page says when it was updated, in the player's own time zone.
+          TZ="$(node -p 'JSON.parse(fs.readFileSync("player.json", "utf8")).zone')"
+          export TZ
           node record.mjs
           mkdir site
           cp index.html card.svg site/

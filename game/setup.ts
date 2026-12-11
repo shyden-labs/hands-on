@@ -44,9 +44,9 @@ export async function setUp(wizard: Wizard): Promise<boolean> {
   const steps: [what: string, step: () => void][] = [
     ['Sign in to GitHub first, with: gh auth login. Checking it', () => run('gh', ['auth', 'status'])],
     [
-      'Saving your name',
+      'Saving your name and time zone',
       () => {
-        write('player.json', `${JSON.stringify({ name })}\n`);
+        write('player.json', `${JSON.stringify({ name, zone })}\n`);
       },
     ],
     [
@@ -55,7 +55,6 @@ export async function setUp(wizard: Wizard): Promise<boolean> {
         turnOnPages(wizard);
       },
     ],
-    ['Saving your time zone', () => run('gh', ['variable', 'set', 'PLAYER_TIME_ZONE', '--body', zone])],
     [
       'Making the first release',
       () => {
