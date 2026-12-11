@@ -2,6 +2,11 @@
 
 import { isOriginal } from './update.ts';
 
+/** Stub: the tests come first. */
+export function quietly(root: string): Wizard['run'] {
+  return () => root;
+}
+
 export interface Wizard {
   /** The new owner's time zone, such as Asia/Jakarta. */
   zone: string;
