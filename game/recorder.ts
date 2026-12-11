@@ -9,6 +9,7 @@ import { localTime, markChecked, suspendedDays } from './limits.ts';
 import { ACHIEVEMENTS, LANGUAGES, TOPICS } from './list.ts';
 import { ART, artOf } from './medals.ts';
 import { pick } from './pick.ts';
+import { pageStore } from './store.ts';
 import type { Entry, Grade, Scored } from './types.ts';
 
 const isOneOf = (list: readonly unknown[], value: unknown) => list.includes(value);
@@ -149,6 +150,8 @@ export function record(to: {
     built: dayNumber(stamp),
     zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     name,
+    // Where the page saves what its owner changes. A page built anywhere else cannot be edited.
+    repo: to.repo ?? '',
   }).replaceAll('<', String.raw`\u003c`);
   const picture = existsSync(at('photo.jpg')) ? `data:image/jpeg;base64,${readFileSync(at('photo.jpg')).toString('base64')}` : undefined;
   const photo = picture
@@ -157,7 +160,7 @@ export function record(to: {
   const page = read('page.html')
     .replaceAll('__NAME__', () => safe(name))
     .replace('__DATA__', () => data)
-    .replace('/* __STREAK__ */', () => [streakOf, heldUntilChecked, addResult, dayDetail].map(String).join('\n'))
+    .replace('/* __STREAK__ */', () => [streakOf, heldUntilChecked, addResult, dayDetail, pageStore].map(String).join('\n'))
     .replace('__PHOTO__', () => photo);
   writeFileSync(at('index.html'), page);
   const wonOf = (grade: Grade) => p.achievements.filter((a) => a.on && a.grade === grade).length;

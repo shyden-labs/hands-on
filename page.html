@@ -328,9 +328,18 @@
         background: var(--surface);
         color: var(--ink);
       }
-      .edit form > div,
       .edit form {
         max-width: 420px;
+      }
+      .keybox {
+        margin: 14px 0;
+      }
+      .keybox label {
+        display: block;
+        margin-bottom: 6px;
+      }
+      .keybox p {
+        margin-top: 8px;
       }
       dialog {
         width: min(420px, calc(100vw - 24px));
@@ -1645,8 +1654,7 @@
             <button type="button" id="open">Change picture</button>
             <form id="form" hidden>
               <label class="pick">Upload a picture<input type="file" id="file" accept="image/*" /></label
-              ><button type="button" id="again" hidden>Adjust the current picture</button> <label for="link">Or paste a link to one</label>
-              <div class="row"><input type="url" id="link" placeholder="https://" required /><button>Save link</button></div>
+              ><button type="button" id="again" hidden>Adjust the current picture</button>
             </form>
             <output id="said" class="said"></output>
           </div>
@@ -1756,6 +1764,15 @@
       <div class="tools">
         <button type="button" data-do="left">Rotate left</button><button type="button" data-do="right">Rotate right</button
         ><button type="button" data-do="flip">Flip</button><button type="button" data-do="reset">Reset</button>
+      </div>
+      <div id="keyBox" class="keybox" hidden>
+        <label for="key">GitHub key</label>
+        <div class="row"><input type="password" id="key" autocomplete="off" /></div>
+        <p>
+          <a href="https://github.com/settings/personal-access-tokens/new?name=hands-on&amp;contents=write" target="_blank" rel="noopener"
+            >Make a key on GitHub</a
+          >, for this repository only. It is kept in this browser.
+        </p>
       </div>
       <output id="cropSaid" class="said"></output>
       <div class="tools ends">
@@ -2627,64 +2644,76 @@
             ].join('')
           : '<p class="empty">Nothing yet. The climb starts at difficulty 1, with the next piece of code.</p>';
         $('updated').textContent = D.updated;
-        // Only the owner can save, so only an editor is offered the controls. Everyone else sees the picture built into the page.
+        // Only the owner can save, so only the owner, who opens the page at #edit, is offered the controls.
         const photo = (url) => {
-          if (!/^(\/_blob\/|data:image\/|blob:)/.test(url)) return;
+          if (!/^(https:\/\/raw\.githubusercontent\.com\/|data:image\/|blob:)/.test(url)) return;
           const i = new Image();
           i.alt = D.name;
           i.onload = () => $('face').replaceChildren(i);
           i.src = url;
         };
-        const use = (n) => (window.claude?.use ? window.claude.use(n).catch(() => null) : Promise.resolve(null));
-        const savedProfile = async (db) => {
+        let store = null;
+        const KEY = 'hands-on-key',
+          useKey = (key) => {
+            store = key ? pageStore({ repo: D.repo, key, ask: (url, o) => fetch(url, { ...o, cache: 'no-store' }) }) : null;
+          },
+          keepKey = (key) => {
+            try {
+              if (key) localStorage.setItem(KEY, key);
+              else localStorage.removeItem(KEY);
+            } catch {}
+            if (!key) useKey('');
+          },
+          wears = (id) => {
+            worn = id.trim();
+            badges();
+          };
+        const asVisitor = async () => {
+          const at = `https://raw.githubusercontent.com/${D.repo}/results/`;
+          photo(at + 'photo.jpg');
           try {
-            const snap = await db.doc('profile/badge').get();
-            if (snap.exists) {
-              worn = snap.data().id;
-              badges();
-            }
-          } catch {}
-          try {
-            const snap = await db.doc('profile/photo').get();
-            if (snap.exists) photo('/_blob/' + encodeURIComponent(snap.data().id));
+            const saved = await fetch(at + 'badge.txt');
+            if (saved.ok) wears(await saved.text());
           } catch {}
         };
-        const ownersTools = async (db) => {
-          // The owner's last look is kept with the page, so it is the same on every device.
+        const asOwner = async () => {
+          const [picture, badge, seen] = await Promise.all(['photo.jpg', 'badge.txt', 'seen.json'].map((name) => store.read(name)));
+          if (picture) photo('data:image/jpeg;base64,' + picture);
+          if (badge !== undefined) wears(atob(badge));
+          // The owner's last look is kept with the results, so it is the same on every device. Each save is a commit, so they wait a little.
+          let soon, last;
           try {
-            const d = db.doc('profile/seen'),
-              snap = await d.get();
-            if (snap.exists || !snap.metadata?.fromCache) {
-              let last = '';
-              compare(snap.exists ? snap.data().ids : null, (ids) => {
-                const now = ids.join();
-                if (now === last) return;
-                last = now;
-                d.set({ ids, at: new Date().toISOString() }).catch(() => {});
-              });
-            }
-          } catch {
-            compareHere();
-          }
-          wear = (id) => db.doc('profile/badge').set({ id, at: new Date().toISOString() });
-          badges();
+            last = seen && JSON.parse(atob(seen));
+          } catch {}
+          compare(Array.isArray(last) ? last : null, (ids) => {
+            if (ids.join() === last?.join()) return;
+            last = ids;
+            clearTimeout(soon);
+            soon = setTimeout(() => store?.save('seen.json', btoa(JSON.stringify(ids))).catch(() => {}), 3000);
+          });
         };
         const connect = async () => {
-          const [db, assets] = await Promise.all([use('db'), use('assets')]);
-          if (!db || !assets) compareHere();
-          // Away from Claude nothing can be saved here, so the owner opens the page at #picture and downloads the picture instead.
-          const here = !db && location.hash === '#picture';
-          if (!db && !here) return;
-          if (db) await savedProfile(db);
-          if (!assets && !here) return;
-          if (db) await ownersTools(db);
+          if (!D.repo) return compareHere();
+          try {
+            useKey(localStorage.getItem(KEY));
+          } catch {}
+          try {
+            if (store) await asOwner();
+          } catch (e) {
+            if (e.refused) keepKey('');
+          }
+          if (!store) {
+            compareHere();
+            await asVisitor();
+          }
+          if (!store && location.hash !== '#edit') return;
+          wear = (id) => {
+            if (!store) throw new Error('change your picture first, to add your GitHub key.');
+            return store.save('badge.txt', btoa(id));
+          };
+          badges();
           $('edit').hidden = false;
           const say = (t) => ($('said').textContent = t);
-          $('form')
-            .querySelectorAll('label[for="link"], .row')
-            .forEach((el) => {
-              el.hidden = here;
-            });
           $('open').onclick = () => {
             $('form').hidden = !$('form').hidden;
           };
@@ -2808,47 +2837,38 @@
             paint();
           };
           $('crop').onclose = () => touch.clear();
+          const askForKey = (why) => {
+            $('keyBox').hidden = false;
+            $('key').value = '';
+            $('key').focus();
+            $('cropSaid').textContent = why + 'Paste your GitHub key, then save again.';
+          };
           $('keep').onclick = async () => {
+            const typed = $('key').value.trim();
+            if (!store && !typed) return askForKey('');
             $('keep').disabled = true;
             $('cropSaid').textContent = 'Saving the picture…';
             try {
-              const blob = await new Promise((ok, no) =>
-                cv.toBlob((b) => (b ? ok(b) : no(new Error('it could not be saved as a picture.'))), 'image/jpeg', 0.9),
-              );
-              if (here) {
-                const link = document.createElement('a');
-                link.href = URL.createObjectURL(blob);
-                link.download = 'photo.jpg';
-                link.click();
-                $('crop').close();
-                say('Downloaded photo.jpg. Move it into the hands-on folder, then run: node record.mjs --publish');
-                $('form').hidden = true;
-                $('keep').disabled = false;
-                return;
-              }
-              const a = await assets.upload(blob);
-              await db.doc('profile/photo').set({ id: a.id, at: new Date().toISOString() });
-              photo(a.url);
+              if (!store) useKey(typed);
+              const url = cv.toDataURL('image/jpeg', 0.9);
+              await store.save('photo.jpg', url.split(',')[1]);
+              if (typed) keepKey(typed);
+              $('key').value = '';
+              $('keyBox').hidden = true;
+              photo(url);
               $('crop').close();
-              say('Picture saved. Visitors see it from the next update.');
+              say('Picture saved.');
               $('form').hidden = true;
             } catch (e) {
-              $('cropSaid').textContent = 'The picture was not saved: ' + (e?.message || 'please try again.');
+              const why = 'The picture was not saved: ' + (e?.message || 'please try again.');
+              if (e?.refused) {
+                keepKey('');
+                askForKey(why + ' ');
+              } else $('cropSaid').textContent = why;
             }
             $('keep').disabled = false;
           };
-          $('form').onsubmit = async (e) => {
-            e.preventDefault();
-            const url = $('link').value.trim();
-            if (!url.startsWith('https://')) return say('The link needs to start with https://');
-            try {
-              await db.doc('profile/link').set({ url, at: new Date().toISOString() });
-              say('Link saved. The picture appears at the next update.');
-              $('form').hidden = true;
-            } catch (e) {
-              say('The link was not saved: ' + (e?.message || 'please try again.'));
-            }
-          };
+          $('form').onsubmit = (e) => e.preventDefault();
         };
         await connect();
       }

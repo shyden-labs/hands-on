@@ -24,7 +24,14 @@ const search = (path) =>
 
 const root = import.meta.dirname;
 const args = process.argv.slice(2);
-const said = record({ root, args, now: new Date(), logs: `${homedir()}/.claude/projects`, search });
+const said = record({
+  root,
+  args,
+  now: new Date(),
+  logs: `${homedir()}/.claude/projects`,
+  search,
+  repo: process.env['GITHUB_REPOSITORY'] ?? '',
+});
 if (args.length) {
   said.push(
     ...publish({

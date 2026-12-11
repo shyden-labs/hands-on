@@ -20,6 +20,7 @@ The page above is a real, live player: Shyden.
 | `game/card.ts` | Draws the player card, `card.svg`, for READMEs. |
 | `game/setup.ts`, `setup.mjs` | Makes a fresh copy belong to its new owner. |
 | `game/update.ts`, `update.mjs` | Updates a copy to the newest version. |
+| `game/store.ts` | Saves the picture and badge from the page, with the owner's GitHub key. |
 | `game/publish.ts` | Sends results to the `results` branch and has the page rebuilt. |
 | `page.html` | The progress page's template. |
 
@@ -38,6 +39,10 @@ Results, the profile picture and the built page are the player's own, so they ar
 3. Run `npm ci && npm run setup`, and answer its question.
 
 The copy starts from nothing: no results, medals or pictures come with it.
+
+To change the picture or the badge worn, open the page with `#edit` at the end of its address. The first save asks for a
+[GitHub key](https://github.com/settings/personal-access-tokens/new?name=hands-on&contents=write): give it this repository
+only, with Contents set to read and write. The browser keeps it, and the change shows at once.
 
 To move the copy to the newest version later, run `npm run update`. It keeps the results, picture and settings, and
 replaces any other change made to the code; git keeps what was there before.
