@@ -1,6 +1,8 @@
 # Hands-On
 
-**Progress page:** [progress.shyden.co.uk](https://progress.shyden.co.uk)
+**A live player:** [progress.shyden.co.uk](https://progress.shyden.co.uk)
+
+**Project progress:** [what is done and what is left](https://claude.ai/artifact/VvJuSZPH4y4Wxtcp5Y5efi)
 
 A game for keeping your hands on the code while an AI does the engineering. At each real change in a real
 project, you type the piece that makes it work. Right answers earn XP, medals and a daily streak, and the
