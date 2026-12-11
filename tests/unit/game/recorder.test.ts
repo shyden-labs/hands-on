@@ -109,6 +109,12 @@ describe('the built page', () => {
   });
 });
 
+it('only rebuilds the page when asked to publish', () => {
+  const p = player([code()]);
+  p.run('--publish');
+  expect(JSON.parse(p.read('log.json'))).toHaveLength(1);
+});
+
 describe('choosing a badge', () => {
   const chosen = () => player([code()]);
   it('wears one that has been won', () => {
