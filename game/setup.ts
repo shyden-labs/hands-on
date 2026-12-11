@@ -1,6 +1,22 @@
 // The setup wizard's steps: makes a fresh copy of this repository belong to its new owner.
 
+import { execFileSync } from 'node:child_process';
 import { isOriginal } from './update.ts';
+
+/**
+ * Runs a command in the copy and keeps what it prints, so the wizard shows only its own messages. When the command
+ * fails, what it said is the reason given.
+ */
+export function quietly(root: string): Wizard['run'] {
+  return (command, args) => {
+    try {
+      return execFileSync(command, args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    } catch (error) {
+      const { stderr } = error as { stderr?: string };
+      throw new Error(stderr?.trim() || (error as Error).message, { cause: error });
+    }
+  };
+}
 
 export interface Wizard {
   /** The new owner's time zone, such as Asia/Jakarta. */
