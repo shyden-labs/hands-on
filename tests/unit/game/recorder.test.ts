@@ -135,6 +135,16 @@ describe('choosing a badge', () => {
   });
 });
 
+it('draws the player card, with the picture, the badge and the medals won', () => {
+  const p = player(times(3), { 'photo.jpg': 'x', 'badge.txt': 'first-light' });
+  p.run();
+  const card = p.read('card.svg');
+  expect(card).toContain('>Shyden<');
+  expect(card).toContain('data:image/jpeg;base64,eA==');
+  expect(card).toContain('data:image/svg+xml;base64,');
+  expect(card).toContain('>2 of 50, Copyist<');
+});
+
 describe('suspended days', () => {
   const limits = (...days: string[]) => ({
     'limits.json': JSON.stringify({ looked: 0, days: Object.fromEntries(days.map((day) => [day, 'waiting'])) }),

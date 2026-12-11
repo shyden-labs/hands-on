@@ -80,7 +80,7 @@ jobs:
           rm -rf results
           node record.mjs
           mkdir site
-          cp index.html site/
+          cp index.html card.svg site/
       - uses: actions/upload-pages-artifact@v5.0.0
         with:
           path: site

@@ -2,6 +2,7 @@
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { BADGES } from './badges.ts';
+import { playerCard } from './card.ts';
 import { addResult, dayDetail } from './day.ts';
 import { DAY_TARGET, dayNumber, heldUntilChecked, LEVELS, progress, streakOf, TOP } from './engine.ts';
 import { localTime, markChecked, suspendedDays } from './limits.ts';
@@ -9,7 +10,7 @@ import { ACHIEVEMENTS, LANGUAGES, TOPICS } from './list.ts';
 import { ART, artOf } from './medals.ts';
 import { pick } from './pick.ts';
 import { makePrompt } from './prompt.ts';
-import type { Entry, Scored } from './types.ts';
+import type { Entry, Grade, Scored } from './types.ts';
 
 const isOneOf = (list: readonly unknown[], value: unknown) => list.includes(value);
 
@@ -135,14 +136,28 @@ export function record(to: { root: string; args: string[]; now: Date; logs: stri
     zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     prompt: makePrompt(),
   }).replaceAll('<', String.raw`\u003c`);
-  const photo = existsSync(at('photo.jpg'))
-    ? `<img alt="Shyden" src="data:image/jpeg;base64,${readFileSync(at('photo.jpg')).toString('base64')}">`
+  const picture = existsSync(at('photo.jpg')) ? `data:image/jpeg;base64,${readFileSync(at('photo.jpg')).toString('base64')}` : undefined;
+  const photo = picture
+    ? `<img alt="Shyden" src="${picture}">`
     : '<svg viewBox="0 0 100 100" role="img" aria-label="Shyden"><text x="50" y="66" text-anchor="middle">S</text></svg>';
   const page = read('page.html')
     .replace('__DATA__', () => data)
     .replace('/* __STREAK__ */', () => [streakOf, heldUntilChecked, addResult, dayDetail].map(String).join('\n'))
     .replace('__PHOTO__', () => photo);
   writeFileSync(at('index.html'), page);
+  const wonOf = (grade: Grade) => p.achievements.filter((a) => a.on && a.grade === grade).length;
+  const card = playerCard({
+    name: 'Shyden',
+    photo: picture,
+    badge: badges.find((badge) => badge.id === read('badge.txt').trim()),
+    coder: p.coder,
+    xp: p.xp,
+    level: p.level,
+    stage: pick(LEVELS, p.level - 1).stage,
+    streak: streak.run,
+    medals: { bronze: wonOf('bronze'), silver: wonOf('silver'), gold: wonOf('gold'), platinum: wonOf('platinum') },
+  });
+  writeFileSync(at('card.svg'), card);
 
   const last = p.entries.at(-1);
   if (added && last) {

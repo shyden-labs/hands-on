@@ -2,9 +2,10 @@ node_modules/
 .vite/
 coverage/
 scripts/workflow-lint/dist/
-# The player's own files: results go on the results branch, never main, and index.html is built.
+# The player's own files: results go on the results branch, never main, and index.html and card.svg are built.
 /artifact.txt
 /badge.txt
+/card.svg
 /index.html
 /limits.json
 /log.json
