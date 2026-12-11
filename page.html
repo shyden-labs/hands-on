@@ -1918,7 +1918,7 @@
           FIRE =
             '<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="fl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd24a"/><stop offset=".55" stop-color="#ff7a2a"/><stop offset="1" stop-color="#f0362b"/></linearGradient></defs><path d="M34 3c3 12 18 18 18 35a20 20 0 0 1-40 0c0-9 5-14 9-19 1 6 3 9 7 10 1-9-1-17 6-26z" fill="url(#fl)"/><path d="M33 31c2 6 9 9 9 17a10 10 0 0 1-20 0c0-5 3-8 5-10 1 3 2 4 4 5 1-4 0-8 2-12z" fill="#fff1b8"/></svg>';
         $('burn').innerHTML =
-          `<div class="flame${S.run ? '' : ' out'}">${FIRE}<div><b>${S.run}</b><span>${S.run === 1 ? 'day' : 'days'} in a row</span></div></div><div><div class="goal">${Array.from({ length: D.dayTarget }, (_, i) => `<i class="${i < doneToday ? 'on' : ''}"></i>`).join('')}</div><small>${doneToday >= D.dayTarget ? `Today counts: ${doneToday} right` : `${doneToday} of ${D.dayTarget} right today`}</small></div><div class="sides"><div><b>${S.best}</b><small>Longest</small></div><div><b>${S.freezes} / 2</b><small>Freezes</small></div><div id="combo"><b>${D.combo}</b><small>Combo, +${D.bonus}% XP next</small></div></div>`;
+          `<div class="flame${S.run ? '' : ' out'}">${FIRE}<div><b>${S.run}</b><span>${S.run === 1 ? 'day' : 'days'} in a row</span></div></div><div><div class="goal">${Array.from({ length: D.dayTarget }, (_, i) => `<i class="${i < doneToday ? 'on' : ''}"></i>`).join('')}</div><small>${doneToday >= D.dayTarget ? `Today counts: ${doneToday} right` : `${doneToday} of ${D.dayTarget} right today`}</small></div><div class="sides"><div><b>${S.best}</b><small>Longest</small></div><div><b>${S.freezes} / 2</b><small>Freezes</small></div><div id="combo"><b>${D.combo}</b><small>Combo, +${D.bonus}% XP soon</small></div></div>`;
         const dayOf = (e) => Date.parse(e.at.slice(0, 10) + 'T00:00Z') / 864e5;
         {
           const WEEKS = 53,
@@ -1958,7 +1958,7 @@
           const about = (n) => {
             const k = D.days[n] || 0,
               some = D.entries.some((e) => dayOf(e) === n);
-            return `${say(n, long)}: ${ice.has(n) ? 'saved by a freeze' : held.has(n) ? `suspended, ${D.held[n] === 'checked' ? 'and checked' : 'not checked yet'}, so the streak is safe` : k ? `${k} right${k >= D.dayTarget ? ', so the day counts' : ''}` : some ? 'none right' : 'nothing'}`;
+            return `${say(n, long)}: ${ice.has(n) ? 'saved by a freeze' : held.has(n) ? `suspended, ${D.held[n] === 'checked' ? 'and checked' : 'nobody looked'}, so the streak is safe` : k ? `${k} right${k >= D.dayTarget ? ', so the day counts' : ''}` : some ? 'none right' : 'nothing'}`;
           };
           for (const b of squares) {
             b.tabIndex = b === stop ? 0 : -1;
@@ -1981,7 +1981,7 @@
           const open = (n) => {
             const list = D.entries.filter((e) => dayOf(e) === n),
               out = $('dayDetail');
-            out.hidden = !list.length;
+            out.hidden = true;
             if (!list.length) {
               out.innerHTML = '';
               return;
