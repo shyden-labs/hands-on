@@ -7,10 +7,8 @@
 # (zizmor's dependabot-cooldown audit); security updates are not delayed.
 version: 2
 updates:
-  # The visual stand-in projects (shyden-labs/repo-template#333) lock their own @playwright/test, which names the
-  # Playwright image the visual check runs in, so they are read with the root.
   - package-ecosystem: 'npm'
-    directories: ['/', '/tests/fixtures/ci/visual-*']
+    directory: '/'
     schedule:
       interval: 'weekly'
     cooldown:
@@ -23,10 +21,7 @@ updates:
         patterns:
           - 'vitest'
           - '@vitest/*'
-      # @playwright/test moves in the root and both stand-ins in one pull request: `group-by: dependency-name`
-      # groups one dependency across an entry's directories (Dependabot's options reference).
       playwright:
-        group-by: dependency-name
         patterns:
           - '@playwright/test'
       # Dependabot scores groups rather than reading them in order, so the

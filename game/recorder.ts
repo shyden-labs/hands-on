@@ -1,0 +1,154 @@
+// Records results, rebuilds the page and says what to announce. record.mjs, which every session runs, calls this.
+import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { BADGES } from './badges.ts';
+import { addResult, dayDetail } from './day.ts';
+import { DAY_TARGET, dayNumber, heldUntilChecked, LEVELS, progress, streakOf, TOP } from './engine.ts';
+import { localTime, markChecked, suspendedDays } from './limits.ts';
+import { ACHIEVEMENTS, LANGUAGES, TOPICS } from './list.ts';
+import { ART, artOf } from './medals.ts';
+import { pick } from './pick.ts';
+import { makePrompt } from './prompt.ts';
+import type { Entry, Scored } from './types.ts';
+
+const isOneOf = (list: readonly unknown[], value: unknown) => list.includes(value);
+
+/** The result to record, or an error saying what is wrong with it. */
+function parseResult(json: string, at: string): Entry {
+  const given: unknown = JSON.parse(json);
+  const e = { ...(given as Record<string, unknown> | null) };
+  const topics = e['topics'] ?? [];
+  const topicIds = TOPICS.map(([id]) => id);
+  const need = (ok: boolean, why: string) => {
+    if (!ok) throw new Error(why);
+  };
+  need(isOneOf(['code', 'action'], e['kind']), 'kind is code or action');
+  need(typeof e['ok'] === 'boolean', 'ok is true or false');
+  need(Boolean(e['project'] && e['title']), 'project and title are needed');
+  if (e['kind'] === 'code') {
+    need(isOneOf(LANGUAGES, e['language']), `language is one of ${LANGUAGES.join(', ')}`);
+    need(Array.isArray(topics) && topics.every((t) => isOneOf(topicIds, t)), `topics are ${topicIds.join(', ')}`);
+    need(Number.isInteger(e['lines']) && Number.isInteger(e['blanks']), 'lines and blanks are whole numbers');
+  }
+  need(isOneOf([undefined, 'mine', 'claude'], e['alternative']), 'alternative is mine or claude');
+  return { at, ...e } as Entry;
+}
+
+type Change = Pick<Scored, 'before' | 'after' | 'coderBefore' | 'coderAfter' | 'streakDay' | 'medals'>;
+
+/** What one result is worth celebrating for. */
+export function celebrations(last: Change, now: { title: string; streak: number }): string[] {
+  const said: string[] = [];
+  if (last.coderAfter > last.coderBefore) {
+    said.push(`CELEBRATE, CODER LEVEL UP: ${last.coderBefore} to ${last.coderAfter}, ${now.title}`);
+  }
+  if (last.after > last.before) said.push(`CELEBRATE, DIFFICULTY UP: ${last.before} to ${last.after} of ${TOP}`);
+  if (last.after < last.before) said.push(`DIFFICULTY DOWN: ${last.before} to ${last.after} of ${TOP}`);
+  if (last.streakDay) said.push(`CELEBRATE, TODAY COUNTS: ${now.streak}-day streak`);
+  if (last.medals.some((medal) => medal.endsWith('(platinum)'))) {
+    said.push('CELEBRATE, THE PLATINUM MEDAL: every other medal has been won');
+  }
+  return said;
+}
+
+/** What to say about suspended days: to ask about work on those gone by, or that today's streak is safe. */
+function aboutSuspended(waiting: string[], today: string): string[] {
+  const past = waiting.filter((day) => day < today).sort((a, b) => a.localeCompare(b));
+  if (past.length) {
+    return [
+      `CHECK FOR WORK DONE WITHOUT THE AI: suspended on ${past.join(', ')}. Ask, review and record it (with its own "at"), then run record.mjs --checked`,
+    ];
+  }
+  return waiting.includes(today) ? ['Suspended today: the usage limit was reached, so the streak is safe'] : [];
+}
+
+/** The date and time the page was built, in the player's own zone. */
+function updatedAt(now: Date): string {
+  const zone = String(now.toLocaleTimeString('en-GB', { timeZoneName: 'short' }).split(' ').at(-1));
+  const date = now.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+  return `${date} at ${localTime(now).slice(11)} ${zone.replace(/^GMT\+7$/, 'WIB')}`;
+}
+
+/**
+ * Records the result in `args`, if there is one, then rebuilds the page. `root` holds the player's log and the page's
+ * template; `logs` and `search` are where the AI keeps its own logs, and how to find the errors in one. Returns what to say.
+ */
+export function record(to: { root: string; args: string[]; now: Date; logs: string; search: (path: string) => string }): string[] {
+  const at = (name: string) => join(to.root, name);
+  const read = (name: string) => (existsSync(at(name)) ? readFileSync(at(name), 'utf8') : '');
+  const stamp = localTime(to.now);
+  const today = stamp.slice(0, 10);
+  const [arg] = to.args;
+  const checked = arg === '--checked';
+  const adding = arg !== undefined && !checked;
+  const log = JSON.parse(read('log.json') || '[]') as Entry[];
+  const added = adding ? parseResult(arg, stamp) : undefined;
+  if (added) {
+    log.push(added);
+    // Work done without the AI is given its own time with `at`, so the log is kept in order.
+    log.sort((a, b) => a.at.localeCompare(b.at));
+    writeFileSync(at('log.json.new'), `[\n${log.map((entry) => JSON.stringify(entry)).join(',\n')}\n]\n`);
+    renameSync(at('log.json.new'), at('log.json'));
+  }
+
+  const logDays = [...new Set(log.map((entry) => entry.at.slice(0, 10)))];
+  if (checked) markChecked(at('limits.json'), today);
+  const suspended = suspendedDays({ ...to, file: at('limits.json'), since: logDays[0] ?? today, today, logDays });
+  const held = Object.fromEntries(Object.entries(suspended).map(([day, state]) => [dayNumber(day), state]));
+  const p = progress(log, held);
+  const streak = streakOf(p.days, dayNumber(stamp), DAY_TARGET, held);
+  const badges = BADGES.map((badge) => {
+    const { name, on, what, have, goal } = pick(
+      p.achievements.filter((a) => a.id === badge.needs),
+      0,
+    );
+    return { ...badge, on, what, have, goal, medal: name };
+  });
+
+  const data = JSON.stringify({
+    ...p,
+    achievements: p.achievements.map((a) =>
+      // A hidden medal gives nothing away until it is won: not on the page, and not in its source.
+      a.hidden && !a.on
+        ? { ...a, name: 'Hidden', what: 'A secret. It shows itself once it is won.', have: 0, label: '?', art: { key: 'hidden' } }
+        : { ...a, art: artOf(a.id) },
+    ),
+    art: ART,
+    levels: LEVELS,
+    topics: Object.fromEntries(TOPICS.map(([id, title]) => [id, title])),
+    updated: updatedAt(to.now),
+    badges: badges.map(({ medal: _medal, ...badge }) => badge),
+    // The badge being worn and the profile picture, saved here for visitors who are not signed in.
+    worn: read('badge.txt').trim(),
+    held,
+    built: dayNumber(stamp),
+    zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    prompt: makePrompt(),
+  }).replaceAll('<', String.raw`\u003c`);
+  const photo = existsSync(at('photo.jpg'))
+    ? `<img alt="Shyden" src="data:image/jpeg;base64,${readFileSync(at('photo.jpg')).toString('base64')}">`
+    : '<svg viewBox="0 0 100 100" role="img" aria-label="Shyden"><text x="50" y="66" text-anchor="middle">S</text></svg>';
+  const page = read('page.html')
+    .replace('__DATA__', () => data)
+    .replace('/* __STREAK__ */', () => [streakOf, heldUntilChecked, addResult, dayDetail].map(String).join('\n'))
+    .replace('__PHOTO__', () => photo);
+  writeFileSync(at('index.html'), page);
+
+  const said: string[] = [];
+  const last = p.entries.at(-1);
+  if (added && last) {
+    said.push(...celebrations(last, { title: p.coder.title, streak: streak.run }));
+    for (const b of badges) if (last.earned.includes(b.medal)) said.push(`CELEBRATE, BADGE UNLOCKED: ${b.name}. ${b.says}`);
+    const won = last.medals.join('; ') || 'none this time';
+    said.push(`XP: +${last.xp}, total ${p.xp}. Medals won: ${won} (${p.unlocked} of ${ACHIEVEMENTS.length})`);
+  }
+  const { what, about } = pick(LEVELS, p.level - 1);
+  said.push(
+    `Coder level ${p.coder.n}, ${p.coder.title}: ${p.coder.next - p.xp} XP to level ${p.coder.n + 1}`,
+    `Difficulty ${p.level} of ${TOP}, ${what}: ${p.here} of ${p.toMoveUp} right towards the next. ${about}`,
+    `Streak: ${streak.run} days, ${p.days[dayNumber(stamp)] ?? 0} of ${DAY_TARGET} right today, ${streak.freezes} of 2 freezes`,
+    `Combo: ${p.combo} in a row, so +${p.bonus}% XP on the next one`,
+  );
+  const waiting = Object.keys(suspended).filter((day) => suspended[day] === 'waiting');
+  return [...said, ...aboutSuspended(waiting, today)];
+}

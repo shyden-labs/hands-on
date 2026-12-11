@@ -1,0 +1,103 @@
+/** One result in the log. `at` is the player's local time, YYYY-MM-DDTHH:MM. */
+export interface Entry {
+  at: string;
+  kind: 'code' | 'action';
+  ok: boolean;
+  project: string;
+  title: string;
+  language?: string;
+  topics?: string[];
+  lines?: number;
+  blanks?: number;
+  /** Which version was kept, when a different answer worked. */
+  alternative?: 'mine' | 'claude';
+  /** A retry after the answer was shown. */
+  given?: boolean;
+  /** A piece from the first rules, when one right answer was enough to move up. */
+  up?: boolean;
+}
+
+/** A result with what it changed. */
+export interface Scored extends Entry {
+  xp: number;
+  before: number;
+  after: number;
+  coderBefore: number;
+  coderAfter: number;
+  streakDay: boolean;
+  earned: string[];
+  medals: string[];
+}
+
+export type Grade = 'bronze' | 'silver' | 'gold' | 'platinum';
+
+/** Everything the medals count. */
+export interface Tally {
+  wins: number;
+  xp: number;
+  coder: number;
+  bestLevel: number;
+  run: number;
+  bestRun: number;
+  days: number;
+  bestDay: number;
+  streak: number;
+  active: number;
+  weeks: number;
+  fullMonths: number;
+  doubles: number;
+  flawless: number;
+  freezesEarned: number;
+  freezesUsed: number;
+  again: number;
+  biggest: number;
+  skills: number;
+  weekends: number;
+  unlocked: number;
+  badges: number;
+  skillMix: number;
+  langDay: number;
+  mornings: number;
+  clock: number;
+  lines: number;
+  blanks: number;
+  comebacks: number;
+  misses: number;
+  alternatives: number;
+  keptMine: number;
+  keptClaude: number;
+  actions: number;
+  languages: number;
+  projects: number;
+  language: Record<string, number>;
+  topic: Record<string, number>;
+  /** Days of coding in each month of the year, and on each day of the week. */
+  perMonth: Record<number, number>;
+  perDay: Record<number, number>;
+  hours: Set<string>;
+  weekdays: Set<number>;
+  months: Set<number>;
+  dates: Set<string>;
+  times: Set<string>;
+  /** The hidden medals' conditions that have been met. */
+  found: Set<unknown>;
+  friday13: boolean;
+}
+
+/** The names of the plain counts in the tally. */
+export type Count = { [K in keyof Tally]: Tally[K] extends number ? K : never }[keyof Tally];
+
+export interface Medal {
+  id: string;
+  name: string;
+  what: string;
+  goal: number;
+  tab: string;
+  group: string;
+  card: string;
+  title: string;
+  grade: Grade;
+  label?: string;
+  hidden?: boolean;
+  read: (m: Tally) => number;
+}

@@ -1,0 +1,2939 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Shyden's coding progress</title>
+    <meta
+      name="claude:search"
+      content="A personal coding progress profile with a picture, a short bio, a coder level, a difficulty from 1 to 50, XP and a daily streak with a heat map, badges to wear and over 1,000 bronze, silver, gold, platinum and hidden medals to unlock. A climbing constellation shows the current difficulty, with a guide to what every step means and a list of recent pieces of code. Night-sky look with mint and violet light. Also known as a gamer profile, skill tree or achievement wall."
+    />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400..800&family=Instrument+Sans:wght@400..700&display=swap"
+    />
+    <style>
+      /* VOICE a personal game profile, warm and plain, in the look of shyden.co.uk
+   IDEA a constellation being joined up: 50 levels are 50 stars on one climbing line
+   PICTURE the climb across an aurora sky, full width, with the current star lit
+   COLOUR shyden.co.uk's own: near-black sky, mint light, violet and blue ribbons; pale sky and deep green by day
+   TYPE Bricolage Grotesque + Instrument Sans, as on shyden.co.uk
+   LAYOUT title and score across the top, sky beneath; levels, achievements, then recent work */
+      :root {
+        color-scheme: light dark;
+        --pip: 66px;
+        --bg: light-dark(#eef1f4, #04070d);
+        --surface: light-dark(#fff, #0a121e);
+        --ink: light-dark(#111821, #eaf2ff);
+        --soft: light-dark(#4d5866, #8fa6c6);
+        --accent: light-dark(#006652, #38f5c8);
+        --on: light-dark(#fff, #04140f);
+        --line: light-dark(#1118212b, #ffffff24);
+        --dim: light-dark(#8793a1, #50627c);
+        --ra: light-dark(#00967847, #38f5c84d);
+        --rb: light-dark(#6e5ae638, #7a5cff5c);
+        --rc: light-dark(#2882dc38, #288ce64d);
+        --warn: light-dark(#b42318, #ff8a7c);
+      }
+      :root[data-theme='light'] {
+        color-scheme: light;
+      }
+      :root[data-theme='dark'] {
+        color-scheme: dark;
+      }
+      * {
+        box-sizing: border-box;
+        min-width: 0;
+      }
+      html {
+        scroll-padding-top: 16px;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font:
+          16px/1.55 'Instrument Sans',
+          system-ui,
+          sans-serif;
+        overflow-x: clip;
+      }
+      h1,
+      h2,
+      h3 {
+        font-family: 'Bricolage Grotesque', system-ui, sans-serif;
+        line-height: 1.08;
+        letter-spacing: -0.02em;
+        margin: 0;
+        text-wrap: balance;
+      }
+      h1 {
+        font-size: clamp(34px, 5vw, 52px);
+        font-weight: 700;
+      }
+      h2 {
+        font-size: clamp(26px, 3vw, 34px);
+        font-weight: 700;
+      }
+      h3 {
+        font-size: 18px;
+        font-weight: 650;
+      }
+      p {
+        margin: 0;
+      }
+      a {
+        color: var(--accent);
+      }
+      .band {
+        padding: clamp(28px, 4vw, 60px) max(5vw, 16px);
+      }
+      .band > * {
+        max-width: 1120px;
+        margin-inline: auto;
+      }
+      .lead {
+        color: var(--soft);
+        max-width: 66ch;
+        margin-top: 12px;
+      }
+      .band > .lead {
+        max-width: 1120px;
+        padding-right: max(0px, calc(min(100%, 1120px) - 66ch));
+      }
+      .sky {
+        position: relative;
+        overflow: hidden;
+        padding-bottom: 0;
+      }
+      .top {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: 28px 48px;
+        align-items: end;
+      }
+      .score {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr);
+        gap: 20px 24px;
+        align-items: center;
+        background: color-mix(in srgb, var(--surface) 78%, transparent);
+        border: 1px solid var(--line);
+        border-radius: 18px;
+        padding: 22px 24px;
+      }
+      .lvl,
+      .lvl b {
+        display: grid;
+        place-items: center;
+        clip-path: polygon(50% 0, 94% 25%, 94% 75%, 50% 100%, 6% 75%, 6% 25%);
+      }
+      .lvl {
+        width: 112px;
+        height: 112px;
+        background: linear-gradient(155deg, #7a5cff, #288ce6 48%, #1fc9a4);
+      }
+      .lvl b {
+        width: 96px;
+        height: 96px;
+        background: var(--surface);
+        font:
+          750 44px/1 'Bricolage Grotesque',
+          system-ui,
+          sans-serif;
+      }
+      .name {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0 12px;
+        align-items: baseline;
+      }
+      .name strong {
+        font:
+          700 26px/1.15 'Bricolage Grotesque',
+          system-ui,
+          sans-serif;
+        letter-spacing: -0.02em;
+      }
+      .name span,
+      .xpnum span {
+        color: var(--soft);
+      }
+      .xpbar {
+        height: 18px;
+        border-radius: 99px;
+        background: var(--line);
+        overflow: hidden;
+        margin: 12px 0 8px;
+      }
+      .xpbar i {
+        display: block;
+        height: 100%;
+        min-width: 18px;
+        border-radius: 99px;
+        background: linear-gradient(90deg, #7a5cff, #288ce6 45%, #1fc9a4);
+        animation: fill 1s ease-out;
+      }
+      @keyframes fill {
+        from {
+          width: 0;
+        }
+      }
+      .xpnum {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 0 16px;
+        font-variant-numeric: tabular-nums;
+      }
+      .xpnum b {
+        font-weight: 650;
+      }
+      .facts {
+        grid-column: 1/-1;
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 16px;
+        border-top: 1px solid var(--line);
+        padding-top: 16px;
+      }
+      .facts div {
+        display: grid;
+        gap: 4px;
+        align-content: start;
+      }
+      .facts b {
+        display: flex;
+        align-items: center;
+        height: 30px;
+        font:
+          700 26px/30px 'Bricolage Grotesque',
+          system-ui,
+          sans-serif;
+      }
+      .facts span {
+        color: var(--soft);
+        font-size: 14px;
+      }
+      .move {
+        display: grid;
+        margin-left: 7px;
+      }
+      .move svg {
+        width: 20px;
+        height: 20px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 3.4;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      .facts .rose {
+        color: light-dark(#0b7a3b, #3ddc84);
+      }
+      .facts .fell {
+        color: light-dark(#b42318, #ff6b5a);
+      }
+      .bar {
+        height: 8px;
+        border-radius: 9px;
+        background: var(--line);
+        overflow: hidden;
+      }
+      .bar i {
+        display: block;
+        height: 100%;
+        border-radius: 9px;
+        background: var(--accent);
+      }
+      .me {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr);
+        gap: 16px 24px;
+        align-items: center;
+      }
+      .me .lead {
+        margin-top: 8px;
+      }
+      .face {
+        width: clamp(88px, 11vw, 132px);
+        aspect-ratio: 1;
+        border-radius: 50%;
+        overflow: hidden;
+        border: 3px solid var(--accent);
+        background: linear-gradient(150deg, var(--rb), var(--ra)), var(--surface);
+      }
+      .face img,
+      .face svg {
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+      .face text {
+        font:
+          700 46px 'Bricolage Grotesque',
+          system-ui,
+          sans-serif;
+        fill: var(--ink);
+      }
+      .edit {
+        grid-column: 1/-1;
+      }
+      .edit button,
+      .pick {
+        font: inherit;
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+        padding: 0 20px;
+        border-radius: 99px;
+        border: 1px solid var(--accent);
+        background: none;
+        color: var(--accent);
+        cursor: pointer;
+      }
+      .edit form {
+        display: grid;
+        gap: 10px;
+        justify-items: start;
+        margin-top: 12px;
+      }
+      .edit form[hidden] {
+        display: none;
+      }
+      .pick input {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        opacity: 0;
+      }
+      .pick:focus-within {
+        outline: 3px solid var(--accent);
+        outline-offset: 3px;
+      }
+      .row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        width: 100%;
+      }
+      .row input {
+        flex: 1 1 14em;
+        font: inherit;
+        min-height: 44px;
+        padding: 0 18px;
+        border-radius: 99px;
+        border: 1px solid var(--dim);
+        background: var(--surface);
+        color: var(--ink);
+      }
+      .edit form > div,
+      .edit form {
+        max-width: 420px;
+      }
+      dialog {
+        width: min(420px, calc(100vw - 24px));
+        max-height: calc(100dvh - 24px);
+        overflow: auto;
+        border: 1px solid var(--line);
+        border-radius: 20px;
+        padding: 22px;
+        background: var(--surface);
+        color: var(--ink);
+      }
+      dialog::backdrop {
+        background: #02040acc;
+      }
+      dialog h2 {
+        font-size: 24px;
+        margin-bottom: 16px;
+      }
+      .stage2 {
+        position: relative;
+        width: min(100%, 320px);
+        margin: 0 auto 18px;
+        aspect-ratio: 1;
+        border-radius: 14px;
+        overflow: hidden;
+      }
+      .stage2 canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+        cursor: grab;
+        touch-action: none;
+      }
+      .stage2 canvas:active {
+        cursor: grabbing;
+      }
+      .stage2::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        background: radial-gradient(circle closest-side, transparent 98%, #fff 98.5%, #fff 99.5%, #02040ab3 100%);
+      }
+      .knob {
+        display: grid;
+        grid-template-columns: 5.5em minmax(0, 1fr) 3.5em;
+        gap: 12px;
+        align-items: center;
+        min-height: 44px;
+      }
+      .knob input {
+        width: 100%;
+        accent-color: var(--accent);
+        height: 32px;
+      }
+      .knob output {
+        text-align: right;
+        color: var(--soft);
+        font-variant-numeric: tabular-nums;
+      }
+      .tools {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+        margin-top: 10px;
+      }
+      .tools.ends {
+        margin-top: 20px;
+      }
+      .tools button {
+        font: inherit;
+        min-height: 44px;
+        border-radius: 99px;
+        border: 1px solid var(--line);
+        background: none;
+        color: var(--ink);
+        cursor: pointer;
+      }
+      .tools button:hover {
+        border-color: var(--accent);
+      }
+      .tools .go {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: var(--on);
+        font-weight: 650;
+      }
+      .said {
+        display: block;
+      }
+      #cropSaid {
+        color: var(--soft);
+        min-height: 1.5em;
+        margin-top: 8px;
+      }
+      #said:not(:empty) {
+        margin-top: 10px;
+        color: var(--soft);
+      }
+      .fig {
+        position: relative;
+        height: clamp(250px, 34vw, 380px);
+        max-width: none !important;
+        margin: 12px calc(-1 * max(5vw, 16px)) 0;
+      }
+      .fig svg {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+      }
+      .fig text {
+        font:
+          600 14px 'Instrument Sans',
+          system-ui,
+          sans-serif;
+        fill: var(--ink);
+        paint-order: stroke;
+        stroke: var(--bg);
+        stroke-width: 5px;
+        stroke-linejoin: round;
+      }
+      .fig .halo {
+        animation: pulse 3.2s ease-in-out infinite;
+        transform-box: fill-box;
+        transform-origin: center;
+      }
+      @keyframes pulse {
+        50% {
+          transform: scale(1.35);
+          opacity: 0.35;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .fig .halo,
+        .xpbar i {
+          animation: none;
+        }
+      }
+      .rules {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 24px 40px;
+        margin-top: 28px;
+      }
+      .rules p {
+        color: var(--soft);
+        margin-top: 6px;
+      }
+      .stages {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 18px;
+        margin-top: 32px;
+      }
+      .stage {
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 18px;
+        padding: 20px 22px;
+      }
+      .stage li span:nth-child(2)::first-letter {
+        text-transform: uppercase;
+      }
+      .stage.here {
+        border-color: var(--accent);
+        box-shadow: 0 0 0 1px var(--accent);
+      }
+      .stage > p {
+        color: var(--soft);
+        margin: 4px 0 12px;
+      }
+      .stage ol {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+      .stage li {
+        display: grid;
+        grid-template-columns: 2.2em minmax(0, 1fr) auto;
+        gap: 8px;
+        padding: 4px 0;
+        color: var(--soft);
+      }
+      .stage li b {
+        font-variant-numeric: tabular-nums;
+        font-weight: 600;
+      }
+      .stage li.done {
+        color: var(--ink);
+      }
+      .stage li.now {
+        color: var(--accent);
+        font-weight: 650;
+      }
+      .tally {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 8px 20px;
+        align-items: end;
+        margin-top: 14px;
+        color: var(--soft);
+      }
+      .tally .bar,
+      .tally .counts {
+        grid-column: 1/-1;
+      }
+      .head {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 14px 24px;
+        align-items: center;
+        justify-content: space-between;
+      }
+      .tabs {
+        margin-top: 30px;
+        border-bottom: 1px solid var(--line);
+      }
+      .nav {
+        position: relative;
+        display: flex;
+        gap: 4px;
+        overflow-x: auto;
+        scrollbar-width: none;
+      }
+      .nav button {
+        flex: none;
+        font: inherit;
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        min-height: 48px;
+        padding: 0 14px;
+        border: 0;
+        border-bottom: 3px solid transparent;
+        background: none;
+        color: var(--soft);
+        cursor: pointer;
+      }
+      .nav button:hover {
+        color: var(--ink);
+      }
+      .nav [aria-pressed='true'] {
+        color: var(--ink);
+        font-weight: 650;
+        border-color: var(--accent);
+      }
+      .nav svg {
+        width: 20px;
+        height: 20px;
+      }
+      .nav [aria-pressed='true'] svg {
+        color: var(--accent);
+      }
+      .nav :focus-visible,
+      .seg :focus-visible {
+        outline-offset: -3px;
+      }
+      .slide {
+        position: relative;
+      }
+      .slide > .go {
+        position: absolute;
+        z-index: 2;
+        top: 0;
+        bottom: 0;
+        width: 72px;
+        border: 0;
+        padding: 0;
+        background: linear-gradient(90deg, transparent, var(--bg) 55%);
+        color: var(--accent);
+        display: grid;
+        place-items: center end;
+        cursor: pointer;
+      }
+      .slide > .go.back {
+        left: 0;
+        transform: scaleX(-1);
+      }
+      .slide > .go.on {
+        right: 0;
+      }
+      .slide > .go[hidden] {
+        display: none;
+      }
+      .slide > .go span {
+        display: grid;
+        place-items: center;
+        width: 38px;
+        height: 38px;
+        border-radius: 50%;
+        background: var(--accent);
+        color: var(--on);
+        box-shadow: 0 2px 12px #0007;
+      }
+      .slide > .go svg {
+        width: 20px;
+        height: 20px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 3;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      .seg {
+        display: flex;
+        min-width: 0;
+        margin: 0;
+        border: 1px solid var(--line);
+        border-radius: 99px;
+        padding: 3px;
+      }
+      .seg button {
+        font: inherit;
+        font-size: 15px;
+        min-height: 38px;
+        padding: 0 16px;
+        border: 0;
+        border-radius: 99px;
+        background: none;
+        color: var(--soft);
+        cursor: pointer;
+      }
+      .seg [aria-pressed='true'] {
+        background: var(--accent);
+        color: var(--on);
+        font-weight: 650;
+      }
+      .panel {
+        margin-top: 32px;
+        min-height: 420px;
+      }
+      .tracks {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 430px), 1fr));
+        gap: 18px;
+        margin-top: 18px;
+      }
+      .track {
+        display: grid;
+        grid-template-rows: auto auto 1fr;
+        gap: 16px;
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 18px;
+        padding: 20px 22px;
+      }
+      .track header {
+        display: grid;
+        grid-template-columns: 24px minmax(0, 1fr) auto;
+        gap: 12px;
+        align-items: center;
+      }
+      .track header svg {
+        width: 24px;
+        height: 24px;
+        color: var(--accent);
+      }
+      .track h4 {
+        margin: 0;
+        font:
+          650 18px/1.2 'Bricolage Grotesque',
+          system-ui,
+          sans-serif;
+      }
+      .track header span {
+        font-size: 14px;
+        color: var(--soft);
+        font-variant-numeric: tabular-nums;
+      }
+      .track.done {
+        border-color: var(--accent);
+      }
+      .pips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px 10px;
+        align-content: start;
+      }
+      .pips button {
+        position: relative;
+        padding: 0;
+        cursor: pointer;
+        background: none;
+        font:
+          650 13px/1 'Instrument Sans',
+          system-ui,
+          sans-serif;
+        font-variant-numeric: tabular-nums;
+      }
+      .pips .medal {
+        width: var(--pip);
+        border: 0;
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        .pips .medal {
+          transition: transform 0.15s;
+        }
+        .prize .medal {
+          transition: transform 0.2s;
+        }
+      }
+      .pips .medal:hover {
+        transform: scale(1.08);
+      }
+      .pips .next .pic {
+        filter: drop-shadow(0 0 7px var(--m));
+      }
+      .medal.fresh .pic,
+      .prize.fresh .pic {
+        filter: drop-shadow(0 0 5px #ff7aa8) drop-shadow(0 0 10px #ff7aa8);
+      }
+      .pips [aria-pressed='true'] {
+        outline: 2px solid var(--ink);
+        outline-offset: 3px;
+        border-radius: 14px;
+      }
+      .about {
+        align-self: end;
+        border-top: 1px solid var(--line);
+        padding-top: 14px;
+        min-height: 92px;
+      }
+      .about b {
+        font-weight: 650;
+      }
+      .about .metal {
+        margin-left: 10px;
+        vertical-align: 0.1em;
+      }
+      .about p {
+        min-height: 2.8em;
+        color: var(--soft);
+        font-size: 15px;
+        line-height: 1.4;
+      }
+      .ico {
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.8;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      .panel h3 {
+        font-size: 22px;
+      }
+      .panel h3:not(:first-child) {
+        margin-top: 44px;
+      }
+      .panel > p {
+        color: var(--soft);
+        margin-top: 4px;
+      }
+      .shelf {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 28px 20px;
+        margin-top: 22px;
+      }
+      .prize {
+        font: inherit;
+        color: inherit;
+        border: 0;
+        background: none;
+        padding: 0;
+        cursor: pointer;
+        display: grid;
+        justify-items: center;
+        align-content: start;
+        gap: 4px;
+        text-align: center;
+      }
+      .prize .medal {
+        width: 128px;
+        margin-bottom: 6px;
+      }
+      .prize:hover .medal {
+        transform: scale(1.05);
+      }
+      .prize span {
+        color: var(--soft);
+        font-size: 14px;
+        line-height: 1.4;
+      }
+      .medal {
+        display: grid;
+        place-items: center;
+        width: 64px;
+      }
+      .pic {
+        display: block;
+        width: 100%;
+        height: auto;
+      }
+      .t0 {
+        --m: #b8652d;
+        --hi: #f0a772;
+        --lo: #7a3a12;
+        --mi: #1f0c00;
+      }
+      .t1 {
+        --m: #b9c4d4;
+        --hi: #ffffff;
+        --lo: #7e8ba0;
+        --mi: #141c2c;
+      }
+      .t2 {
+        --m: #fcc419;
+        --hi: #fff0a8;
+        --lo: #c98a00;
+        --mi: #332100;
+      }
+      .t3 {
+        --m: #a9e4ff;
+        --hi: #fff;
+        --lo: #b9a6ff;
+        --mi: #141a3c;
+      }
+      .metal {
+        display: inline-block;
+        background: linear-gradient(150deg, var(--hi), var(--m) 50%, var(--m));
+        color: var(--mi) !important;
+        font:
+          700 13px/1 'Instrument Sans',
+          system-ui,
+          sans-serif !important;
+        border-radius: 99px;
+        padding: 5px 10px;
+        white-space: nowrap;
+      }
+      .ranks {
+        display: grid;
+        gap: 14px;
+        align-content: start;
+      }
+      .rank {
+        display: grid;
+        grid-template-columns: 72px minmax(0, 1fr);
+        gap: 14px;
+        align-items: center;
+      }
+      .rank .pips {
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 8px;
+      }
+      .rank .pips .medal {
+        width: 100%;
+        max-width: 70px;
+        justify-self: center;
+      }
+      .hole {
+        display: block;
+        width: 100%;
+        max-width: 70px;
+        aspect-ratio: 100/107;
+      }
+      .which {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px 10px;
+      }
+      .which .metal,
+      .which .new {
+        margin: 0 !important;
+      }
+      .rank > .metal {
+        justify-self: stretch;
+        text-align: center;
+      }
+      .prize .metal {
+        margin: 3px 0 2px;
+      }
+      .rows span.metal {
+        display: inline-block;
+        margin-left: 8px;
+        font-size: 13px;
+      }
+
+      .key .t3 i,
+      .counts .t3 i {
+        background:
+          radial-gradient(circle at 32% 24%, #fffc, transparent 50%),
+          conic-gradient(from 210deg, #bff3ff, #b9a6ff, #ffc8f0, #8ff0dc, #bff3ff);
+      }
+      .counts {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 22px;
+        margin-top: 16px;
+        font-size: 15px;
+        color: var(--soft);
+      }
+      .counts span {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .counts i {
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        background: radial-gradient(circle at 32% 24%, #fff9, transparent 48%), linear-gradient(150deg, var(--hi), var(--m) 45%, var(--lo));
+      }
+      .counts b {
+        color: var(--ink);
+        font-variant-numeric: tabular-nums;
+      }
+      .plat {
+        margin-top: 26px;
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr);
+        gap: 6px 24px;
+        align-items: center;
+        border: 1px solid var(--line);
+        border-radius: 18px;
+        padding: 18px 24px;
+        background: linear-gradient(
+          120deg,
+          color-mix(in srgb, #b9a6ff 16%, var(--surface)),
+          var(--surface) 45%,
+          color-mix(in srgb, #8ff0dc 13%, var(--surface))
+        );
+        border-color: color-mix(in srgb, #b9a6ff 55%, var(--line));
+      }
+      .plat .medal {
+        width: 128px;
+      }
+      .plat h3 {
+        font-size: 22px;
+      }
+      .plat p {
+        color: var(--soft);
+        margin-top: 2px;
+      }
+      .plat.got {
+        border-color: #a9c8ff;
+        box-shadow:
+          0 0 0 1px #a9c8ff,
+          0 0 40px #a9a0ff40;
+      }
+      .rows {
+        list-style: none;
+        margin: 14px 0 0;
+        padding: 0;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0 40px;
+      }
+      .rows li {
+        display: grid;
+        grid-template-columns: 64px minmax(0, 1fr);
+        gap: 16px;
+        align-items: center;
+        padding: 14px 0;
+        border-bottom: 1px solid var(--line);
+      }
+      .rows b {
+        font-weight: 650;
+        display: block;
+      }
+      .rows li:not(.got) b {
+        color: var(--soft);
+      }
+      .rows span {
+        color: var(--soft);
+        font-size: 15px;
+        line-height: 1.4;
+        display: block;
+      }
+      .prog {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 12px;
+        align-items: center;
+        margin-top: 6px;
+        font-size: 14px;
+        color: var(--soft);
+        font-variant-numeric: tabular-nums;
+      }
+      .prog .bar {
+        height: 5px;
+      }
+      .more {
+        font: inherit;
+        margin-top: 20px;
+        min-height: 44px;
+        padding: 0 22px;
+        border-radius: 99px;
+        border: 1px solid var(--line);
+        background: none;
+        color: var(--ink);
+        cursor: pointer;
+      }
+      .more:hover {
+        border-color: var(--accent);
+      }
+      .new {
+        display: inline-block;
+        background: #ff7aa8;
+        color: #2b0014 !important;
+        font:
+          750 13px/1 'Instrument Sans',
+          system-ui,
+          sans-serif !important;
+        letter-spacing: 0.02em;
+        border-radius: 99px;
+        padding: 4px 9px;
+        white-space: nowrap;
+      }
+      .prize.fresh {
+        position: relative;
+      }
+      .prize .new {
+        margin: 0 0 2px;
+      }
+      .about .new {
+        margin-left: 10px;
+        vertical-align: 0.1em;
+      }
+      .nav .new {
+        padding: 4px 8px;
+      }
+      .sr {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+      }
+      .faceWrap {
+        position: relative;
+      }
+      #worn {
+        position: absolute;
+        right: -16px;
+        bottom: -12px;
+        width: 62%;
+        filter: drop-shadow(0 4px 10px #0009);
+      }
+      #worn[hidden] {
+        display: none;
+      }
+      .wearing {
+        color: var(--accent);
+        font-weight: 650;
+        margin-top: 6px;
+      }
+      .burn {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        gap: 22px 48px;
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 18px;
+        padding: 22px 24px;
+        align-items: center;
+        margin-top: 26px;
+      }
+      .flame {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+      }
+      .flame svg {
+        width: 68px;
+        height: 68px;
+        flex: none;
+        margin: -4px;
+      }
+      .flame.out svg {
+        filter: grayscale(1);
+        opacity: 0.5;
+      }
+      .flame b {
+        display: block;
+        font:
+          750 48px/1 'Bricolage Grotesque',
+          system-ui,
+          sans-serif;
+      }
+      .flame span {
+        white-space: nowrap;
+      }
+      .flame span,
+      .burn small {
+        color: var(--soft);
+        font-size: 15px;
+      }
+      .goal {
+        display: flex;
+        gap: 8px;
+        margin-bottom: 8px;
+      }
+      .goal i {
+        flex: 1;
+        height: 14px;
+        border-radius: 99px;
+        background: var(--line);
+      }
+      .goal i.on {
+        background: linear-gradient(90deg, #ff9d2e, #ff5426);
+      }
+      .sides {
+        display: flex;
+        gap: 32px;
+      }
+      .sides div {
+        display: grid;
+      }
+      .sides b {
+        font:
+          700 26px/1.1 'Bricolage Grotesque',
+          system-ui,
+          sans-serif;
+      }
+      .heatbox {
+        overflow-x: auto;
+        margin-top: 26px;
+        padding: 4px 4px 8px 0;
+      }
+      .heat {
+        display: grid;
+        grid-template-rows: 20px repeat(7, 15px);
+        grid-auto-flow: column;
+        grid-auto-columns: 15px;
+        gap: 4px;
+        width: max-content;
+      }
+      .heat span {
+        font-size: 13px;
+        color: var(--soft);
+        line-height: 15px;
+        white-space: nowrap;
+      }
+      .heat :is(i, button) {
+        border: 0;
+        padding: 0;
+        border-radius: 4px;
+        background: var(--line);
+      }
+      .heat button {
+        width: 15px;
+        height: 15px;
+        cursor: pointer;
+      }
+      .heat .h1 {
+        background: color-mix(in srgb, var(--accent) 30%, var(--bg));
+      }
+      .heat .h2 {
+        background: color-mix(in srgb, var(--accent) 58%, var(--bg));
+      }
+      .heat .h3 {
+        background: color-mix(in srgb, var(--accent) 80%, var(--bg));
+      }
+      .heat .h4 {
+        background: var(--accent);
+      }
+      .heat .ice {
+        background: linear-gradient(135deg, #d8f6ff, #58b6f0);
+      }
+      .heat .held {
+        background: repeating-linear-gradient(135deg, var(--soft) 0 3px, var(--line) 3px 6px);
+      }
+      .heat .now {
+        outline: 2px solid var(--ink);
+        outline-offset: 1px;
+      }
+      .heat button:is(:focus-visible, [aria-pressed='true']) {
+        outline: 2px solid #ffcf4d;
+        outline-offset: 1px;
+      }
+      .dayDetail {
+        margin-top: 20px;
+        padding: 20px 24px;
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 18px;
+      }
+      .dayDetail[hidden] {
+        display: none;
+      }
+      .dayDetail h3 {
+        font-size: 20px;
+      }
+      .dayDetail small,
+      .dayDetail .learnt {
+        color: var(--soft);
+        font-size: 15px;
+      }
+      .dayTotal {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 4px 20px;
+        margin: 4px 0 12px;
+      }
+      .dayDetail details {
+        border-top: 1px solid var(--line);
+      }
+      .dayDetail summary {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 2px 16px;
+        align-items: baseline;
+        padding: 13px 0;
+        cursor: pointer;
+        list-style: none;
+      }
+      .dayDetail summary::-webkit-details-marker {
+        display: none;
+      }
+      .dayDetail summary::before {
+        content: '';
+        width: 7px;
+        height: 7px;
+        border: solid var(--soft);
+        border-width: 0 2px 2px 0;
+        transform: rotate(-45deg);
+        align-self: center;
+      }
+      .dayDetail details[open] > summary::before {
+        transform: rotate(45deg);
+      }
+      .dayDetail summary small {
+        flex: 1 1 180px;
+      }
+      .dayDetail :is(ol, ul) {
+        list-style: none;
+        margin: 0;
+        padding: 0 0 12px;
+      }
+      .dayDetail ol li {
+        display: grid;
+        grid-template-columns: 3.2em minmax(0, 1fr) auto;
+        gap: 2px 12px;
+        padding: 8px 0;
+        align-items: baseline;
+      }
+      .dayDetail ol b {
+        font-weight: 500;
+        overflow-wrap: anywhere;
+      }
+      .dayDetail ol span {
+        white-space: nowrap;
+      }
+      .dayDetail .miss {
+        color: var(--warn);
+      }
+      .dayDetail .learnt {
+        padding-bottom: 14px;
+      }
+      .dayDetail .rise {
+        border-top: 1px solid var(--line);
+        padding: 13px 0;
+      }
+      .dayDetail .won {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr));
+        gap: 8px 24px;
+      }
+      .dayDetail .won li {
+        display: flex;
+        justify-content: space-between;
+        gap: 10px;
+        align-items: baseline;
+      }
+      @media (max-width: 480px) {
+        .dayDetail {
+          padding: 18px;
+        }
+        .dayDetail ol span {
+          grid-column: 2;
+        }
+        .dayDetail .proj summary {
+          display: grid;
+          grid-template-columns: auto minmax(0, 1fr) auto;
+        }
+        .dayDetail .proj summary small {
+          grid-area: 2/2/3/4;
+        }
+        .dayDetail .proj summary > span {
+          grid-area: 1/3;
+        }
+      }
+      .heatfoot {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 8px 24px;
+        margin-top: 12px;
+        color: var(--soft);
+        font-size: 15px;
+      }
+      .scale {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        font-size: 14px;
+      }
+      .scale .heat {
+        display: contents;
+      }
+      .scale i {
+        width: 15px;
+        height: 15px;
+        border-radius: 4px;
+        background: var(--line);
+      }
+      .case {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 18px;
+        margin-top: 16px;
+      }
+      #case h3 {
+        margin-top: 36px;
+        font-size: 20px;
+      }
+      .emblem {
+        display: grid;
+        grid-row: span 4;
+        grid-template-rows: subgrid;
+        row-gap: 0;
+        justify-items: center;
+        text-align: center;
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 18px;
+        padding: 22px 16px 18px;
+      }
+      .emblem.worn {
+        border-color: var(--accent);
+        box-shadow: 0 0 0 1px var(--accent);
+      }
+      .emblem img {
+        width: 124px;
+        height: 124px;
+        margin-bottom: 12px;
+        transition: transform 0.2s;
+      }
+      .emblem.on:hover img {
+        transform: scale(1.06);
+      }
+      .emblem:not(.on) img {
+        filter: grayscale(1) brightness(0.75);
+        opacity: 0.38;
+      }
+      .emblem p {
+        color: var(--soft);
+        font-size: 15px;
+        line-height: 1.4;
+        margin-top: 4px;
+        text-wrap: balance;
+      }
+      .foot {
+        align-self: end;
+        width: 100%;
+        max-width: 170px;
+        height: 44px;
+        margin-top: 16px;
+        display: grid;
+        align-content: center;
+        gap: 7px;
+        color: var(--soft);
+        font-size: 14px;
+      }
+      .foot .bar {
+        height: 6px;
+      }
+      .emblem button {
+        font: inherit;
+        font-size: 16px;
+        width: 100%;
+        height: 44px;
+        border-radius: 99px;
+        border: 1px solid var(--accent);
+        background: none;
+        color: var(--accent);
+        cursor: pointer;
+      }
+      .emblem.worn button {
+        background: var(--accent);
+        color: var(--on);
+        font-weight: 650;
+      }
+      #badgeSaid {
+        color: var(--soft);
+        margin-top: 16px;
+      }
+      .head .lead {
+        margin: 0;
+      }
+      .newtag {
+        position: absolute;
+        top: -7px;
+        right: -9px;
+        background: #ff7aa8;
+        color: #2b0014;
+        font:
+          800 11px/1 'Instrument Sans',
+          system-ui,
+          sans-serif;
+        border-radius: 99px;
+        padding: 3px 6px;
+        box-shadow: 0 0 0 2px var(--surface);
+      }
+      .track header .new {
+        margin-left: 8px;
+      }
+      #make details {
+        border: 1px solid var(--line);
+        border-radius: 18px;
+        background: var(--surface);
+        padding: 0 24px;
+      }
+      #make summary {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 4px 20px;
+        align-items: center;
+        padding: 22px 0;
+        cursor: pointer;
+        list-style: none;
+      }
+      #make summary::-webkit-details-marker {
+        display: none;
+      }
+      #make summary span {
+        grid-column: 1;
+        color: var(--soft);
+      }
+      #make summary::after {
+        content: '';
+        grid-area: 1/2/3/3;
+        width: 12px;
+        height: 12px;
+        margin: 0 6px;
+        border: solid var(--accent);
+        border-width: 0 3px 3px 0;
+        transform: rotate(45deg);
+        transition: transform 0.2s;
+      }
+      #make [open] summary::after {
+        transform: rotate(225deg);
+      }
+      .steps {
+        margin: 0;
+        padding-left: 1.4em;
+        max-width: 70ch;
+      }
+      .steps li {
+        padding: 3px 0;
+      }
+      .copy {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 18px;
+        align-items: center;
+      }
+      .copy .more {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: var(--on);
+        font-weight: 650;
+      }
+      .copy span {
+        color: var(--soft);
+        margin-top: 20px;
+      }
+      #recipe {
+        max-height: 460px;
+        overflow: auto;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        font:
+          14px/1.55 ui-monospace,
+          SFMono-Regular,
+          Menlo,
+          monospace;
+        background: var(--bg);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 18px;
+        margin: 18px 0 26px;
+      }
+      .key {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px 20px;
+        margin-top: 36px;
+        font-size: 14px;
+        color: var(--soft);
+      }
+      .key span {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .key i {
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        background: var(--m);
+      }
+      :focus-visible {
+        outline: 3px solid var(--accent);
+        outline-offset: 3px;
+      }
+      .work {
+        list-style: none;
+        margin: 20px 0 0;
+        padding: 4px 24px;
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 18px;
+      }
+      .work li {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 9.5em 4.5em;
+        gap: 4px 20px;
+        align-items: center;
+        padding: 15px 0;
+      }
+      .work li + li {
+        border-top: 1px solid var(--line);
+      }
+      .work b {
+        font-weight: 650;
+        display: block;
+        line-height: 1.35;
+      }
+      .work span {
+        color: var(--soft);
+        font-size: 15px;
+      }
+      .work .lv,
+      .work .gain {
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+      }
+      .work .gain {
+        text-align: right;
+        font-weight: 650;
+        color: var(--ink);
+      }
+      .work .up {
+        color: light-dark(#0b7a3b, #3ddc84);
+      }
+      .work .down,
+      .work .miss {
+        color: var(--warn);
+      }
+      @media (max-width: 600px) {
+        .work {
+          padding: 2px 18px;
+        }
+        .work li {
+          grid-template-columns: minmax(0, 1fr) auto;
+        }
+        .work li > div {
+          grid-column: 1/-1;
+        }
+      }
+      .empty {
+        border: 1px dashed var(--dim);
+        border-radius: 18px;
+        padding: 26px;
+        color: var(--soft);
+        margin-top: 20px;
+      }
+      footer {
+        border-top: 1px solid var(--line);
+        color: var(--soft);
+      }
+      @media (max-width: 760px) {
+        .top,
+        .rules {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .burn {
+          grid-template-columns: minmax(0, 1fr) auto;
+          padding: 20px;
+          gap: 18px 12px;
+        }
+        .burn > :nth-child(2) {
+          order: 3;
+          grid-column: 1/-1;
+        }
+        .sides {
+          grid-column: 1/-1;
+          order: 4;
+          gap: 20px;
+          justify-content: space-between;
+        }
+      }
+
+      @media (max-width: 900px) {
+        .case {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+      @media (max-width: 600px) {
+        :root {
+          --pip: 58px;
+        }
+        .about .which {
+          min-height: 60px;
+          align-content: center;
+        }
+        .track h4 {
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+        .rank {
+          grid-template-columns: minmax(0, 1fr);
+          gap: 8px;
+        }
+        .rank > .metal {
+          justify-self: start;
+        }
+        .rank .pips {
+          gap: 4px;
+        }
+        .prize .medal {
+          width: 108px;
+        }
+        .plat .medal {
+          width: 88px;
+        }
+        .case {
+          gap: 12px;
+        }
+        .emblem {
+          padding: 16px 10px 14px;
+        }
+        .emblem img {
+          width: 104px;
+          height: 104px;
+        }
+        .rows {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .shelf {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .stages {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .score {
+          gap: 16px;
+          padding: 16px;
+        }
+        .lvl {
+          width: 76px;
+          height: 76px;
+        }
+        .lvl b {
+          width: 64px;
+          height: 64px;
+          font-size: 30px;
+        }
+        .name strong {
+          font-size: 22px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="band sky">
+      <div class="top">
+        <div class="me">
+          <div class="faceWrap">
+            <div class="face" id="face">__PHOTO__</div>
+            <img id="worn" alt="" hidden />
+          </div>
+          <div>
+            <h1>Shyden</h1>
+            <p class="wearing" id="wearing" hidden></p>
+            <p class="lead">
+              Maker of ShyTalk and Yawelo Idle at <a href="https://shyden.co.uk">Shyden Labs</a>, learning to write the code behind them,
+              one piece at a time.
+            </p>
+          </div>
+          <div class="edit" id="edit" hidden>
+            <button type="button" id="open">Change picture</button>
+            <form id="form" hidden>
+              <label class="pick">Upload a picture<input type="file" id="file" accept="image/*" /></label
+              ><button type="button" id="again" hidden>Adjust the current picture</button> <label for="link">Or paste a link to one</label>
+              <div class="row"><input type="url" id="link" placeholder="https://" required /><button>Save link</button></div>
+            </form>
+            <output id="said" class="said"></output>
+          </div>
+        </div>
+        <div class="score" id="score"></div>
+      </div>
+      <div class="fig"><svg id="climb" role="img" aria-label="The climb through the difficulties"></svg></div>
+    </header>
+    <main>
+      <section class="band" id="streak">
+        <h2>Streak</h2>
+        <p class="lead">
+          Three right answers make a day count. Every seven days in a row earn a freeze, which saves the streak when a day is missed.
+        </p>
+        <p class="lead">
+          Reaching the AI's usage limit never breaks the streak: those days are suspended. It doesn't mean stopping, either. Code written
+          without the AI is reviewed later and counts towards the day it was written.
+        </p>
+        <div class="burn" id="burn"></div>
+        <div class="slide">
+          <div class="heatbox"><div class="heat" id="heat"></div></div>
+        </div>
+        <div class="heatfoot">
+          <p id="heatSaid"></p>
+          <div class="scale" id="scale"></div>
+        </div>
+        <div class="dayDetail" id="dayDetail" hidden></div>
+      </section>
+      <section class="band" id="achievements">
+        <div class="head">
+          <h2>Medals</h2>
+          <fieldset class="seg" id="seg" aria-label="Which medals to show"></fieldset>
+        </div>
+        <div class="tally" id="tally"></div>
+        <i id="wallSeen"></i>
+        <div class="plat" id="plat"></div>
+        <div class="tabs slide"><nav class="nav" id="nav" aria-label="Kinds of medal"></nav></div>
+        <div class="panel" id="panel"></div>
+      </section>
+      <section class="band" id="badges">
+        <div class="head">
+          <h2>Badges</h2>
+          <p class="lead" id="badgeCount"></p>
+        </div>
+        <div id="case"></div>
+        <output id="badgeSaid" class="said"></output>
+      </section>
+      <section class="band" id="levels">
+        <h2>How the levels work</h2>
+        <p class="lead">
+          There are two. The coder level shows how far the journey has come. The difficulty, from 1 to 50, sets how much of the code is left
+          out, until only the request is given.
+        </p>
+        <div class="rules">
+          <div>
+            <h3>Coder level: only ever up</h3>
+            <p>
+              Correct code earns 10 XP times its difficulty; a step run by hand, such as a commit, earns 5. XP raises the coder level, which
+              never drops and never ends. Each one takes more XP than the last.
+            </p>
+          </div>
+          <div>
+            <h3>Combo: right answers in a row</h3>
+            <p>
+              Each right answer in a row adds 2% to the XP of the next, up to 20%. A miss starts it again; days off don't. An answer that
+              had to be shown after a miss earns a tenth of the XP.
+            </p>
+          </div>
+          <div>
+            <h3>Difficulty: up and down</h3>
+            <p>
+              Three correct pieces at one difficulty move up to the next. A miss moves down one and starts the count again, so the challenge
+              always fits. It costs no XP.
+            </p>
+          </div>
+          <div>
+            <h3>Any working answer counts</h3>
+            <p>An answer doesn't have to match the expected one. If it does the job and follows good practice, it is a success.</p>
+          </div>
+        </div>
+        <div class="stages" id="stages"></div>
+      </section>
+      <section class="band" id="recent">
+        <h2>Recent work</h2>
+        <div id="log"></div>
+      </section>
+      <section class="band" id="make">
+        <details>
+          <summary>
+            <h2>Make your own</h2>
+            <span>A ready-made prompt that builds this whole system in any AI assistant</span>
+          </summary>
+          <ol class="steps">
+            <li>Copy the prompt.</li>
+            <li>Paste it into an AI assistant, such as ChatGPT, Gemini, Copilot, Claude or one that runs on your own computer.</li>
+            <li>Answer its questions. It sets up the levels, streak, medals, badges and page, then hands over the first piece of code.</li>
+          </ol>
+          <p class="lead">
+            It works best in an assistant that can read and save files, such as a coding assistant. In a plain chat, it gives a short block
+            of progress to keep and paste back next time.
+          </p>
+          <div class="copy"><button type="button" class="more" id="copyBtn">Copy the prompt</button><output id="copySaid"></output></div>
+          <pre id="recipe"></pre>
+        </details>
+      </section>
+    </main>
+    <dialog id="crop" aria-labelledby="cropTitle">
+      <h2 id="cropTitle">Adjust your picture</h2>
+      <div class="stage2">
+        <canvas id="cut" width="512" height="512" tabindex="0" aria-label="Picture. Drag to move it, or use the arrow keys."></canvas>
+      </div>
+      <label class="knob"
+        ><span>Zoom</span><input type="range" id="zoom" min="1" max="5" step="0.01" value="1" /><output id="zoomOut"></output
+      ></label>
+      <label class="knob"
+        ><span>Straighten</span><input type="range" id="tilt" min="-45" max="45" step="0.5" value="0" /><output id="tiltOut"></output
+      ></label>
+      <div class="tools">
+        <button type="button" data-do="left">Rotate left</button><button type="button" data-do="right">Rotate right</button
+        ><button type="button" data-do="flip">Flip</button><button type="button" data-do="reset">Reset</button>
+      </div>
+      <output id="cropSaid" class="said"></output>
+      <div class="tools ends">
+        <button type="button" data-do="cancel">Cancel</button><button type="button" class="go" id="keep">Save picture</button>
+      </div>
+    </dialog>
+    <footer class="band">
+      <p>Made with care by <a href="https://shyden.co.uk">Shyden Labs</a>. Last updated <span id="updated"></span>.</p>
+    </footer>
+    <script type="module">
+      {
+        const D = __DATA__,
+          $ = (id) => document.getElementById(id);
+        /** One of two values; and the same, working out only the one that is wanted. */
+        const either = (test, yes, no) => (test ? yes : no),
+          eitherOf = (test, yes, no) => (test ? yes() : no());
+        const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.codePointAt(0) + ';'),
+          num = (n) => n.toLocaleString('en-GB');
+        const day = (s) =>
+          new Date(s.slice(0, 10) + 'T12:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+        /* __STREAK__ */
+        const today = Date.parse(new Intl.DateTimeFormat('en-CA', { timeZone: D.zone }).format(new Date()) + 'T00:00Z') / 864e5,
+          S = streakOf(D.days, today, D.dayTarget, heldUntilChecked(D.held, D.built, today));
+        const pct = (a, b) => Math.max(0, Math.min(100, (a / b) * 100)),
+          r = D.coder;
+        const moved = [...D.entries].reverse().find((e) => e.after !== e.before),
+          rose = moved && moved.after > moved.before;
+        const move = moved
+          ? [
+              `<span class="move `,
+              either(rose, 'rose', 'fell'),
+              `" role="img" aria-label="`,
+              either(rose, 'went up', 'went down'),
+              ` last time" title="`,
+              eitherOf(
+                rose,
+                () => `Up from ${moved.before}`,
+                () => `Down from ${moved.before}`,
+              ),
+              `"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="`,
+              either(rose, 'M12 20V5M5 12l7-7 7 7', 'M12 4v15M5 12l7 7 7-7'),
+              `"/></svg></span>`,
+            ].join('')
+          : '';
+        $('score').innerHTML =
+          `<div class="lvl" aria-hidden="true"><b>${r.n}</b></div><div class="coder"><div class="name"><strong>Coder level ${r.n}</strong><span>${esc(r.title)}</span></div><div class="xpbar" role="progressbar" aria-label="XP to coder level ${r.n + 1}" aria-valuemin="0" aria-valuenow="${D.xp}" aria-valuemax="${r.next}"><i style="width:${pct(D.xp, r.next)}%"></i></div><div class="xpnum"><b>${num(D.xp)} / ${num(r.next)} XP</b><span>${num(r.next - D.xp)} XP to level ${r.n + 1}</span></div></div><div class="facts"><div><b>${D.level}${move}</b><span>Difficulty, of 50</span></div><div><b>${S.run}</b><span>Day streak</span></div><div><b>${D.unlocked}</b><span>Medals</span></div></div>`;
+        const svg = $('climb');
+        svg.setAttribute('aria-label', `Difficulty ${D.level} of 50 on a climbing line of stars`);
+        const draw = () => {
+          const W = svg.clientWidth,
+            H = svg.clientHeight;
+          if (!W) return;
+          let s = 7;
+          const rnd = () => {
+            s = (s * 16807) % 2147483647;
+            return s / 2147483647;
+          };
+          const pad = Math.max(26, W * 0.05),
+            P = D.levels.map((l, i) => {
+              const t = i / 49;
+              return [pad + (W - 2 * pad) * t, H * 0.84 - H * 0.64 * Math.pow(t, 0.85) + Math.sin(i * 1.15) * H * 0.045 * (1 - t * 0.5)];
+            });
+          const rib = (y, a, c) =>
+            `<path d="M0 ${H * y} C${W * 0.25} ${H * (y - a)} ${W * 0.45} ${H * (y + a)} ${W * 0.68} ${H * (y - a * 0.6)} S${W * 0.92} ${H * (y - a * 1.6)} ${W} ${H * (y - a)} V${H} C${W * 0.8} ${H * (y + 0.34)} ${W * 0.5} ${H * (y + 0.5)} 0 ${H} Z" fill="url(#${c})"/>`;
+          const g = (id, v) =>
+            `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(${v})"/><stop offset="1" stop-color="var(${v})" stop-opacity="0"/></linearGradient>`;
+          let o = `<defs>${g('a', '--ra')}${g('b', '--rb')}${g('c', '--rc')}</defs>${rib(0.46, 0.2, 'b')}${rib(0.58, 0.16, 'c')}${rib(0.72, 0.13, 'a')}`;
+          for (let i = 0; i < W / 9; i++)
+            o += `<circle cx="${rnd() * W}" cy="${rnd() * H * 0.8}" r="${0.5 + rnd()}" fill="var(--ink)" opacity="${0.12 + rnd() * 0.4}"/>`;
+          const line = (a) => a.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join('');
+          o += `<path d="${line(P)}" fill="none" stroke="var(--dim)" stroke-dasharray="2 6" stroke-linecap="round"/><path d="${line(P.slice(0, D.level))}" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linejoin="round"/>`;
+          P.forEach((p, i) => {
+            const n = i + 1,
+              on = n <= D.level,
+              big = n % 5 === 0 || n === 1,
+              R = (big ? 5.5 : 3) * (W < 520 ? 0.75 : 1);
+            if (n === D.level) o += `<circle class="halo" cx="${p[0]}" cy="${p[1]}" r="16" fill="var(--accent)" opacity=".28"/>`;
+            o += `<circle cx="${p[0]}" cy="${p[1]}" r="${n === D.level ? 7 : R}" fill="${on ? 'var(--accent)' : 'var(--bg)'}" stroke="${on ? 'var(--accent)' : 'var(--dim)'}" stroke-width="1.5"/>`;
+          });
+          const h = P[D.level - 1],
+            far = D.level > 40;
+          o += `<text x="${Math.max(16, h[0] - (far ? -8 : 8))}" y="${Math.min(H - 14, h[1] + 38)}" text-anchor="${far ? 'end' : 'start'}">Difficulty ${D.level}: ${esc(D.levels[D.level - 1].stage)}</text>`;
+          if (!far) o += `<text x="${P[49][0]}" y="${P[49][1] - 18}" text-anchor="end">Difficulty 50: Architect</text>`;
+          svg.innerHTML = o;
+        };
+        const ro = new ResizeObserver(draw);
+        ro.observe(svg);
+        const doneToday = D.days[today] || 0,
+          FIRE =
+            '<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="fl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd24a"/><stop offset=".55" stop-color="#ff7a2a"/><stop offset="1" stop-color="#f0362b"/></linearGradient></defs><path d="M34 3c3 12 18 18 18 35a20 20 0 0 1-40 0c0-9 5-14 9-19 1 6 3 9 7 10 1-9-1-17 6-26z" fill="url(#fl)"/><path d="M33 31c2 6 9 9 9 17a10 10 0 0 1-20 0c0-5 3-8 5-10 1 3 2 4 4 5 1-4 0-8 2-12z" fill="#fff1b8"/></svg>';
+        $('burn').innerHTML = [
+          `<div class="flame`,
+          S.run ? '' : ' out',
+          `">`,
+          FIRE,
+          `<div><b>`,
+          S.run,
+          `</b><span>`,
+          S.run === 1 ? 'day' : 'days',
+          ` in a row</span></div></div><div><div class="goal">`,
+          Array.from({ length: D.dayTarget }, (_, i) => `<i class="${i < doneToday ? 'on' : ''}"></i>`).join(''),
+          `</div><small>`,
+          doneToday >= D.dayTarget ? `Today counts: ${doneToday} right` : `${doneToday} of ${D.dayTarget} right today`,
+          `</small></div><div class="sides"><div><b>`,
+          S.best,
+          `</b><small>Longest</small></div><div><b>`,
+          S.freezes,
+          ` / 2</b><small>Freezes</small></div><div id="combo"><b>`,
+          D.combo,
+          `</b><small>Combo, +`,
+          D.bonus,
+          `% XP next</small></div></div>`,
+        ].join('');
+        const dayOf = (e) => Date.parse(e.at.slice(0, 10) + 'T00:00Z') / 864e5;
+        {
+          const WEEKS = 53,
+            begin = today - ((today + 3) % 7) - (WEEKS - 1) * 7,
+            ice = new Set(S.frozen),
+            held = new Set(S.held),
+            when = (n) => new Date(n * 864e5),
+            say = (n, o) => when(n).toLocaleDateString('en-GB', { timeZone: 'UTC', ...o });
+          const level = (c) =>
+            !c
+              ? ''
+              : eitherOf(
+                  c < D.dayTarget,
+                  () => 'h1',
+                  () =>
+                    eitherOf(
+                      c < D.dayTarget * 2,
+                      () => 'h2',
+                      () => either(c < D.dayTarget * 3, 'h3', 'h4'),
+                    ),
+                );
+          let h = '<span></span><span>Mon</span><span></span><span>Wed</span><span></span><span>Fri</span><span></span><span></span>',
+            last = '';
+          for (let w = 0; w < WEEKS; w++) {
+            const m = say(begin + w * 7, { month: 'short' }),
+              label = m !== last && w < WEEKS - 2;
+            last = m;
+            h += `<span>${label ? m : ''}</span>`;
+            for (let d = 0; d < 7; d++) {
+              const n = begin + w * 7 + d;
+              h +=
+                n > today
+                  ? '<span></span>'
+                  : `<button type="button" class="${eitherOf(
+                      ice.has(n),
+                      () => 'ice',
+                      () =>
+                        eitherOf(
+                          held.has(n),
+                          () => 'held',
+                          () => level(D.days[n]),
+                        ),
+                    )}${either(n === today, ' now', '')}" data-n="${n}"></button>`;
+            }
+          }
+          $('heat').innerHTML = h;
+          $('heat').style.gridTemplateColumns = '34px';
+          $('heat').setAttribute('role', 'group');
+          const total = Object.entries(D.days).reduce((t, [n, c]) => t + (n >= begin ? c : 0), 0),
+            summary = `${num(total)} right ${total === 1 ? 'answer' : 'answers'} in the last year`;
+          $('heat').setAttribute('aria-label', summary);
+          $('heatSaid').textContent = summary;
+          const box = $('heat'),
+            squares = [...box.querySelectorAll('[data-n]')],
+            long = { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' };
+          let sel = null,
+            stop = squares.at(-1);
+          const result = (n) => {
+            const k = D.days[n] || 0;
+            if (k) return `${k} right${k >= D.dayTarget ? ', so the day counts' : ''}`;
+            return D.entries.some((e) => dayOf(e) === n) ? 'none right' : 'nothing';
+          };
+          const about = (n) => {
+            let was = result(n);
+            if (held.has(n)) was = `suspended, ${D.held[n] === 'checked' ? 'and checked' : 'not checked yet'}, so the streak is safe`;
+            if (ice.has(n)) was = 'saved by a freeze';
+            return `${say(n, long)}: ${was}`;
+          };
+          for (const b of squares) {
+            b.tabIndex = b === stop ? 0 : -1;
+            b.setAttribute('aria-label', about(+b.dataset.n));
+            b.setAttribute('aria-pressed', 'false');
+          }
+          const tell = (c) => {
+            $('heatSaid').textContent = c ? about(+c.dataset.n) : summary;
+          };
+          const plural = (n, one, many) => `${num(n)} ${n === 1 ? one : many}`,
+            sums = (s) =>
+              [
+                `${num(s.right)} right`,
+                s.missed && `${num(s.missed)} missed`,
+                s.up && `difficulty up ${plural(s.up, 'time', 'times')}`,
+                s.down && `down ${plural(s.down, 'time', 'times')}`,
+              ]
+                .filter(Boolean)
+                .join(', ');
+          const open = (n) => {
+            const list = D.entries.filter((e) => dayOf(e) === n),
+              out = $('dayDetail');
+            out.hidden = !list.length;
+            if (!list.length) {
+              out.innerHTML = '';
+              return;
+            }
+            const { projects, total: t } = dayDetail(list),
+              learnt = (p) =>
+                [
+                  p.languages.length && `Languages: ${p.languages.map(esc).join(', ')}.`,
+                  p.topics.length && `Skills: ${p.topics.map((x) => esc(D.topics[x] ?? x)).join(', ')}.`,
+                ]
+                  .filter(Boolean)
+                  .join(' ');
+            out.innerHTML = [
+              `<h3>`,
+              say(n, long),
+              `</h3><p class="dayTotal"><small>`,
+              sums(t),
+              `</small> <b>+`,
+              num(t.xp),
+              ` XP</b></p>`,
+              projects
+                .map((p) =>
+                  [
+                    `<details class="proj"><summary><b>`,
+                    esc(p.name),
+                    `</b><small>`,
+                    sums(p),
+                    `</small><span>+`,
+                    num(p.xp),
+                    ` XP</span></summary><ol>`,
+                    p.pieces
+                      .map((e) =>
+                        [
+                          `<li><small>`,
+                          esc(e.at.slice(11)),
+                          `</small><b>`,
+                          esc(e.title),
+                          `</b><span`,
+                          e.ok ? '' : ' class="miss"',
+                          `>`,
+                          e.ok ? `${either(e.kind === 'action', 'By hand', 'Right')}, +${e.xp} XP` : 'Missed',
+                          `</span></li>`,
+                        ].join(''),
+                      )
+                      .join(''),
+                    `</ol>`,
+                    learnt(p) ? `<p class="learnt">${learnt(p)}</p>` : '',
+                    `</details>`,
+                  ].join(''),
+                )
+                .join(''),
+              t.coderTo > t.coderFrom ? `<p class="rise">Coder level ${t.coderFrom} to ${t.coderTo}</p>` : '',
+              t.medals.length
+                ? [
+                    `<details class="wonBox"><summary><b>`,
+                    plural(t.medals.length, 'medal', 'medals'),
+                    ` won</b></summary><ul class="won">`,
+                    t.medals
+                      .map((x) => {
+                        const [, name, grade] = /^(.*) \((\w+)\)$/.exec(x);
+                        return `<li><span>${esc(name)}</span>${pill(GRADES.indexOf(grade))}</li>`;
+                      })
+                      .join(''),
+                    `</ul></details>`,
+                  ].join('')
+                : '',
+            ].join('');
+          };
+          const go = (b) => {
+            if (!b) return;
+            stop.tabIndex = -1;
+            stop = b;
+            b.tabIndex = 0;
+            b.focus();
+            tell(b);
+          };
+          const press = (c) => {
+            sel?.setAttribute('aria-pressed', 'false');
+            const same = sel === c;
+            sel = same ? null : c;
+            if (sel) sel.setAttribute('aria-pressed', 'true');
+            stop.tabIndex = -1;
+            stop = c;
+            c.tabIndex = 0;
+            tell(c);
+            if (same) open(-1);
+            else open(+c.dataset.n);
+          };
+          box.onclick = (e) => {
+            const c = e.target.closest('[data-n]');
+            if (c) press(c);
+          };
+          box.onmouseover = (e) => {
+            const c = e.target.closest('[data-n]');
+            if (c) tell(c);
+          };
+          box.onmouseleave = () => tell(sel);
+          box.onkeydown = (e) => {
+            const step = { ArrowLeft: -7, ArrowRight: 7, ArrowUp: -1, ArrowDown: 1 }[e.key];
+            if (!step) return;
+            e.preventDefault();
+            go(squares[squares.indexOf(stop) + step]);
+          };
+          $('scale').innerHTML =
+            `Fewer <span class="heat"><i></i><i class="h1"></i><i class="h2"></i><i class="h3"></i><i class="h4"></i></span> More <span class="heat"><i class="ice"></i></span> Freeze <span class="heat"><i class="held"></i></span> Suspended`;
+          box.parentElement.scrollLeft = box.parentElement.scrollWidth;
+        }
+        $('stages').innerHTML = [...new Set(D.levels.map((l) => l.stage))]
+          .map((st) => {
+            const L = D.levels.filter((l) => l.stage === st),
+              here = L.some((l) => l.n === D.level);
+            return [
+              `<div class="stage`,
+              here ? ' here' : '',
+              `"><h3>`,
+              esc(st),
+              `</h3><p>`,
+              esc(L[0].about),
+              `</p><ol>`,
+              L.map((l) =>
+                [
+                  `<li class="`,
+                  l.n === D.level ? 'now' : either(l.n < D.level, 'done', ''),
+                  `"><b>`,
+                  l.n,
+                  `</b><span>`,
+                  esc(l.step),
+                  `</span><span>`,
+                  l.n === D.level ? `Now, ${D.here} of ${D.toMoveUp} right` : either(l.n === 50, 'The top', ''),
+                  `</span></li>`,
+                ].join(''),
+              ).join(''),
+              `</ol></div>`,
+            ].join('');
+          })
+          .join('');
+        const ICONS = {
+          Hidden: 'M3 12q9-13 18 0q-9 13-18 0zM12 9a3 3 0 1 0 0 6a3 3 0 0 0 0-6z',
+          Overview: 'M8 4h8v5a4 4 0 0 1-8 0zM8 5H4v1a4 4 0 0 0 4 4M16 5h4v1a4 4 0 0 1-4 4M12 13v4M8 20h8M10 17h4v3h-4z',
+          Milestones: 'M6 21V4M6 4h12l-3 4 3 4H6',
+          Difficulty: 'M3 19 9.5 7l4 7 2.5-4 5 9z',
+          'Coder level': 'M6 12l6-6 6 6M6 18l6-6 6 6',
+          XP: 'M13 3 5 14h6l-1 7 8-11h-6z',
+          Streaks: 'M12 3c1 4 5 5.500 5 10a5 5 0 0 1-10 0c0-2 1-3 2-4 .5 1.500 1 2 2 2 0-3-1-5 1-8z',
+          Runs: 'M12 3a9 9 0 1 0 9 9M12 7.500a4.500 4.500 0 1 0 4.500 4.500M12 12l8-8M17 4v3h3',
+          Collections: 'M8 4h8v5a4 4 0 0 1-8 0zM8 5H4v1a4 4 0 0 0 4 4M16 5h4v1a4 4 0 0 1-4 4M12 13v4M8 20h8M10 17h4v3h-4z',
+          Habits: 'M4 12a8 8 0 1 1 2.500 5.800M4 20v-5h5M12 8v4l3 2',
+          Output: 'M4 6h16M4 10h10M4 14h16M4 18h8',
+          Comebacks: 'M4 9h10a5 5 0 0 1 0 10H9M4 9l4-4M4 9l4 4',
+          'Own way': 'M12 21v-8M12 13 5 6M12 13l7-7M5 10V6h4M19 10V6h-4',
+          'Beyond the code': 'M4 5h16v14H4zM8 10l3 2.500L8 15M13 15h3',
+          Languages: 'M8 7l-5 5 5 5M16 7l5 5-5 5M14 5l-4 14',
+          Projects: 'M3 7a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z',
+          Skills: 'M14 6a4 4 0 0 1 5 5l2 2-2.500 2.500L16 13l-7.500 7.500a2 2 0 0 1-3-3L13 10z',
+          Calendar: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
+        };
+        const icon = (g) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[g] || ICONS.Milestones}"/></svg>`;
+        // A medal's metal is its grade.
+        const GRADES = ['bronze', 'silver', 'gold', 'platinum'],
+          METALS = ['Bronze', 'Silver', 'Gold', 'Platinum'],
+          TIERS = ['Starter', 'Skilled', 'Expert', 'Legendary'];
+        const tier = (a) => GRADES.indexOf(a.grade),
+          pill = (t) => `<span class="metal t${t}">${METALS[t]}</span>`;
+        // A medal: its picture in enamel, framed in its metal (bronze plain, silver scalloped, gold a star, platinum rayed),
+        // with its number on a plaque. One not won yet keeps its metal, with the picture in shadow.
+        const METAL = [
+            ['#f6b98c', '#b8652d', '#6b3110', '#1f0c00'],
+            ['#ffffff', '#b9c4d4', '#6f7c92', '#141c2c'],
+            ['#fff3b8', '#fcc419', '#b87a00', '#332100'],
+            ['#e9fbff', '#b9a6ff', '#6fd8d8', '#141a3c'],
+          ],
+          drawn = new Map();
+        const ring = (n, a, b) =>
+          Array.from({ length: n * 2 }, (_, i) => {
+            const r = i % 2 ? b : a,
+              t = -Math.PI / 2 + (Math.PI / n) * i;
+            return (50 + r * Math.cos(t)).toFixed(1) + ',' + (50 + r * Math.sin(t)).toFixed(1);
+          }).join(' ');
+        const medalArt = (a, label) => {
+          const key = a.id + (a.on ? 1 : 0);
+          if (drawn.has(key)) return drawn.get(key);
+          const t = GRADES.indexOf(a.grade),
+            [hi, m, lo, ink] = METAL[t],
+            [c1, c2, pic] = D.art[a.art.key],
+            on = !!a.on,
+            word = pic.replace('>T</text>', `>${a.art.word ?? ''}</text>`),
+            w = Math.max(30, label.length * 9 + 13);
+          const frame = [
+            `<circle cx="50" cy="50" r="46" fill="url(#m)"/><circle cx="50" cy="50" r="41.500" fill="none" stroke="${lo}" stroke-width="1.500" stroke-dasharray="1.500 4"/>`,
+            Array.from(
+              { length: 18 },
+              (_, i) =>
+                `<circle cx="${(50 + 41 * Math.cos((i * Math.PI) / 9)).toFixed(1)}" cy="${(50 + 41 * Math.sin((i * Math.PI) / 9)).toFixed(1)}" r="7" fill="url(#m)"/>`,
+            ).join('') + '<circle cx="50" cy="50" r="42" fill="url(#m)"/>',
+            `<polygon points="${ring(12, 49, 40)}" fill="url(#m)" stroke="${lo}" stroke-width="1" stroke-linejoin="round"/><circle cx="50" cy="50" r="40" fill="url(#m)"/>`,
+            `<polygon points="${ring(24, 50, 40)}" fill="url(#m)"/><circle cx="50" cy="50" r="41" fill="url(#m)"/>`,
+          ][t];
+          const svg = [
+            `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 107"><defs><linearGradient id="m" gradientUnits="userSpaceOnUse" x1="14" y1="8" x2="86" y2="96"><stop offset="0" stop-color="`,
+            hi,
+            `"/><stop offset=".42" stop-color="`,
+            m,
+            `"/><stop offset=".58" stop-color="`,
+            hi,
+            `"/><stop offset="1" stop-color="`,
+            lo,
+            `"/></linearGradient><radialGradient id="e" cx=".38" cy=".3" r=".85"><stop offset="0" stop-color="`,
+            on ? c1 : '#3b4456',
+            `"/><stop offset="1" stop-color="`,
+            on ? c2 : '#141924',
+            `"/></radialGradient><clipPath id="k"><circle cx="50" cy="50" r="34"/></clipPath><filter id="d" x="-20%" y="-20%" width="140%" height="140%">`,
+            on ? '' : '<feColorMatrix type="saturate" values="0"/>',
+            `<feDropShadow dx="0" dy="1.500" stdDeviation="1.200" flood-color="#000" flood-opacity=".5"/></filter></defs><g`,
+            on ? '' : ' opacity=".82"',
+            `>`,
+            frame,
+            `</g><circle cx="50" cy="50" r="36" fill="`,
+            lo,
+            `"/><circle cx="50" cy="50" r="34.500" fill="url(#e)"/><g clip-path="url(#k)"><g filter="url(#d)"`,
+            on ? '' : ' opacity=".4"',
+            `>`,
+            word,
+            `</g><ellipse cx="50" cy="24" rx="30" ry="17" fill="#fff" opacity="`,
+            on ? 0.2 : 0.07,
+            `"/></g>`,
+            label
+              ? `<rect x="${50 - w / 2}" y="80" width="${w}" height="25" rx="8" fill="url(#m)" stroke="${lo}" stroke-width="1.500"/><text x="50" y="98" font-family="system-ui,-apple-system,sans-serif" font-size="17" font-weight="800" text-anchor="middle" fill="${ink}">${label}</text>`
+              : '',
+            `</svg>`,
+          ].join('');
+          const url = 'data:image/svg+xml,' + encodeURIComponent(svg);
+          drawn.set(key, url);
+          return url;
+        };
+        const medal = (a, label = '') => `<img class="pic" alt="" src="${medalArt(a, esc(String(label).replace('<br>', ' ')))}">`;
+        const A = D.achievements,
+          left = (a) => a.have / a.goal,
+          sum = (a) => (a.on ? `Won ${day(a.on)}` : `${num(a.have)} of ${num(a.goal)}`);
+        const row = (a) =>
+          [
+            `<li class="`,
+            a.on ? 'got' : '',
+            `"><div class="medal">`,
+            medal(a, labelOf(a)),
+            `</div><div><b>`,
+            esc(a.name),
+            pill(tier(a)),
+            `</b><span>`,
+            esc(a.what),
+            `</span>`,
+            a.on
+              ? `<div class="prog"><div>${sum(a)}</div></div>`
+              : eitherOf(
+                  a.goal > 1,
+                  () => `<div class="prog"><div class="bar"><i style="width:${pct(a.have, a.goal)}%"></i></div><div>${sum(a)}</div></div>`,
+                  () => '',
+                ),
+            `</div></li>`,
+          ].join('');
+        const SECTIONS = ['Overview', 'Progress', 'Streaks', 'Craft', 'Languages', 'Skills', 'Calendar', 'Hidden'];
+        const FACES = {
+          Overview: 'Overview',
+          Progress: 'Difficulty',
+          Streaks: 'Streaks',
+          Craft: 'Output',
+          Languages: 'Languages',
+          Skills: 'Skills',
+          Calendar: 'Calendar',
+          Hidden: 'Hidden',
+        };
+        const short = (n) => (n >= 1000 ? n / 1000 + 'k' : n),
+          labelOf = (a) => a.label ?? short(a.goal),
+          cardOf = (a) => a.card;
+        const tracksIn = (sec) => {
+          const T = new Map();
+          for (const a of A)
+            if (a.tab === sec) {
+              T.has(a.card) || T.set(a.card, []);
+              T.get(a.card).push(a);
+            }
+          return T;
+        };
+        let keepSeen = () => {};
+        const seenHere = new Set(),
+          news = new Set(),
+          mark = (n) => (n ? `<span class="new">${n} new</span>` : '');
+        const chosen = {};
+        let pick = 'Overview',
+          want = 'All';
+        try {
+          const w = localStorage.getItem('achievements-shown');
+          if (['All', 'To do', 'Completed'].includes(w)) want = w;
+        } catch {}
+        const fits = (a) => want === 'All' || (want === 'Completed') === !!a.on;
+        // Every card is the same: ten bronze, four silver and one gold, then the one that is picked.
+        const track = (k, L) => {
+          const S = L.filter(fits);
+          if (!S.length) return '';
+          const n = L.filter((a) => a.on).length,
+            next = L.find((a) => !a.on);
+          const sel =
+            S.find((a) => a.id === chosen[k]) ||
+            S.find((a) => news.has(a.id)) ||
+            S.filter((a) => !a.on).sort((x, y) => left(y) - left(x) || L.indexOf(x) - L.indexOf(y))[0] ||
+            S.at(-1);
+          const pip = (a) =>
+            fits(a)
+              ? `<button type="button" class="medal t${tier(a)}${eitherOf(
+                  a.on,
+                  () => ' got',
+                  () => either(a.have && a === next, ' next', ''),
+                )}${either(news.has(a.id), ' fresh', '')}" data-k="${esc(k)}" data-id="${esc(a.id)}" aria-pressed="${a === sel}" aria-label="${esc(a.name)}, ${a.grade}, ${either(a.on, 'won', 'not won yet')}${either(news.has(a.id), ', new', '')}">${medal(a, labelOf(a))}${either(news.has(a.id), '<i class="newtag">NEW</i>', '')}</button>`
+              : '<i class="hole"></i>';
+          return [
+            `<article class="track`,
+            n === L.length ? ' done' : '',
+            `"><header>`,
+            icon(L[0].group),
+            `<h4>`,
+            esc(L[0].title),
+            mark(L.filter((a) => news.has(a.id)).length),
+            `</h4><span>`,
+            n,
+            ` of `,
+            L.length,
+            `</span></header><div class="ranks">`,
+            [0, 1, 2]
+              .map(
+                (t) =>
+                  `<div class="rank">${pill(t)}<div class="pips">${L.filter((a) => tier(a) === t)
+                    .map(pip)
+                    .join('')}</div></div>`,
+              )
+              .join(''),
+            `</div><div class="about"><div class="which"><b>`,
+            esc(sel.name),
+            `</b>`,
+            pill(tier(sel)),
+            news.has(sel.id) ? '<span class="new">NEW</span>' : '',
+            `</div><p>`,
+            esc(sel.what),
+            `</p>`,
+            sel.on || sel.goal === 1
+              ? `<div class="prog"><div>${eitherOf(
+                  sel.on,
+                  () => sum(sel),
+                  () => 'Not won yet',
+                )}</div></div>`
+              : `<div class="prog"><div class="bar"><i style="width:${pct(sel.have, sel.goal)}%"></i></div><div>${sum(sel)}</div></div>`,
+            `</div></article>`,
+          ].join('');
+        };
+        const tally = () =>
+          ($('tally').innerHTML = [
+            `<span>`,
+            D.unlocked,
+            ` of `,
+            A.length,
+            ` medals won `,
+            mark(news.size),
+            `</span><b>`,
+            Math.floor((D.unlocked / A.length) * 100),
+            `%</b><div class="bar"><i style="width:`,
+            pct(D.unlocked, A.length),
+            `%"></i></div><div class="counts">`,
+            METALS.map((t, i) => {
+              const G = A.filter((a) => tier(a) === i);
+              return `<span class="t${i}"><i></i>${t} <b>${G.filter((a) => a.on).length} / ${G.length}</b></span>`;
+            }).join(''),
+            `</div>`,
+          ].join(''));
+        const secs = SECTIONS,
+          views = ['All', 'To do', 'Completed'];
+        const plat = () => {
+          const pl = A.find((a) => a.grade === 'platinum');
+          $('plat').className = 'plat' + (pl.on ? ' got' : '');
+          $('plat').innerHTML = [
+            `<div class="medal">`,
+            medal(pl),
+            `</div><div><div class="which"><h3>`,
+            esc(pl.name),
+            `</h3>`,
+            pill(3),
+            news.has(pl.id) ? '<span class="new">NEW</span>' : '',
+            `</div><p>The only platinum medal. Win every other medal to earn it.</p><div class="prog">`,
+            pl.on ? `<div>${sum(pl)}</div>` : `<div class="bar"><i style="width:${pct(pl.have, pl.goal)}%"></i></div><div>${sum(pl)}</div>`,
+            `</div></div>`,
+          ].join('');
+          if (news.has(pl.id)) seenHere.add(pl.id);
+        };
+        const nav = () =>
+          ($('nav').innerHTML = secs
+            .map(
+              (x) =>
+                `<button type="button">${icon(FACES[x])}${x}${mark(A.filter((a) => news.has(a.id) && a.tab === x).length).replace(' new', '<span class="sr"> new</span>')}</button>`,
+            )
+            .join(''));
+        $('seg').innerHTML = views.map((x) => `<button type="button">${x}</button>`).join('');
+        const byName = new Map(A.map((a) => [a.name, a])),
+          won = [...D.entries]
+            .reverse()
+            .flatMap((e) => e.earned)
+            .map((n) => byName.get(n))
+            .filter(Boolean);
+        const prize = (a) =>
+          `<button type="button" data-go="${esc(a.id)}" class="prize got${news.has(a.id) ? ' fresh' : ''}"><div class="medal">${medal(a, labelOf(a))}</div>${news.has(a.id) ? '<span class="new">NEW</span>' : ''}<b>${esc(a.name)}</b>${pill(tier(a))}<span>${esc(a.what)}</span></button>`;
+        const medalShelf = () => {
+          const order = [...won].sort((x, y) => news.has(y.id) - news.has(x.id)),
+            got = want === 'Completed' ? order : order.slice(0, Math.max(8, news.size)),
+            latest = news.size ? 'New since last time' : 'Latest medals';
+          return [
+            '<h3>',
+            want === 'Completed' ? 'Every medal won' : latest,
+            '</h3>',
+            got.length
+              ? `<div class="shelf">${got.map(prize).join('')}</div>`
+              : '<p>None yet. The first correct piece of code wins several at once.</p>',
+          ].join('');
+        };
+        const nearly = () => {
+          const near = A.filter((a) => !a.on && a.have && !a.hidden && a.grade !== 'platinum')
+            .sort((x, y) => left(y) - left(x) || x.goal - y.goal)
+            .slice(0, want === 'To do' ? 12 : 6);
+          return near.length ? `<h3>Nearly there</h3><ul class="rows">${near.map(row).join('')}</ul>` : '';
+        };
+        const overview = () =>
+          [
+            want === 'To do' ? '' : medalShelf(),
+            want === 'Completed' ? '' : nearly(),
+            '<div class="key">',
+            ...METALS.map((t, i) => `<span class="t${i}"><i></i>${t}</span>`),
+            '</div>',
+          ].join('');
+        const show = () => {
+          [...$('nav').children].forEach((b, i) => b.setAttribute('aria-pressed', secs[i] === pick));
+          [...$('seg').children].forEach((b, i) => b.setAttribute('aria-pressed', views[i] === want));
+          if (pick === 'Overview') {
+            $('panel').innerHTML = overview();
+            return;
+          }
+          const T = [...tracksIn(pick)].map(([k, L]) => track(k, L)).join('');
+          $('panel').innerHTML = T
+            ? `<div class="tracks">${T}</div>`
+            : `<p>${either(want === 'Completed', 'Nothing completed here yet.', 'Everything here is complete.')}</p>`;
+          // Being shown here counts as seen: it is saved now, and the NEW mark goes once another tab is opened.
+          for (const b of $('panel').querySelectorAll('[data-id]')) if (news.has(b.dataset.id)) seenHere.add(b.dataset.id);
+          if (seenHere.size) keepSeen();
+        };
+        const leave = () => {
+          for (const id of seenHere) news.delete(id);
+          seenHere.clear();
+          tally();
+          plat();
+          nav();
+        };
+        $('nav').onclick = (e) => {
+          const b = e.target.closest('button');
+          if (!b) return;
+          const to = secs[[...$('nav').children].indexOf(b)];
+          if (to !== pick) leave();
+          pick = to;
+          show();
+          const bar = $('nav'),
+            tab = bar.children[secs.indexOf(to)];
+          bar.scrollTo({ left: tab.offsetLeft - (bar.clientWidth - tab.offsetWidth) / 2, behavior: 'smooth' });
+        };
+        $('seg').onclick = (e) => {
+          const b = e.target.closest('button');
+          if (!b) return;
+          want = b.textContent;
+          try {
+            localStorage.setItem('achievements-shown', want);
+          } catch {}
+          show();
+        };
+        $('panel').onclick = (e) => {
+          const go = e.target.closest('[data-go]');
+          if (go) {
+            const a = A.find((x) => x.id === go.dataset.go);
+            leave();
+            const at = secs.find((x) => a.tab === x);
+            if (!at) return;
+            pick = at;
+            chosen[cardOf(a)] = a.id;
+            if (want === 'To do') want = 'All';
+            show();
+            const t = [...$('panel').querySelectorAll('[data-id]')].find((x) => x.dataset.id === a.id);
+            t?.focus({ preventScroll: true });
+            t?.closest('.track').scrollIntoView({ block: 'center' });
+            return;
+          }
+          const b = e.target.closest('[data-id]');
+          if (!b) return;
+          const id = b.dataset.id;
+          chosen[b.dataset.k] = id;
+          show();
+          [...$('panel').querySelectorAll('[data-id]')].find((x) => x.dataset.id === id)?.focus({ preventScroll: true });
+        };
+        tally();
+        plat();
+        nav();
+        show();
+        // Anything that scrolls sideways shows a fade and an arrow at each edge that has more to see.
+        for (const [el, what] of [
+          [$('nav'), 'tabs'],
+          [document.querySelector('.heatbox'), 'days'],
+        ]) {
+          const arrow = (side, word, way) => {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'go ' + side;
+            b.hidden = true;
+            b.setAttribute('aria-label', `${word} ${what}`);
+            b.innerHTML = '<span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></span>';
+            b.onclick = () =>
+              el.scrollBy({
+                left: way * el.clientWidth * 0.7,
+                behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth',
+              });
+            el.parentElement.append(b);
+            return b;
+          };
+          const back = arrow('back', 'Earlier', -1),
+            on = arrow('on', 'More', 1),
+            look = () => {
+              const end = el.scrollWidth - el.clientWidth;
+              back.hidden = el.scrollLeft < 6;
+              on.hidden = el.scrollLeft > end - 6;
+            };
+          el.addEventListener('scroll', look, { passive: true });
+          const wo = new ResizeObserver(look);
+          wo.observe(el);
+          new MutationObserver(look).observe(el, { childList: true, subtree: true });
+          look();
+        }
+        // Anything unlocked that has not been looked at yet is new.
+        const have = A.filter((a) => a.on).map((a) => a.id);
+        const compare = (seen, save) => {
+          keepSeen = () => save(have.filter((id) => !news.has(id) || seenHere.has(id)));
+          if (!seen) return keepSeen();
+          for (const id of have) if (!seen.includes(id)) news.add(id);
+          if (news.size) {
+            tally();
+            plat();
+            nav();
+            show();
+          }
+        };
+        const compareHere = () => {
+          let seen = null;
+          try {
+            seen = JSON.parse(localStorage.getItem('achievements-seen'));
+          } catch {}
+          compare(Array.isArray(seen) ? seen : null, (ids) => {
+            try {
+              localStorage.setItem('achievements-seen', JSON.stringify(ids));
+            } catch {}
+          });
+        };
+        // Badges: anyone can look, the owner can wear one.
+        let worn = D.worn,
+          wear = null;
+        const badgeOf = (id) => D.badges.find((b) => b.id === id && b.on),
+          art = (b) => 'data:image/svg+xml,' + encodeURIComponent(b.svg);
+        const badges = () => {
+          const w = badgeOf(worn);
+          $('worn').hidden = $('wearing').hidden = !w;
+          if (w) {
+            $('worn').src = art(w);
+            $('worn').alt = `Wearing the ${w.name} badge`;
+            $('wearing').textContent = w.name;
+          }
+          $('badgeCount').textContent = `${D.badges.filter((b) => b.on).length} of ${D.badges.length} unlocked`;
+          $('case').innerHTML = TIERS.map((t, i) =>
+            [
+              `<h3>`,
+              t,
+              `</h3><div class="case">`,
+              D.badges
+                .filter((b) => b.rank === i)
+                .map((b) =>
+                  [
+                    `<div class="emblem`,
+                    b.on ? ' on' : '',
+                    b === w ? ' worn' : '',
+                    `"><img alt="" src="`,
+                    art(b),
+                    `" loading="lazy"><b>`,
+                    esc(b.name),
+                    `</b><p>`,
+                    esc(b.on ? b.says : b.what),
+                    `</p><div class="foot">`,
+                    b.on
+                      ? eitherOf(
+                          wear,
+                          () =>
+                            `<button type="button" data-wear="${esc(b.id)}" aria-pressed="${b === w}" aria-label="${either(b === w, 'Wearing', 'Wear')} ${esc(b.name)}">${either(b === w, 'Wearing', 'Wear')}</button>`,
+                          () => 'Unlocked',
+                        )
+                      : eitherOf(
+                          b.goal > 1,
+                          () =>
+                            `<div class="bar"><i style="width:${pct(b.have, b.goal)}%"></i></div><span>${num(b.have)} of ${num(b.goal)}</span>`,
+                          () => 'Locked',
+                        ),
+                    `</div></div>`,
+                  ].join(''),
+                )
+                .join(''),
+              `</div>`,
+            ].join(''),
+          ).join('');
+        };
+        badges();
+        $('case').onclick = async (e) => {
+          const b = e.target.closest('[data-wear]');
+          if (!b || !wear) return;
+          const was = worn,
+            id = b.dataset.wear;
+          worn = id === worn ? '' : id;
+          badges();
+          [...$('case').querySelectorAll('[data-wear]')].find((x) => x.dataset.wear === id)?.focus();
+          try {
+            await wear(worn);
+            $('badgeSaid').textContent = worn ? `Now wearing ${badgeOf(worn).name}.` : 'Badge taken off.';
+          } catch (err) {
+            worn = was;
+            badges();
+            $('badgeSaid').textContent = 'That was not saved: ' + (err?.message || 'please try again.');
+          }
+        };
+        const E = [...D.entries].reverse().slice(0, 30);
+        $('log').innerHTML = E.length
+          ? [
+              `<ol class="work">`,
+              E.map((e) =>
+                [
+                  `<li><div><b>`,
+                  esc(e.title),
+                  `</b><span>`,
+                  [e.project, e.language, day(e.at)].filter(Boolean).map(esc).join(', '),
+                  `</span></div><span class="lv `,
+                  eitherOf(
+                    e.after > e.before,
+                    () => 'up',
+                    () => either(e.after < e.before, 'down', ''),
+                  ),
+                  `">`,
+                  eitherOf(
+                    e.after === e.before,
+                    () => `Difficulty ${e.after}`,
+                    () => `Difficulty ${e.before} to ${e.after}`,
+                  ),
+                  `</span><span class="gain`,
+                  either(e.ok, '', ' miss'),
+                  `">`,
+                  eitherOf(
+                    e.ok,
+                    () => `+${e.xp} XP`,
+                    () => 'Missed',
+                  ),
+                  `</span></li>`,
+                ].join(''),
+              ).join(''),
+              `</ol>`,
+            ].join('')
+          : '<p class="empty">Nothing yet. The climb starts at difficulty 1, with the next piece of code.</p>';
+        $('recipe').textContent = D.prompt;
+        $('copyBtn').onclick = async () => {
+          const pick = () => {
+            const g = document.createRange();
+            g.selectNodeContents($('recipe'));
+            const s = getSelection();
+            s.removeAllRanges();
+            s.addRange(g);
+          };
+          try {
+            await navigator.clipboard.writeText(D.prompt);
+            $('copySaid').textContent = 'Copied. Paste it into any AI assistant.';
+          } catch {
+            pick();
+            $('copySaid').textContent = document.execCommand?.('copy')
+              ? 'Copied. Paste it into any AI assistant.'
+              : 'The prompt is selected. Press Ctrl+C, or Cmd+C on a Mac, to copy it.';
+          }
+        };
+        $('updated').textContent = D.updated;
+        // Only the owner can save, so only an editor is offered the controls. Everyone else sees the picture built into the page.
+        const photo = (url) => {
+          if (!/^(\/_blob\/|data:image\/|blob:)/.test(url)) return;
+          const i = new Image();
+          i.alt = 'Shyden';
+          i.onload = () => $('face').replaceChildren(i);
+          i.src = url;
+        };
+        const use = (n) => (window.claude?.use ? window.claude.use(n).catch(() => null) : Promise.resolve(null));
+        const connect = async () => {
+          const [db, assets] = await Promise.all([use('db'), use('assets')]);
+          if (!db || !assets) compareHere();
+          if (!db) return;
+          try {
+            const snap = await db.doc('profile/badge').get();
+            if (snap.exists) {
+              worn = snap.data().id;
+              badges();
+            }
+          } catch {}
+          try {
+            const snap = await db.doc('profile/photo').get();
+            if (snap.exists) photo('/_blob/' + encodeURIComponent(snap.data().id));
+          } catch {}
+          if (!assets) return;
+          // The owner's last look is kept with the page, so it is the same on every device.
+          try {
+            const d = db.doc('profile/seen'),
+              snap = await d.get();
+            if (snap.exists || !snap.metadata?.fromCache) {
+              let last = '';
+              compare(snap.exists ? snap.data().ids : null, (ids) => {
+                const now = ids.join();
+                if (now === last) return;
+                last = now;
+                d.set({ ids, at: new Date().toISOString() }).catch(() => {});
+              });
+            }
+          } catch {
+            compareHere();
+          }
+          wear = (id) => db.doc('profile/badge').set({ id, at: new Date().toISOString() });
+          badges();
+          $('edit').hidden = false;
+          const say = (t) => ($('said').textContent = t);
+          $('open').onclick = () => {
+            $('form').hidden = !$('form').hidden;
+          };
+          // The picture editor: everything is drawn from v, and the picture always covers the whole square.
+          let v = null;
+          const cv = $('cut'),
+            cx = cv.getContext('2d');
+          const paint = () => {
+            const t = ((v.turn + v.tilt) * Math.PI) / 180,
+              c = Math.cos(t),
+              n = Math.sin(t),
+              reach = Math.abs(c) + Math.abs(n),
+              k = (512 * reach * v.zoom) / Math.min(v.w, v.h);
+            const lim = (a, m) => Math.max(-m, Math.min(m, a)),
+              a = lim(v.x * c + v.y * n, Math.max(0, (v.w * k) / 2 - 256 * reach)),
+              b = lim(v.y * c - v.x * n, Math.max(0, (v.h * k) / 2 - 256 * reach));
+            v.x = a * c - b * n;
+            v.y = a * n + b * c;
+            cx.setTransform(1, 0, 0, 1, 0, 0);
+            cx.clearRect(0, 0, 512, 512);
+            cx.translate(256 + v.x, 256 + v.y);
+            cx.rotate(t);
+            cx.scale(v.flip * k, k);
+            cx.imageSmoothingQuality = 'high';
+            cx.drawImage(v.img, -v.w / 2, -v.h / 2);
+            $('zoom').value = v.zoom;
+            $('tilt').value = v.tilt;
+            $('zoomOut').textContent = Math.round(v.zoom * 100) + '%';
+            $('tiltOut').textContent = v.tilt + '°';
+          };
+          const fresh = () => Object.assign(v, { x: 0, y: 0, zoom: 1, tilt: 0, turn: 0, flip: 1 }),
+            zoomTo = (z) => {
+              const was = v.zoom;
+              v.zoom = Math.max(1, Math.min(5, z));
+              v.x *= v.zoom / was;
+              v.y *= v.zoom / was;
+              paint();
+            };
+          const edit = (img) => {
+            v = { img, w: img.naturalWidth || img.width, h: img.naturalHeight || img.height };
+            fresh();
+            $('cropSaid').textContent = '';
+            $('crop').showModal();
+            paint();
+          };
+          $('file').onchange = async () => {
+            const f = $('file').files[0];
+            $('file').value = '';
+            if (!f) return;
+            say('');
+            try {
+              edit(await createImageBitmap(f));
+            } catch {
+              say('That file could not be read as an image.');
+            }
+          };
+          const now = () => $('face').querySelector('img');
+          $('open').addEventListener('click', () => {
+            $('again').hidden = !now();
+          });
+          $('again').onclick = () => edit(now());
+          $('zoom').oninput = (e) => zoomTo(+e.target.value);
+          $('tilt').oninput = (e) => {
+            v.tilt = +e.target.value;
+            paint();
+          };
+          const touch = new Map(),
+            gap = () => {
+              const [a, b] = [...touch.values()];
+              return Math.hypot(a.x - b.x, a.y - b.y);
+            };
+          cv.onpointerdown = (e) => {
+            cv.setPointerCapture(e.pointerId);
+            touch.set(e.pointerId, { x: e.clientX, y: e.clientY });
+          };
+          cv.onpointermove = (e) => {
+            const p = touch.get(e.pointerId);
+            if (!p) return;
+            const was = touch.size > 1 ? gap() : 0,
+              f = 512 / cv.clientWidth / touch.size;
+            v.x += (e.clientX - p.x) * f;
+            v.y += (e.clientY - p.y) * f;
+            p.x = e.clientX;
+            p.y = e.clientY;
+            if (was) zoomTo((v.zoom * gap()) / was);
+            else paint();
+          };
+          cv.onpointerup = cv.onpointercancel = (e) => touch.delete(e.pointerId);
+          cv.addEventListener(
+            'wheel',
+            (e) => {
+              e.preventDefault();
+              zoomTo(v.zoom * Math.exp(-e.deltaY / 500));
+            },
+            { passive: false },
+          );
+          cv.onkeydown = (e) => {
+            const d = { ArrowLeft: [-10, 0], ArrowRight: [10, 0], ArrowUp: [0, -10], ArrowDown: [0, 10] }[e.key];
+            if (d) {
+              e.preventDefault();
+              v.x += d[0];
+              v.y += d[1];
+              paint();
+            }
+          };
+          $('crop').onclick = (e) => {
+            const a = e.target.dataset.do;
+            if (!a) return;
+            if (a === 'cancel') return $('crop').close();
+            if (a === 'left' || a === 'right') {
+              v.turn += a === 'left' ? -90 : 90;
+              [v.x, v.y] = a === 'left' ? [v.y, -v.x] : [-v.y, v.x];
+            }
+            if (a === 'flip') {
+              v.flip *= -1;
+              v.turn *= -1;
+              v.tilt *= -1;
+              v.x *= -1;
+            }
+            if (a === 'reset') fresh();
+            paint();
+          };
+          $('crop').onclose = () => touch.clear();
+          $('keep').onclick = async () => {
+            $('keep').disabled = true;
+            $('cropSaid').textContent = 'Saving the picture…';
+            try {
+              const blob = await new Promise((ok, no) =>
+                  cv.toBlob((b) => (b ? ok(b) : no(new Error('it could not be saved as a picture.'))), 'image/jpeg', 0.9),
+                ),
+                a = await assets.upload(blob);
+              await db.doc('profile/photo').set({ id: a.id, at: new Date().toISOString() });
+              photo(a.url);
+              $('crop').close();
+              say('Picture saved. Visitors see it from the next update.');
+              $('form').hidden = true;
+            } catch (e) {
+              $('cropSaid').textContent = 'The picture was not saved: ' + (e?.message || 'please try again.');
+            }
+            $('keep').disabled = false;
+          };
+          $('form').onsubmit = async (e) => {
+            e.preventDefault();
+            const url = $('link').value.trim();
+            if (!url.startsWith('https://')) return say('The link needs to start with https://');
+            try {
+              await db.doc('profile/link').set({ url, at: new Date().toISOString() });
+              say('Link saved. The picture appears at the next update.');
+              $('form').hidden = true;
+            } catch (e) {
+              say('The link was not saved: ' + (e?.message || 'please try again.'));
+            }
+          };
+        };
+        await connect();
+      }
+    </script>
+  </body>
+</html>
