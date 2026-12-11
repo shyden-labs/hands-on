@@ -27,13 +27,16 @@ describe('publishing the results', () => {
     expect(publish({ run, has })).toEqual(['The public page is being updated']);
     expect(asked).toEqual([
       'git config --get hands-on.publish',
+      'git ls-remote origin refs/heads/results',
+      'git fetch --quiet origin refs/heads/results',
+      'git ls-tree refs/hands-on/published',
+      'git ls-tree commit1',
       'git hash-object -w log.json',
       'git hash-object -w photo.jpg',
       'git mktree < 100644 blob blob1\tlog.json\n100644 blob blob1\tphoto.jpg\n',
-      'git ls-remote origin refs/heads/results',
-      'git fetch --quiet origin refs/heads/results',
       'git commit-tree tree1 -p commit1 -m Record a result',
       'git push --quiet origin commit2:refs/heads/results',
+      'git update-ref refs/hands-on/published commit2',
       'gh workflow run pages.yml --ref main',
     ]);
   });
@@ -42,6 +45,30 @@ describe('publishing the results', () => {
     publish({ run, has });
     expect(asked).toContain('git commit-tree tree1 -m Record a result');
     expect(asked.join('\n')).not.toContain('git fetch');
+  });
+  it.each([
+    ['takes a picture saved from the page since the last publish', '100644 blob old\tphoto.jpg\n', true],
+    ['takes a picture saved from the page when this laptop has never published', new Error('no such ref'), true],
+    ['keeps its own picture when the page has not changed it', '100644 blob new\tphoto.jpg\n', false],
+  ])('%s', (_name, published, taken) => {
+    const { asked, run } = shell({
+      ...on,
+      'git ls-remote': 'commit1\trefs/heads/results\n',
+      'git ls-tree refs/hands-on/published': published,
+      'git ls-tree commit1': '100644 blob new\tphoto.jpg\n100644 blob changed\tlog.json\n',
+    });
+    publish({ run, has });
+    const restored = asked.filter((call) => call.startsWith('git restore'));
+    expect(restored).toEqual(taken ? ['git restore --source=commit1 --worktree -- photo.jpg'] : []);
+  });
+  it('never takes a link saved in place of a picture, which could lead to any file on this laptop', () => {
+    const { asked, run } = shell({
+      ...on,
+      'git ls-remote': 'commit1\trefs/heads/results\n',
+      'git ls-tree commit1': '120000 blob link\tphoto.jpg\n',
+    });
+    publish({ run, has });
+    expect(asked.join('\n')).not.toContain('git restore');
   });
   it('says so when the page could not be updated, and keeps the result', () => {
     const { run } = shell({ ...on, 'git push': new Error('rejected\nlong detail') });

@@ -43,7 +43,7 @@ function build(): string {
   const root = mkdtempSync(join(tmpdir(), 'hands-on-page-'));
   copyFileSync('page.html', join(root, 'page.html'));
   writeFileSync(join(root, 'log.json'), JSON.stringify(LOG));
-  record({ root, args: [], now: NOW, logs: join(root, 'none'), search: () => '' });
+  record({ root, args: [], now: NOW, logs: join(root, 'none'), search: () => '', repo: 'shyden-labs/hands-on' });
   return pathToFileURL(join(root, 'index.html')).href;
 }
 

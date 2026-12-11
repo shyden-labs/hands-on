@@ -72,7 +72,7 @@ jobs:
       - name: Build the page
         run: |
           # Only the player's own files (RESULTS in game/publish.ts), so the results branch can never replace any code.
-          for file in badge.txt limits.json log.json photo.jpg player.json; do
+          for file in badge.txt limits.json log.json photo.jpg player.json seen.json; do
             if [ -f "results/$file" ] && [ ! -L "results/$file" ]; then cp "results/$file" .; fi
           done
           rm -rf results

@@ -9,6 +9,7 @@ import { localTime, markChecked, suspendedDays } from './limits.ts';
 import { ACHIEVEMENTS, LANGUAGES, TOPICS } from './list.ts';
 import { ART, artOf } from './medals.ts';
 import { pick } from './pick.ts';
+import { pageStore } from './store.ts';
 import type { Entry, Grade, Scored } from './types.ts';
 
 const isOneOf = (list: readonly unknown[], value: unknown) => list.includes(value);
@@ -89,7 +90,14 @@ function wearBadge(file: string, id: string, badges: { id: string; name: string;
  * Records the result in `args`, if there is one, then rebuilds the page. `root` holds the player's log and the page's
  * template; `logs` and `search` are where the AI keeps its own logs, and how to find the errors in one. Returns what to say.
  */
-export function record(to: { root: string; args: string[]; now: Date; logs: string; search: (path: string) => string }): string[] {
+export function record(to: {
+  root: string;
+  args: string[];
+  now: Date;
+  logs: string;
+  search: (path: string) => string;
+  repo?: string;
+}): string[] {
   const at = (name: string) => join(to.root, name);
   const read = (name: string) => (existsSync(at(name)) ? readFileSync(at(name), 'utf8') : '');
   const stamp = localTime(to.now);
@@ -142,6 +150,8 @@ export function record(to: { root: string; args: string[]; now: Date; logs: stri
     built: dayNumber(stamp),
     zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     name,
+    // Where the page saves what its owner changes. A page built anywhere else cannot be edited.
+    repo: to.repo ?? '',
   }).replaceAll('<', String.raw`\u003c`);
   const picture = existsSync(at('photo.jpg')) ? `data:image/jpeg;base64,${readFileSync(at('photo.jpg')).toString('base64')}` : undefined;
   const photo = picture
@@ -150,7 +160,7 @@ export function record(to: { root: string; args: string[]; now: Date; logs: stri
   const page = read('page.html')
     .replaceAll('__NAME__', () => safe(name))
     .replace('__DATA__', () => data)
-    .replace('/* __STREAK__ */', () => [streakOf, heldUntilChecked, addResult, dayDetail].map(String).join('\n'))
+    .replace('/* __STREAK__ */', () => [streakOf, heldUntilChecked, addResult, dayDetail, pageStore].map(String).join('\n'))
     .replace('__PHOTO__', () => photo);
   writeFileSync(at('index.html'), page);
   const wonOf = (grade: Grade) => p.achievements.filter((a) => a.on && a.grade === grade).length;
