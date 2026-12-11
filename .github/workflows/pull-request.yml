@@ -30,10 +30,16 @@ jobs:
       sonar-organization: shyden-labs
       sonar-project-key: shyden-labs_hands-on
       # Every tracked path but the tests is code, so the two sets are disjoint with nothing excluded.
-      sonar-sources: .github,docker,docs,game,scripts,workers,page.html,record.mjs,eslint.config.js,vitest.unit.config.ts
+      sonar-sources: .github,docker,docs,game,scripts,workers,page.html,record.mjs,playwright.config.ts,eslint.config.js,vitest.unit.config.ts
       sonar-tests: tests
     secrets:
       sonar-token: ${{ secrets.SONAR_TOKEN }}
+
+  # The page in a real browser.
+  browser:
+    permissions:
+      contents: read
+    uses: $/.github/workflows/browser.yml
 
   # GitHub's checker and shellcheck, zizmor and the lockfile check, on every workflow and action.
   workflow-lint:
