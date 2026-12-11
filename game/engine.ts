@@ -194,6 +194,9 @@ export function progress(log: Entry[], held: Held = {}) {
   const clock = new Set<number>();
   const days: Days = {};
   const on = new Map<string, string>();
+  // Only what has not been won yet is looked at again.
+  let locked = ACHIEVEMENTS;
+  let secret = HIDDEN;
   let level = 1;
   let here = 0;
   let combo = 0;
@@ -360,14 +363,16 @@ export function progress(log: Entry[], held: Held = {}) {
     if (coded && level !== before) moved.add(Math.sign(level - before));
     Object.assign(facts, { to: level, best: m.bestLevel, xp, xpTotal: m.xp, moves: moved.size, earned: 0 });
     const find = () => {
-      for (const { when } of HIDDEN) if (holds(when, facts)) m.found.add(when);
+      for (const { when } of secret) if (holds(when, facts)) m.found.add(when);
+      secret = secret.filter(({ when }) => !m.found.has(when));
     };
     find();
     // Collecting medals earns medals, so look again until nothing more unlocks.
     const earned: typeof ACHIEVEMENTS = [];
     for (let more = ACHIEVEMENTS; more.length;) {
-      more = ACHIEVEMENTS.filter((a) => !on.has(a.id) && a.read(m) >= a.goal);
+      more = locked.filter((a) => a.read(m) >= a.goal);
       for (const a of more) on.set(a.id, day);
+      if (more.length) locked = locked.filter((a) => !on.has(a.id));
       earned.push(...more);
       m.unlocked = on.size;
       facts['earned'] = earned.length;
