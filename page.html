@@ -21,6 +21,7 @@
    LAYOUT title and score across the top, sky beneath; levels, achievements, then recent work */
       :root {
         color-scheme: light dark;
+        --pip: 66px;
         --bg: light-dark(#eef1f4, #04070d);
         --surface: light-dark(#fff, #0a121e);
         --ink: light-dark(#111821, #eaf2ff);
@@ -417,6 +418,9 @@
         color: var(--on);
         font-weight: 650;
       }
+      .said {
+        display: block;
+      }
       #cropSaid {
         color: var(--soft);
         min-height: 1.5em;
@@ -633,6 +637,8 @@
       }
       .seg {
         display: flex;
+        min-width: 0;
+        margin: 0;
         border: 1px solid var(--line);
         border-radius: 99px;
         padding: 3px;
@@ -705,6 +711,7 @@
         align-content: start;
       }
       .pips button {
+        position: relative;
         padding: 0;
         cursor: pointer;
         background: none;
@@ -714,13 +721,17 @@
           sans-serif;
         font-variant-numeric: tabular-nums;
       }
-      :root {
-        --pip: 66px;
-      }
       .pips .medal {
         width: var(--pip);
         border: 0;
-        transition: transform 0.15s;
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        .pips .medal {
+          transition: transform 0.15s;
+        }
+        .prize .medal {
+          transition: transform 0.2s;
+        }
       }
       .pips .medal:hover {
         transform: scale(1.08);
@@ -751,6 +762,7 @@
         vertical-align: 0.1em;
       }
       .about p {
+        min-height: 2.8em;
         color: var(--soft);
         font-size: 15px;
         line-height: 1.4;
@@ -779,6 +791,12 @@
         margin-top: 22px;
       }
       .prize {
+        font: inherit;
+        color: inherit;
+        border: 0;
+        background: none;
+        padding: 0;
+        cursor: pointer;
         display: grid;
         justify-items: center;
         align-content: start;
@@ -788,7 +806,6 @@
       .prize .medal {
         width: 128px;
         margin-bottom: 6px;
-        transition: transform 0.2s;
       }
       .prize:hover .medal {
         transform: scale(1.05);
@@ -881,9 +898,6 @@
       .which .new {
         margin: 0 !important;
       }
-      .about p {
-        min-height: 2.8em;
-      }
       .rank > .metal {
         justify-self: stretch;
         text-align: center;
@@ -932,7 +946,6 @@
         grid-template-columns: auto minmax(0, 1fr);
         gap: 6px 24px;
         align-items: center;
-        background: var(--surface);
         border: 1px solid var(--line);
         border-radius: 18px;
         padding: 18px 24px;
@@ -1412,22 +1425,10 @@
       .head .lead {
         margin: 0;
       }
-      .prize {
-        font: inherit;
-        color: inherit;
-        border: 0;
-        background: none;
-        padding: 0;
-        cursor: pointer;
-      }
-      .pips button {
-        position: relative;
-      }
       .newtag {
         position: absolute;
         top: -7px;
         right: -9px;
-        font-style: normal;
         background: #ff7aa8;
         color: #2b0014;
         font:
@@ -1723,12 +1724,12 @@
               ><button type="button" id="again" hidden>Adjust the current picture</button> <label for="link">Or paste a link to one</label>
               <div class="row"><input type="url" id="link" placeholder="https://" required /><button>Save link</button></div>
             </form>
-            <p id="said" role="status"></p>
+            <output id="said" class="said"></output>
           </div>
         </div>
         <div class="score" id="score"></div>
       </div>
-      <div class="fig"><svg id="climb" role="img"></svg></div>
+      <div class="fig"><svg id="climb" role="img" aria-label="The climb through the difficulties"></svg></div>
     </header>
     <main>
       <section class="band" id="streak">
@@ -1753,7 +1754,7 @@
       <section class="band" id="achievements">
         <div class="head">
           <h2>Medals</h2>
-          <div class="seg" id="seg" role="group" aria-label="Which medals to show"></div>
+          <fieldset class="seg" id="seg" aria-label="Which medals to show"></fieldset>
         </div>
         <div class="tally" id="tally"></div>
         <i id="wallSeen"></i>
@@ -1767,7 +1768,7 @@
           <p class="lead" id="badgeCount"></p>
         </div>
         <div id="case"></div>
-        <p id="badgeSaid" role="status"></p>
+        <output id="badgeSaid" class="said"></output>
       </section>
       <section class="band" id="levels">
         <h2>How the levels work</h2>
@@ -1823,10 +1824,8 @@
             It works best in an assistant that can read and save files, such as a coding assistant. In a plain chat, it gives a short block
             of progress to keep and paste back next time.
           </p>
-          <div class="copy">
-            <button type="button" class="more" id="copyBtn">Copy the prompt</button><span id="copySaid" role="status"></span>
-          </div>
-          <pre id="recipe" tabindex="0" aria-label="The prompt"></pre>
+          <div class="copy"><button type="button" class="more" id="copyBtn">Copy the prompt</button><output id="copySaid"></output></div>
+          <pre id="recipe"></pre>
         </details>
       </section>
     </main>
@@ -1845,7 +1844,7 @@
         <button type="button" data-do="left">Rotate left</button><button type="button" data-do="right">Rotate right</button
         ><button type="button" data-do="flip">Flip</button><button type="button" data-do="reset">Reset</button>
       </div>
-      <p id="cropSaid" role="status"></p>
+      <output id="cropSaid" class="said"></output>
       <div class="tools ends">
         <button type="button" data-do="cancel">Cancel</button><button type="button" class="go" id="keep">Save picture</button>
       </div>
@@ -1853,18 +1852,18 @@
     <footer class="band">
       <p>Made with care by <a href="https://shyden.co.uk">Shyden Labs</a>. Last updated <span id="updated"></span>.</p>
     </footer>
-    <script type="application/json" id="data">
-      __DATA__
-    </script>
-    <script>
+    <script type="module">
       {
-        const D = JSON.parse(document.getElementById('data').textContent),
+        const D = __DATA__,
           $ = (id) => document.getElementById(id);
-        const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';'),
+        /** One of two values; and the same, working out only the one that is wanted. */
+        const either = (test, yes, no) => (test ? yes : no),
+          eitherOf = (test, yes, no) => (test ? yes() : no());
+        const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.codePointAt(0) + ';'),
           num = (n) => n.toLocaleString('en-GB');
         const day = (s) =>
           new Date(s.slice(0, 10) + 'T12:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-        __STREAK__;
+        /* __STREAK__ */
         const today = Date.parse(new Intl.DateTimeFormat('en-CA', { timeZone: D.zone }).format(new Date()) + 'T00:00Z') / 864e5,
           S = streakOf(D.days, today, D.dayTarget, heldUntilChecked(D.held, D.built, today));
         const pct = (a, b) => Math.max(0, Math.min(100, (a / b) * 100)),
@@ -1872,7 +1871,21 @@
         const moved = [...D.entries].reverse().find((e) => e.after !== e.before),
           rose = moved && moved.after > moved.before;
         const move = moved
-          ? `<span class="move ${rose ? 'rose' : 'fell'}" role="img" aria-label="${rose ? 'went up' : 'went down'} last time" title="${rose ? `Up from ${moved.before}` : `Down from ${moved.before}`}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${rose ? 'M12 20V5M5 12l7-7 7 7' : 'M12 4v15M5 12l7 7 7-7'}"/></svg></span>`
+          ? [
+              `<span class="move `,
+              either(rose, 'rose', 'fell'),
+              `" role="img" aria-label="`,
+              either(rose, 'went up', 'went down'),
+              ` last time" title="`,
+              eitherOf(
+                rose,
+                () => `Up from ${moved.before}`,
+                () => `Down from ${moved.before}`,
+              ),
+              `"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="`,
+              either(rose, 'M12 20V5M5 12l7-7 7 7', 'M12 4v15M5 12l7 7 7-7'),
+              `"/></svg></span>`,
+            ].join('')
           : '';
         $('score').innerHTML =
           `<div class="lvl" aria-hidden="true"><b>${r.n}</b></div><div class="coder"><div class="name"><strong>Coder level ${r.n}</strong><span>${esc(r.title)}</span></div><div class="xpbar" role="progressbar" aria-label="XP to coder level ${r.n + 1}" aria-valuemin="0" aria-valuenow="${D.xp}" aria-valuemax="${r.next}"><i style="width:${pct(D.xp, r.next)}%"></i></div><div class="xpnum"><b>${num(D.xp)} / ${num(r.next)} XP</b><span>${num(r.next - D.xp)} XP to level ${r.n + 1}</span></div></div><div class="facts"><div><b>${D.level}${move}</b><span>Difficulty, of 50</span></div><div><b>${S.run}</b><span>Day streak</span></div><div><b>${D.unlocked}</b><span>Medals</span></div></div>`;
@@ -1883,7 +1896,10 @@
             H = svg.clientHeight;
           if (!W) return;
           let s = 7;
-          const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+          const rnd = () => {
+            s = (s * 16807) % 2147483647;
+            return s / 2147483647;
+          };
           const pad = Math.max(26, W * 0.05),
             P = D.levels.map((l, i) => {
               const t = i / 49;
@@ -1917,8 +1933,29 @@
         const doneToday = D.days[today] || 0,
           FIRE =
             '<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="fl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd24a"/><stop offset=".55" stop-color="#ff7a2a"/><stop offset="1" stop-color="#f0362b"/></linearGradient></defs><path d="M34 3c3 12 18 18 18 35a20 20 0 0 1-40 0c0-9 5-14 9-19 1 6 3 9 7 10 1-9-1-17 6-26z" fill="url(#fl)"/><path d="M33 31c2 6 9 9 9 17a10 10 0 0 1-20 0c0-5 3-8 5-10 1 3 2 4 4 5 1-4 0-8 2-12z" fill="#fff1b8"/></svg>';
-        $('burn').innerHTML =
-          `<div class="flame${S.run ? '' : ' out'}">${FIRE}<div><b>${S.run}</b><span>${S.run === 1 ? 'day' : 'days'} in a row</span></div></div><div><div class="goal">${Array.from({ length: D.dayTarget }, (_, i) => `<i class="${i < doneToday ? 'on' : ''}"></i>`).join('')}</div><small>${doneToday >= D.dayTarget ? `Today counts: ${doneToday} right` : `${doneToday} of ${D.dayTarget} right today`}</small></div><div class="sides"><div><b>${S.best}</b><small>Longest</small></div><div><b>${S.freezes} / 2</b><small>Freezes</small></div><div id="combo"><b>${D.combo}</b><small>Combo, +${D.bonus}% XP next</small></div></div>`;
+        $('burn').innerHTML = [
+          `<div class="flame`,
+          S.run ? '' : ' out',
+          `">`,
+          FIRE,
+          `<div><b>`,
+          S.run,
+          `</b><span>`,
+          S.run === 1 ? 'day' : 'days',
+          ` in a row</span></div></div><div><div class="goal">`,
+          Array.from({ length: D.dayTarget }, (_, i) => `<i class="${i < doneToday ? 'on' : ''}"></i>`).join(''),
+          `</div><small>`,
+          doneToday >= D.dayTarget ? `Today counts: ${doneToday} right` : `${doneToday} of ${D.dayTarget} right today`,
+          `</small></div><div class="sides"><div><b>`,
+          S.best,
+          `</b><small>Longest</small></div><div><b>`,
+          S.freezes,
+          ` / 2</b><small>Freezes</small></div><div id="combo"><b>`,
+          D.combo,
+          `</b><small>Combo, +`,
+          D.bonus,
+          `% XP next</small></div></div>`,
+        ].join('');
         const dayOf = (e) => Date.parse(e.at.slice(0, 10) + 'T00:00Z') / 864e5;
         {
           const WEEKS = 53,
@@ -1927,7 +1964,19 @@
             held = new Set(S.held),
             when = (n) => new Date(n * 864e5),
             say = (n, o) => when(n).toLocaleDateString('en-GB', { timeZone: 'UTC', ...o });
-          const level = (c) => (!c ? '' : c < D.dayTarget ? 'h1' : c < D.dayTarget * 2 ? 'h2' : c < D.dayTarget * 3 ? 'h3' : 'h4');
+          const level = (c) =>
+            !c
+              ? ''
+              : eitherOf(
+                  c < D.dayTarget,
+                  () => 'h1',
+                  () =>
+                    eitherOf(
+                      c < D.dayTarget * 2,
+                      () => 'h2',
+                      () => either(c < D.dayTarget * 3, 'h3', 'h4'),
+                    ),
+                );
           let h = '<span></span><span>Mon</span><span></span><span>Wed</span><span></span><span>Fri</span><span></span><span></span>',
             last = '';
           for (let w = 0; w < WEEKS; w++) {
@@ -1940,7 +1989,16 @@
               h +=
                 n > today
                   ? '<span></span>'
-                  : `<button type="button" class="${ice.has(n) ? 'ice' : held.has(n) ? 'held' : level(D.days[n])}${n === today ? ' now' : ''}" data-n="${n}"></button>`;
+                  : `<button type="button" class="${eitherOf(
+                      ice.has(n),
+                      () => 'ice',
+                      () =>
+                        eitherOf(
+                          held.has(n),
+                          () => 'held',
+                          () => level(D.days[n]),
+                        ),
+                    )}${either(n === today, ' now', '')}" data-n="${n}"></button>`;
             }
           }
           $('heat').innerHTML = h;
@@ -1955,10 +2013,16 @@
             long = { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' };
           let sel = null,
             stop = squares.at(-1);
+          const result = (n) => {
+            const k = D.days[n] || 0;
+            if (k) return `${k} right${k >= D.dayTarget ? ', so the day counts' : ''}`;
+            return D.entries.some((e) => dayOf(e) === n) ? 'none right' : 'nothing';
+          };
           const about = (n) => {
-            const k = D.days[n] || 0,
-              some = D.entries.some((e) => dayOf(e) === n);
-            return `${say(n, long)}: ${ice.has(n) ? 'saved by a freeze' : held.has(n) ? `suspended, ${D.held[n] === 'checked' ? 'and checked' : 'not checked yet'}, so the streak is safe` : k ? `${k} right${k >= D.dayTarget ? ', so the day counts' : ''}` : some ? 'none right' : 'nothing'}`;
+            let was = result(n);
+            if (held.has(n)) was = `suspended, ${D.held[n] === 'checked' ? 'and checked' : 'not checked yet'}, so the streak is safe`;
+            if (ice.has(n)) was = 'saved by a freeze';
+            return `${say(n, long)}: ${was}`;
           };
           for (const b of squares) {
             b.tabIndex = b === stop ? 0 : -1;
@@ -1994,16 +2058,61 @@
                 ]
                   .filter(Boolean)
                   .join(' ');
-            out.innerHTML = `<h3>${say(n, long)}</h3><p class="dayTotal"><small>${sums(t)}</small> <b>+${num(t.xp)} XP</b></p>${projects.map((p) => `<details class="proj"><summary><b>${esc(p.name)}</b><small>${sums(p)}</small><span>+${num(p.xp)} XP</span></summary><ol>${p.pieces.map((e) => `<li><small>${esc(e.at.slice(11))}</small><b>${esc(e.title)}</b><span${e.ok ? '' : ' class="miss"'}>${e.ok ? `${e.kind === 'action' ? 'By hand' : 'Right'}, +${e.xp} XP` : 'Missed'}</span></li>`).join('')}</ol>${learnt(p) ? `<p class="learnt">${learnt(p)}</p>` : ''}</details>`).join('')}${t.coderTo > t.coderFrom ? `<p class="rise">Coder level ${t.coderFrom} to ${t.coderTo}</p>` : ''}${
+            out.innerHTML = [
+              `<h3>`,
+              say(n, long),
+              `</h3><p class="dayTotal"><small>`,
+              sums(t),
+              `</small> <b>+`,
+              num(t.xp),
+              ` XP</b></p>`,
+              projects
+                .map((p) =>
+                  [
+                    `<details class="proj"><summary><b>`,
+                    esc(p.name),
+                    `</b><small>`,
+                    sums(p),
+                    `</small><span>+`,
+                    num(p.xp),
+                    ` XP</span></summary><ol>`,
+                    p.pieces
+                      .map((e) =>
+                        [
+                          `<li><small>`,
+                          esc(e.at.slice(11)),
+                          `</small><b>`,
+                          esc(e.title),
+                          `</b><span`,
+                          e.ok ? '' : ' class="miss"',
+                          `>`,
+                          e.ok ? `${either(e.kind === 'action', 'By hand', 'Right')}, +${e.xp} XP` : 'Missed',
+                          `</span></li>`,
+                        ].join(''),
+                      )
+                      .join(''),
+                    `</ol>`,
+                    learnt(p) ? `<p class="learnt">${learnt(p)}</p>` : '',
+                    `</details>`,
+                  ].join(''),
+                )
+                .join(''),
+              t.coderTo > t.coderFrom ? `<p class="rise">Coder level ${t.coderFrom} to ${t.coderTo}</p>` : '',
               t.medals.length
-                ? `<details class="wonBox"><summary><b>${plural(t.medals.length, 'medal', 'medals')} won</b></summary><ul class="won">${t.medals
-                    .map((x) => {
-                      const [, name, grade] = /^(.*) \((\w+)\)$/.exec(x);
-                      return `<li><span>${esc(name)}</span>${pill(GRADES.indexOf(grade))}</li>`;
-                    })
-                    .join('')}</ul></details>`
-                : ''
-            }`;
+                ? [
+                    `<details class="wonBox"><summary><b>`,
+                    plural(t.medals.length, 'medal', 'medals'),
+                    ` won</b></summary><ul class="won">`,
+                    t.medals
+                      .map((x) => {
+                        const [, name, grade] = /^(.*) \((\w+)\)$/.exec(x);
+                        return `<li><span>${esc(name)}</span>${pill(GRADES.indexOf(grade))}</li>`;
+                      })
+                      .join(''),
+                    `</ul></details>`,
+                  ].join('')
+                : '',
+            ].join('');
           };
           const go = (b) => {
             if (!b) return;
@@ -2048,7 +2157,29 @@
           .map((st) => {
             const L = D.levels.filter((l) => l.stage === st),
               here = L.some((l) => l.n === D.level);
-            return `<div class="stage${here ? ' here' : ''}"><h3>${esc(st)}</h3><p>${esc(L[0].about)}</p><ol>${L.map((l) => `<li class="${l.n === D.level ? 'now' : l.n < D.level ? 'done' : ''}"><b>${l.n}</b><span>${esc(l.step)}</span><span>${l.n === D.level ? `Now, ${D.here} of ${D.toMoveUp} right` : l.n === 50 ? 'The top' : ''}</span></li>`).join('')}</ol></div>`;
+            return [
+              `<div class="stage`,
+              here ? ' here' : '',
+              `"><h3>`,
+              esc(st),
+              `</h3><p>`,
+              esc(L[0].about),
+              `</p><ol>`,
+              L.map((l) =>
+                [
+                  `<li class="`,
+                  l.n === D.level ? 'now' : either(l.n < D.level, 'done', ''),
+                  `"><b>`,
+                  l.n,
+                  `</b><span>`,
+                  esc(l.step),
+                  `</span><span>`,
+                  l.n === D.level ? `Now, ${D.here} of ${D.toMoveUp} right` : either(l.n === 50, 'The top', ''),
+                  `</span></li>`,
+                ].join(''),
+              ).join(''),
+              `</ol></div>`,
+            ].join('');
           })
           .join('');
         const ICONS = {
@@ -2112,7 +2243,39 @@
             `<polygon points="${ring(12, 49, 40)}" fill="url(#m)" stroke="${lo}" stroke-width="1" stroke-linejoin="round"/><circle cx="50" cy="50" r="40" fill="url(#m)"/>`,
             `<polygon points="${ring(24, 50, 40)}" fill="url(#m)"/><circle cx="50" cy="50" r="41" fill="url(#m)"/>`,
           ][t];
-          const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 107"><defs><linearGradient id="m" gradientUnits="userSpaceOnUse" x1="14" y1="8" x2="86" y2="96"><stop offset="0" stop-color="${hi}"/><stop offset=".42" stop-color="${m}"/><stop offset=".58" stop-color="${hi}"/><stop offset="1" stop-color="${lo}"/></linearGradient><radialGradient id="e" cx=".38" cy=".3" r=".85"><stop offset="0" stop-color="${on ? c1 : '#3b4456'}"/><stop offset="1" stop-color="${on ? c2 : '#141924'}"/></radialGradient><clipPath id="k"><circle cx="50" cy="50" r="34"/></clipPath><filter id="d" x="-20%" y="-20%" width="140%" height="140%">${on ? '' : '<feColorMatrix type="saturate" values="0"/>'}<feDropShadow dx="0" dy="1.500" stdDeviation="1.200" flood-color="#000" flood-opacity=".5"/></filter></defs><g${on ? '' : ' opacity=".82"'}>${frame}</g><circle cx="50" cy="50" r="36" fill="${lo}"/><circle cx="50" cy="50" r="34.500" fill="url(#e)"/><g clip-path="url(#k)"><g filter="url(#d)"${on ? '' : ' opacity=".4"'}>${word}</g><ellipse cx="50" cy="24" rx="30" ry="17" fill="#fff" opacity="${on ? 0.2 : 0.07}"/></g>${label ? `<rect x="${50 - w / 2}" y="80" width="${w}" height="25" rx="8" fill="url(#m)" stroke="${lo}" stroke-width="1.500"/><text x="50" y="98" font-family="system-ui,-apple-system,sans-serif" font-size="17" font-weight="800" text-anchor="middle" fill="${ink}">${label}</text>` : ''}</svg>`;
+          const svg = [
+            `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 107"><defs><linearGradient id="m" gradientUnits="userSpaceOnUse" x1="14" y1="8" x2="86" y2="96"><stop offset="0" stop-color="`,
+            hi,
+            `"/><stop offset=".42" stop-color="`,
+            m,
+            `"/><stop offset=".58" stop-color="`,
+            hi,
+            `"/><stop offset="1" stop-color="`,
+            lo,
+            `"/></linearGradient><radialGradient id="e" cx=".38" cy=".3" r=".85"><stop offset="0" stop-color="`,
+            on ? c1 : '#3b4456',
+            `"/><stop offset="1" stop-color="`,
+            on ? c2 : '#141924',
+            `"/></radialGradient><clipPath id="k"><circle cx="50" cy="50" r="34"/></clipPath><filter id="d" x="-20%" y="-20%" width="140%" height="140%">`,
+            on ? '' : '<feColorMatrix type="saturate" values="0"/>',
+            `<feDropShadow dx="0" dy="1.500" stdDeviation="1.200" flood-color="#000" flood-opacity=".5"/></filter></defs><g`,
+            on ? '' : ' opacity=".82"',
+            `>`,
+            frame,
+            `</g><circle cx="50" cy="50" r="36" fill="`,
+            lo,
+            `"/><circle cx="50" cy="50" r="34.500" fill="url(#e)"/><g clip-path="url(#k)"><g filter="url(#d)"`,
+            on ? '' : ' opacity=".4"',
+            `>`,
+            word,
+            `</g><ellipse cx="50" cy="24" rx="30" ry="17" fill="#fff" opacity="`,
+            on ? 0.2 : 0.07,
+            `"/></g>`,
+            label
+              ? `<rect x="${50 - w / 2}" y="80" width="${w}" height="25" rx="8" fill="url(#m)" stroke="${lo}" stroke-width="1.500"/><text x="50" y="98" font-family="system-ui,-apple-system,sans-serif" font-size="17" font-weight="800" text-anchor="middle" fill="${ink}">${label}</text>`
+              : '',
+            `</svg>`,
+          ].join('');
           const url = 'data:image/svg+xml,' + encodeURIComponent(svg);
           drawn.set(key, url);
           return url;
@@ -2122,7 +2285,26 @@
           left = (a) => a.have / a.goal,
           sum = (a) => (a.on ? `Won ${day(a.on)}` : `${num(a.have)} of ${num(a.goal)}`);
         const row = (a) =>
-          `<li class="${a.on ? 'got' : ''}"><div class="medal">${medal(a, labelOf(a))}</div><div><b>${esc(a.name)}${pill(tier(a))}</b><span>${esc(a.what)}</span>${a.on ? `<div class="prog"><div>${sum(a)}</div></div>` : a.goal > 1 ? `<div class="prog"><div class="bar"><i style="width:${pct(a.have, a.goal)}%"></i></div><div>${sum(a)}</div></div>` : ''}</div></li>`;
+          [
+            `<li class="`,
+            a.on ? 'got' : '',
+            `"><div class="medal">`,
+            medal(a, labelOf(a)),
+            `</div><div><b>`,
+            esc(a.name),
+            pill(tier(a)),
+            `</b><span>`,
+            esc(a.what),
+            `</span>`,
+            a.on
+              ? `<div class="prog"><div>${sum(a)}</div></div>`
+              : eitherOf(
+                  a.goal > 1,
+                  () => `<div class="prog"><div class="bar"><i style="width:${pct(a.have, a.goal)}%"></i></div><div>${sum(a)}</div></div>`,
+                  () => '',
+                ),
+            `</div></li>`,
+          ].join('');
         const SECTIONS = ['Overview', 'Progress', 'Streaks', 'Craft', 'Languages', 'Skills', 'Calendar', 'Hidden'];
         const FACES = {
           Overview: 'Overview',
@@ -2171,36 +2353,87 @@
             S.at(-1);
           const pip = (a) =>
             fits(a)
-              ? `<button type="button" class="medal t${tier(a)}${a.on ? ' got' : a.have && a === next ? ' next' : ''}${news.has(a.id) ? ' fresh' : ''}" data-k="${esc(k)}" data-id="${esc(a.id)}" aria-pressed="${a === sel}" aria-label="${esc(a.name)}, ${a.grade}, ${a.on ? 'won' : 'not won yet'}${news.has(a.id) ? ', new' : ''}">${medal(a, labelOf(a))}${news.has(a.id) ? '<i class="newtag">NEW</i>' : ''}</button>`
+              ? `<button type="button" class="medal t${tier(a)}${eitherOf(
+                  a.on,
+                  () => ' got',
+                  () => either(a.have && a === next, ' next', ''),
+                )}${either(news.has(a.id), ' fresh', '')}" data-k="${esc(k)}" data-id="${esc(a.id)}" aria-pressed="${a === sel}" aria-label="${esc(a.name)}, ${a.grade}, ${either(a.on, 'won', 'not won yet')}${either(news.has(a.id), ', new', '')}">${medal(a, labelOf(a))}${either(news.has(a.id), '<i class="newtag">NEW</i>', '')}</button>`
               : '<i class="hole"></i>';
-          return `<article class="track${n === L.length ? ' done' : ''}"><header>${icon(L[0].group)}<h4>${esc(L[0].title)}${mark(L.filter((a) => news.has(a.id)).length)}</h4><span>${n} of ${L.length}</span></header><div class="ranks">${[
-            0, 1, 2,
-          ]
-            .map(
-              (t) =>
-                `<div class="rank">${pill(t)}<div class="pips">${L.filter((a) => tier(a) === t)
-                  .map(pip)
-                  .join('')}</div></div>`,
-            )
-            .join(
-              '',
-            )}</div><div class="about"><div class="which"><b>${esc(sel.name)}</b>${pill(tier(sel))}${news.has(sel.id) ? '<span class="new">NEW</span>' : ''}</div><p>${esc(sel.what)}</p>${sel.on || sel.goal === 1 ? `<div class="prog"><div>${sel.on ? sum(sel) : 'Not won yet'}</div></div>` : `<div class="prog"><div class="bar"><i style="width:${pct(sel.have, sel.goal)}%"></i></div><div>${sum(sel)}</div></div>`}</div></article>`;
+          return [
+            `<article class="track`,
+            n === L.length ? ' done' : '',
+            `"><header>`,
+            icon(L[0].group),
+            `<h4>`,
+            esc(L[0].title),
+            mark(L.filter((a) => news.has(a.id)).length),
+            `</h4><span>`,
+            n,
+            ` of `,
+            L.length,
+            `</span></header><div class="ranks">`,
+            [0, 1, 2]
+              .map(
+                (t) =>
+                  `<div class="rank">${pill(t)}<div class="pips">${L.filter((a) => tier(a) === t)
+                    .map(pip)
+                    .join('')}</div></div>`,
+              )
+              .join(''),
+            `</div><div class="about"><div class="which"><b>`,
+            esc(sel.name),
+            `</b>`,
+            pill(tier(sel)),
+            news.has(sel.id) ? '<span class="new">NEW</span>' : '',
+            `</div><p>`,
+            esc(sel.what),
+            `</p>`,
+            sel.on || sel.goal === 1
+              ? `<div class="prog"><div>${eitherOf(
+                  sel.on,
+                  () => sum(sel),
+                  () => 'Not won yet',
+                )}</div></div>`
+              : `<div class="prog"><div class="bar"><i style="width:${pct(sel.have, sel.goal)}%"></i></div><div>${sum(sel)}</div></div>`,
+            `</div></article>`,
+          ].join('');
         };
         const tally = () =>
-          ($('tally').innerHTML =
-            `<span>${D.unlocked} of ${A.length} medals won ${mark(news.size)}</span><b>${Math.floor((D.unlocked / A.length) * 100)}%</b><div class="bar"><i style="width:${pct(D.unlocked, A.length)}%"></i></div><div class="counts">${METALS.map(
-              (t, i) => {
-                const G = A.filter((a) => tier(a) === i);
-                return `<span class="t${i}"><i></i>${t} <b>${G.filter((a) => a.on).length} / ${G.length}</b></span>`;
-              },
-            ).join('')}</div>`);
+          ($('tally').innerHTML = [
+            `<span>`,
+            D.unlocked,
+            ` of `,
+            A.length,
+            ` medals won `,
+            mark(news.size),
+            `</span><b>`,
+            Math.floor((D.unlocked / A.length) * 100),
+            `%</b><div class="bar"><i style="width:`,
+            pct(D.unlocked, A.length),
+            `%"></i></div><div class="counts">`,
+            METALS.map((t, i) => {
+              const G = A.filter((a) => tier(a) === i);
+              return `<span class="t${i}"><i></i>${t} <b>${G.filter((a) => a.on).length} / ${G.length}</b></span>`;
+            }).join(''),
+            `</div>`,
+          ].join(''));
         const secs = SECTIONS,
           views = ['All', 'To do', 'Completed'];
         const plat = () => {
           const pl = A.find((a) => a.grade === 'platinum');
           $('plat').className = 'plat' + (pl.on ? ' got' : '');
-          $('plat').innerHTML =
-            `<div class="medal">${medal(pl)}</div><div><div class="which"><h3>${esc(pl.name)}</h3>${pill(3)}${news.has(pl.id) ? '<span class="new">NEW</span>' : ''}</div><p>The only platinum medal. Win every other medal to earn it.</p><div class="prog">${pl.on ? `<div>${sum(pl)}</div>` : `<div class="bar"><i style="width:${pct(pl.have, pl.goal)}%"></i></div><div>${sum(pl)}</div>`}</div></div>`;
+          $('plat').innerHTML = [
+            `<div class="medal">`,
+            medal(pl),
+            `</div><div><div class="which"><h3>`,
+            esc(pl.name),
+            `</h3>`,
+            pill(3),
+            news.has(pl.id) ? '<span class="new">NEW</span>' : '',
+            `</div><p>The only platinum medal. Win every other medal to earn it.</p><div class="prog">`,
+            pl.on ? `<div>${sum(pl)}</div>` : `<div class="bar"><i style="width:${pct(pl.have, pl.goal)}%"></i></div><div>${sum(pl)}</div>`,
+            `</div></div>`,
+          ].join('');
           if (news.has(pl.id)) seenHere.add(pl.id);
         };
         const nav = () =>
@@ -2219,27 +2452,44 @@
             .filter(Boolean);
         const prize = (a) =>
           `<button type="button" data-go="${esc(a.id)}" class="prize got${news.has(a.id) ? ' fresh' : ''}"><div class="medal">${medal(a, labelOf(a))}</div>${news.has(a.id) ? '<span class="new">NEW</span>' : ''}<b>${esc(a.name)}</b>${pill(tier(a))}<span>${esc(a.what)}</span></button>`;
+        const medalShelf = () => {
+          const order = [...won].sort((x, y) => news.has(y.id) - news.has(x.id)),
+            got = want === 'Completed' ? order : order.slice(0, Math.max(8, news.size)),
+            latest = news.size ? 'New since last time' : 'Latest medals';
+          return [
+            '<h3>',
+            want === 'Completed' ? 'Every medal won' : latest,
+            '</h3>',
+            got.length
+              ? `<div class="shelf">${got.map(prize).join('')}</div>`
+              : '<p>None yet. The first correct piece of code wins several at once.</p>',
+          ].join('');
+        };
+        const nearly = () => {
+          const near = A.filter((a) => !a.on && a.have && !a.hidden && a.grade !== 'platinum')
+            .sort((x, y) => left(y) - left(x) || x.goal - y.goal)
+            .slice(0, want === 'To do' ? 12 : 6);
+          return near.length ? `<h3>Nearly there</h3><ul class="rows">${near.map(row).join('')}</ul>` : '';
+        };
+        const overview = () =>
+          [
+            want === 'To do' ? '' : medalShelf(),
+            want === 'Completed' ? '' : nearly(),
+            '<div class="key">',
+            ...METALS.map((t, i) => `<span class="t${i}"><i></i>${t}</span>`),
+            '</div>',
+          ].join('');
         const show = () => {
           [...$('nav').children].forEach((b, i) => b.setAttribute('aria-pressed', secs[i] === pick));
           [...$('seg').children].forEach((b, i) => b.setAttribute('aria-pressed', views[i] === want));
           if (pick === 'Overview') {
-            const near = A.filter((a) => !a.on && a.have && !a.hidden && a.grade !== 'platinum')
-                .sort((x, y) => left(y) - left(x) || x.goal - y.goal)
-                .slice(0, want === 'To do' ? 12 : 6),
-              order = [...won].sort((x, y) => news.has(y.id) - news.has(x.id)),
-              got = want === 'Completed' ? order : order.slice(0, Math.max(8, news.size));
-            $('panel').innerHTML =
-              (want === 'To do'
-                ? ''
-                : `<h3>${want === 'Completed' ? 'Every medal won' : news.size ? 'New since last time' : 'Latest medals'}</h3>${got.length ? `<div class="shelf">${got.map(prize).join('')}</div>` : '<p>None yet. The first correct piece of code wins several at once.</p>'}`) +
-              (want === 'Completed' || !near.length ? '' : `<h3>Nearly there</h3><ul class="rows">${near.map(row).join('')}</ul>`) +
-              `<div class="key">${METALS.map((t, i) => `<span class="t${i}"><i></i>${t}</span>`).join('')}</div>`;
+            $('panel').innerHTML = overview();
             return;
           }
           const T = [...tracksIn(pick)].map(([k, L]) => track(k, L)).join('');
           $('panel').innerHTML = T
             ? `<div class="tracks">${T}</div>`
-            : `<p>${want === 'Completed' ? 'Nothing completed here yet.' : 'Everything here is complete.'}</p>`;
+            : `<p>${either(want === 'Completed', 'Nothing completed here yet.', 'Everything here is complete.')}</p>`;
           // Being shown here counts as seen: it is saved now, and the NEW mark goes once another tab is opened.
           for (const b of $('panel').querySelectorAll('[data-id]')) if (news.has(b.dataset.id)) seenHere.add(b.dataset.id);
           if (seenHere.size) keepSeen();
@@ -2369,15 +2619,44 @@
             $('wearing').textContent = w.name;
           }
           $('badgeCount').textContent = `${D.badges.filter((b) => b.on).length} of ${D.badges.length} unlocked`;
-          $('case').innerHTML = TIERS.map(
-            (t, i) =>
-              `<h3>${t}</h3><div class="case">${D.badges
+          $('case').innerHTML = TIERS.map((t, i) =>
+            [
+              `<h3>`,
+              t,
+              `</h3><div class="case">`,
+              D.badges
                 .filter((b) => b.rank === i)
-                .map(
-                  (b) =>
-                    `<div class="emblem${b.on ? ' on' : ''}${b === w ? ' worn' : ''}"><img alt="" src="${art(b)}" loading="lazy"><b>${esc(b.name)}</b><p>${esc(b.on ? b.says : b.what)}</p><div class="foot">${b.on ? (wear ? `<button type="button" data-wear="${esc(b.id)}" aria-pressed="${b === w}" aria-label="${b === w ? 'Wearing' : 'Wear'} ${esc(b.name)}">${b === w ? 'Wearing' : 'Wear'}</button>` : 'Unlocked') : b.goal > 1 ? `<div class="bar"><i style="width:${pct(b.have, b.goal)}%"></i></div><span>${num(b.have)} of ${num(b.goal)}</span>` : 'Locked'}</div></div>`,
+                .map((b) =>
+                  [
+                    `<div class="emblem`,
+                    b.on ? ' on' : '',
+                    b === w ? ' worn' : '',
+                    `"><img alt="" src="`,
+                    art(b),
+                    `" loading="lazy"><b>`,
+                    esc(b.name),
+                    `</b><p>`,
+                    esc(b.on ? b.says : b.what),
+                    `</p><div class="foot">`,
+                    b.on
+                      ? eitherOf(
+                          wear,
+                          () =>
+                            `<button type="button" data-wear="${esc(b.id)}" aria-pressed="${b === w}" aria-label="${either(b === w, 'Wearing', 'Wear')} ${esc(b.name)}">${either(b === w, 'Wearing', 'Wear')}</button>`,
+                          () => 'Unlocked',
+                        )
+                      : eitherOf(
+                          b.goal > 1,
+                          () =>
+                            `<div class="bar"><i style="width:${pct(b.have, b.goal)}%"></i></div><span>${num(b.have)} of ${num(b.goal)}</span>`,
+                          () => 'Locked',
+                        ),
+                    `</div></div>`,
+                  ].join(''),
                 )
-                .join('')}</div>`,
+                .join(''),
+              `</div>`,
+            ].join(''),
           ).join('');
         };
         badges();
@@ -2400,7 +2679,39 @@
         };
         const E = [...D.entries].reverse().slice(0, 30);
         $('log').innerHTML = E.length
-          ? `<ol class="work">${E.map((e) => `<li><div><b>${esc(e.title)}</b><span>${[e.project, e.language, day(e.at)].filter(Boolean).map(esc).join(', ')}</span></div><span class="lv ${e.after > e.before ? 'up' : e.after < e.before ? 'down' : ''}">${e.after === e.before ? `Difficulty ${e.after}` : `Difficulty ${e.before} to ${e.after}`}</span><span class="gain${e.ok ? '' : ' miss'}">${e.ok ? `+${e.xp} XP` : 'Missed'}</span></li>`).join('')}</ol>`
+          ? [
+              `<ol class="work">`,
+              E.map((e) =>
+                [
+                  `<li><div><b>`,
+                  esc(e.title),
+                  `</b><span>`,
+                  [e.project, e.language, day(e.at)].filter(Boolean).map(esc).join(', '),
+                  `</span></div><span class="lv `,
+                  eitherOf(
+                    e.after > e.before,
+                    () => 'up',
+                    () => either(e.after < e.before, 'down', ''),
+                  ),
+                  `">`,
+                  eitherOf(
+                    e.after === e.before,
+                    () => `Difficulty ${e.after}`,
+                    () => `Difficulty ${e.before} to ${e.after}`,
+                  ),
+                  `</span><span class="gain`,
+                  either(e.ok, '', ' miss'),
+                  `">`,
+                  eitherOf(
+                    e.ok,
+                    () => `+${e.xp} XP`,
+                    () => 'Missed',
+                  ),
+                  `</span></li>`,
+                ].join(''),
+              ).join(''),
+              `</ol>`,
+            ].join('')
           : '<p class="empty">Nothing yet. The climb starts at difficulty 1, with the next piece of code.</p>';
         $('recipe').textContent = D.prompt;
         $('copyBtn').onclick = async () => {
@@ -2431,7 +2742,7 @@
           i.src = url;
         };
         const use = (n) => (window.claude?.use ? window.claude.use(n).catch(() => null) : Promise.resolve(null));
-        (async () => {
+        const connect = async () => {
           const [db, assets] = await Promise.all([use('db'), use('assets')]);
           if (!db || !assets) compareHere();
           if (!db) return;
@@ -2620,7 +2931,8 @@
               say('The link was not saved: ' + (e?.message || 'please try again.'));
             }
           };
-        })();
+        };
+        await connect();
       }
     </script>
   </body>

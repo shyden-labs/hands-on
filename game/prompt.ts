@@ -45,8 +45,15 @@ function medalList() {
     );
     lines.push(
       ladder
-        ? `- **${plain(title)}:** ${plain(top.what).replace(top.goal.toLocaleString('en-GB'), 'N').replace('a N-', 'an N-')}. N = ${list.map((a) => `${a.goal} "${a.name}"`).join(', ')}`
-        : `- **${plain(title)}:** ${list.map((a) => `${plain(a.what)}: "${a.name}"`).join('; ')}`,
+        ? [
+            `- **`,
+            plain(title),
+            `:** `,
+            plain(top.what).replace(top.goal.toLocaleString('en-GB'), 'N').replace('a N-', 'an N-'),
+            `. N = `,
+            list.map((a) => `${a.goal} "${a.name}"`).join(', '),
+          ].join('')
+        : [`- **`, plain(title), `:** `, list.map((a) => `${plain(a.what)}: "${a.name}"`).join('; ')].join(''),
     );
   }
   const each = open
@@ -57,7 +64,13 @@ function medalList() {
     `- **One card for each language** (${LANGUAGES.join(', ')}; swap in what the learner uses): get N pieces of it right. N = ${each}. The first is "First <language>"; the rest are "<language>" and then, in order: ${PATTERN.slice(1).join(', ')}.`,
   );
   lines.push(
-    `- **One card for each skill**: get N of it right, with the same numbers. The skills, with the word their medals are named after: ${TOPICS.map(([id, title, , , theme]) => `${title} (\`${id}\`, "${theme}")`).join('; ')}. Name each medal with that word and then, in order: ${PATTERN.join(', ')}.`,
+    [
+      `- **One card for each skill**: get N of it right, with the same numbers. The skills, with the word their medals are named after: `,
+      TOPICS.map(([id, title, , , theme]) => `${title} (\`${id}\`, "${theme}")`).join('; '),
+      `. Name each medal with that word and then, in order: `,
+      PATTERN.join(', '),
+      `.`,
+    ].join(''),
   );
   return lines.join('\n');
 }
@@ -111,7 +124,8 @@ export function makePrompt() {
     .map(([s, about], i) => `- ${i * 5 + 1} to ${i * 5 + 5}, ${s}: ${about}`)
     .join('\n');
   const xp = [2, 3, 4, 5, 10, 20].map((n) => `level ${n} at ${((25 * (n - 1) * n * (n + 1)) / 3).toLocaleString('en-GB')} XP`).join(', ');
-  return `# Build a hands-on coding coach with levels, streaks, medals and a progress page
+  return [
+    `# Build a hands-on coding coach with levels, streaks, medals and a progress page
 
 You are an AI assistant. The person who pasted this is "the learner". They want to get better at writing code by typing part of the code in their own real projects, at a difficulty that adjusts to them, with every result scored like a game and shown on a progress page.
 
@@ -121,7 +135,13 @@ Read all of this before replying. Then start at "Part 2: First conversation". Fo
 
 **The idea.** When an AI writes all the code, the person who owns it learns nothing. This system fixes that without slowing the work down: the AI still does the engineering, but at each real change the learner types the piece that makes it work. The pieces start as a few lines to copy and grow, step by step, until the learner is given only the request and builds the whole thing. Teachers call this "faded worked examples".
 
-**The game.** Every piece is scored. Being right earns XP and raises the difficulty; being wrong lowers the difficulty but takes nothing away. There are ${TOP} difficulties, an endless coder level, a daily streak with a heat map, ${ACHIEVEMENTS.length} medals and ${BADGES.length} badges to wear.
+**The game.** Every piece is scored. Being right earns XP and raises the difficulty; being wrong lowers the difficulty but takes nothing away. There are `,
+    TOP,
+    ` difficulties, an endless coder level, a daily streak with a heat map, `,
+    ACHIEVEMENTS.length,
+    ` medals and `,
+    BADGES.length,
+    ` badges to wear.
 
 **The page.** A personal progress page shows all of it: part gamer profile, part fitness tracker. It has the learner's name and picture at the top, so anyone who opens it knows whose it is.
 
@@ -134,7 +154,9 @@ Read all of this before replying. Then start at "Part 2: First conversation". Fo
 
 **What a piece looks like from start to finish:**
 
-> **AI:** Your turn (difficulty 2 of ${TOP}: Copyist, 1 of 3 right)
+> **AI:** Your turn (difficulty 2 of `,
+    TOP,
+    `: Copyist, 1 of 3 right)
 > File: src/menu.js, line 40, at the TODO marker (inside \`openMenu\`)
 > Do this: replace the TODO line with these two lines: ...
 > Why: the menu ignores the Escape key, so keyboard users cannot close it.
@@ -142,7 +164,9 @@ Read all of this before replying. Then start at "Part 2: First conversation". Fo
 >
 > **Learner:** done
 >
-> **AI:** Right, +22 XP! You now have 73 XP. Coder level 2, 127 XP to level 3. Combo: 5 in a row, so +10% XP on the next one. Difficulty 2 of ${TOP}: 2 of 3 right. Today: 2 of 3 towards your streak. Medal unlocked: Open Door.
+> **AI:** Right, +22 XP! You now have 73 XP. Coder level 2, 127 XP to level 3. Combo: 5 in a row, so +10% XP on the next one. Difficulty 2 of `,
+    TOP,
+    `: 2 of 3 right. Today: 2 of 3 towards your streak. Medal unlocked: Open Door.
 > What you just wrote: (three short points)
 > (then the next piece)
 
@@ -183,7 +207,9 @@ In partly hands-on mode, whenever a real code change is needed:
 5. Post this, then stop and wait:
 
 \`\`\`
-Your turn (difficulty <n> of ${TOP}: <stage>, <k> of 3 right)
+Your turn (difficulty <n> of `,
+    TOP,
+    `: <stage>, <k> of 3 right)
 File: <path and line>, at the TODO marker (inside <function or section>)
 Do this: <exactly what to type, change or delete, with as much of the code shown as the difficulty allows>
 Why: <one or two sentences: what this piece does and why it is needed>
@@ -196,7 +222,9 @@ How much code to show:
 - Difficulties 11 to 25: whole lines or blocks replaced by \`____ (n lines)\`, with a description of what they must do.
 - Difficulties 26 to 30: only the first line of the function and a description.
 - Difficulties 31 to 45: only the failing tests, and from 41 the learner writes the tests too.
-- Difficulties 46 to ${TOP}: only the requirement.
+- Difficulties 46 to `,
+    TOP,
+    `: only the requirement.
 
 If the real piece is smaller than the difficulty asks for, hide as much of it as makes sense. From difficulty 6, never reveal the hidden part anywhere: not in the explanation, the marker, or earlier messages. Give a hint if asked for one.
 
@@ -219,11 +247,17 @@ When the learner says "done":
 
 There are two separate levels. Always name which one you mean.
 
-**Difficulty, 1 to ${TOP}:** how much code is hidden. It goes up and down.
+**Difficulty, 1 to `,
+    TOP,
+    `:** how much code is hidden. It goes up and down.
 - Starts at 1. Keep a count of right answers at this difficulty, starting at 0.
 - Right: add 1 to the count. When it reaches 3, difficulty goes up by 1 and the count returns to 0.
 - Wrong: difficulty goes down by 1 (never below 1) and the count returns to 0.
-- At ${TOP} it stays at ${TOP} until a wrong answer.
+- At `,
+    TOP,
+    ` it stays at `,
+    TOP,
+    ` until a wrong answer.
 
 **Coder level, 1 and up, with no top:** comes only from XP. It never goes down.
 - A right answer earns 10 XP times the difficulty it was set at (before any move up).
@@ -231,16 +265,26 @@ There are two separate levels. Always name which one you mean.
 - After a wrong answer, if you had to show the answer, the retry earns only 1 XP times the difficulty, gets no combo bonus and leaves the combo at 0. Mark it \`"given": true\` in the record.
 - In fully hands-on mode, a successful step the learner runs by hand, such as a commit, earns 5 XP and does not move the difficulty.
 - A wrong answer earns 0 XP and takes none away.
-- Going from level n to n + 1 costs 25 x n x (n + 1) XP, so each level takes longer. The total needed to be at level n is 25 x (n - 1) x n x (n + 1) / 3: ${xp}.
-- Titles change every three levels: ${Array.from({ length: 12 }, (_, i) => coderAt((25 * (i * 3) * (i * 3 + 1) * (i * 3 + 2)) / 3).title).join(', ')}. The last one lasts for ever.
+- Going from level n to n + 1 costs 25 x n x (n + 1) XP, so each level takes longer. The total needed to be at level n is 25 x (n - 1) x n x (n + 1) / 3: `,
+    xp,
+    `.
+- Titles change every three levels: `,
+    Array.from({ length: 12 }, (_, i) => coderAt((25 * (i * 3) * (i * 3 + 1) * (i * 3 + 2)) / 3).title).join(', '),
+    `. The last one lasts for ever.
 
 Check your sums with this example. From the start: three right answers give 10 + 10 + 10 = 30 XP and difficulty 2. A fourth gives 20 plus a 6% combo bonus, 21 more, so 51 XP, which is coder level 2. A wrong answer next drops the difficulty to 1 and the combo to 0; XP stays at 51 and the coder level at 2.
 
 The ten stages:
-${stages}
+`,
+    stages,
+    `
 
-All ${TOP} difficulties:
-${ladder}
+All `,
+    TOP,
+    ` difficulties:
+`,
+    ladder,
+    `
 
 ## Part 7: Announcing results
 
@@ -258,26 +302,42 @@ Keep one log, and work everything else out from it. Never edit past entries. Eac
 
 - \`at\`: the learner's local date and time. \`kind\`: "code", or "action" for a step run by hand. \`ok\`: right or wrong.
 - \`title\`: a short plain description. If the page is public, nothing private: no file paths, client names or secrets.
-- \`topics\`: any of ${TOPICS.map(([id]) => id).join(', ')}.
+- \`topics\`: any of `,
+    TOPICS.map(([id]) => id).join(', '),
+    `.
 - \`lines\`: lines the learner wrote. \`blanks\`: blanks they filled. \`alternative\`: only for a right but different answer: "mine" if the learner's was kept, "ai" if yours was. \`given\`: only for a retry after you showed the answer: true.
 
 If you can keep files, make a folder called \`coding-progress\` holding \`log.json\` (the entries), one file with the rules, one file that builds the page, the page itself, and tests for the rules. Use whatever language the learner's computer already has. Write the tests first: the example in Part 6, the streak examples in Part 10, and one proving every medal can be earned. Also save these instructions where your tool reads them at the start of each conversation (for example a project instructions, rules or memory file), so the next one carries on.
 
 ## Part 9: Medals
 
-There are ${ACHIEVEMENTS.length}: ${count('bronze')} bronze, ${count('silver')} silver, ${count('gold')} gold and one platinum. Bronze are the easiest. A medal unlocks once, on the day it is earned, and is never lost. Medals give no XP. "Right" means a right code answer. Check them after every entry, and check again when one unlocks another. Swap the special days for the learner's own country, and add more if they like.
+There are `,
+    ACHIEVEMENTS.length,
+    `: `,
+    count('bronze'),
+    ` bronze, `,
+    count('silver'),
+    ` silver, `,
+    count('gold'),
+    ` gold and one platinum. Bronze are the easiest. A medal unlocks once, on the day it is earned, and is never lost. Medals give no XP. "Right" means a right code answer. Check them after every entry, and check again when one unlocks another. Swap the special days for the learner's own country, and add more if they like.
 
 **The same on every card.** Each card has exactly fifteen medals, in the order listed below, easiest first: the first ten are bronze, the next four silver, and the last one gold. So most medals are bronze, fewer are silver and very few are gold. Keep this exactly, so that every card looks the same. If the learner wants a new subject, give it fifteen too.
 
 **The platinum medal, "The Whole Sky".** There is exactly one. It is won only by winning every other medal, and gets the biggest celebration of all. Keep it in sight in a panel of its own above the tabs, with progress towards it.
 
-**Hidden medals.** ${ACHIEVEMENTS.filter((a) => a.hidden).length} medals, on two cards of their own, are secret. Invent them: odd, funny or lucky things that can happen while working, which the rules can check from the record (a time, a date, a coincidence, a run of something unusual), ten bronze, four silver and one gold on each card. Until one is won, the page shows only its metal, a question mark, the name "Hidden" and "A secret. It shows itself once it is won." Never tell the learner what they are, even if asked, and leave them out of the page's own code until they are won. When one is won, reveal its name and what it was for.
+**Hidden medals.** `,
+    ACHIEVEMENTS.filter((a) => a.hidden).length,
+    ` medals, on two cards of their own, are secret. Invent them: odd, funny or lucky things that can happen while working, which the rules can check from the record (a time, a date, a coincidence, a run of something unusual), ten bronze, four silver and one gold on each card. Until one is won, the page shows only its metal, a question mark, the name "Hidden" and "A secret. It shows itself once it is won." Never tell the learner what they are, even if asked, and leave them out of the page's own code until they are won. When one is won, reveal its name and what it was for.
 
-${medalList()}
+`,
+    medalList(),
+    `
 
 ## Part 10: Streak and heat map
 
-- A day counts when it has ${DAY_TARGET} or more right code answers. Wrong answers and steps run by hand do not count.
+- A day counts when it has `,
+    DAY_TARGET,
+    ` or more right code answers. Wrong answers and steps run by hand do not count.
 - The streak is the number of days that counted in a row. Today cannot break it until the day is over.
 - Every 7th day of a streak earns a freeze. At most 2 can be held. A missed day uses one automatically and the streak survives, without growing. With no freeze left, a missed day resets it to 0.
 - A usage limit suspends the streak: a day when the AI could not be used neither breaks the streak, grows it, nor uses a freeze. The heat map shows it with stripes.
@@ -292,15 +352,20 @@ ${medalList()}
 
 Each badge unlocks with one medal. The learner can wear one unlocked badge at a time, shown beside their picture with its name under theirs, and change it whenever they like. Draw each as a glowing cosmic emblem in SVG: a crest with a small space scene inside, stars, depth and a little shine. Locked badges show as dark silhouettes with what unlocks them and progress towards it.
 
-${RANKS.map(
-  (r, i) =>
-    `${r}:\n${BADGES.filter((b) => b.rank === i)
-      .map(
-        (b) =>
-          `- **${b.name}**: "${b.says}" Unlock: ${String(what.get(b.needs)).replace(/^./, (c) => c.toLowerCase())}. Picture: ${String(PICTURES[b.id])}.`,
-      )
-      .join('\n')}`,
-).join('\n\n')}
+`,
+    RANKS.map((r, i) =>
+      [
+        r,
+        `:\n`,
+        BADGES.filter((b) => b.rank === i)
+          .map(
+            (b) =>
+              `- **${b.name}**: "${b.says}" Unlock: ${String(what.get(b.needs)).replace(/^./, (c) => c.toLowerCase())}. Picture: ${String(PICTURES[b.id])}.`,
+          )
+          .join('\n'),
+      ].join(''),
+    ).join('\n\n'),
+    `
 
 ## Part 12: The personal profile
 
@@ -329,18 +394,30 @@ One web page, in this order. Wording in quotes is suggested; keep it plain and f
 - A six-sided badge with a violet-to-blue-to-mint edge and the coder level inside.
 - "Coder level 2", with its title beside it, such as "Spark".
 - A thick XP bar in the same three colours. Below it, "50 / 200 XP" on the left (total XP and the total needed for the next level) and "150 XP to level 3" on the right. The bar is filled by the first number over the second, and fills with a short animation.
-- A line, then three figures: difficulty ("2", labelled "Difficulty, of ${TOP}"), "Day streak", and "Medals". Next to the difficulty, a green up arrow if it last went up or a red down arrow if it last went down, with words for screen readers. All three figures sit on exactly the same line, arrow or not.
+- A line, then three figures: difficulty ("2", labelled "Difficulty, of `,
+    TOP,
+    `"), "Day streak", and "Medals". Next to the difficulty, a green up arrow if it last went up or a red down arrow if it last went down, with words for screen readers. All three figures sit on exactly the same line, arrow or not.
 
-**2. The climb.** The full width of the page: ${TOP} stars on one line climbing from bottom left to top right, gently wavy, over three flowing bands of coloured light and a scatter of tiny stars. Every fifth star is bigger. Stars reached are lit and joined by a solid line; the rest are outlines on a dotted one. The current star pulses and is labelled "Difficulty 2: Copyist", just below it so the label never covers the line. The last is labelled "Difficulty ${TOP}: Architect". Draw it to fit the real width.
+**2. The climb.** The full width of the page: `,
+    TOP,
+    ` stars on one line climbing from bottom left to top right, gently wavy, over three flowing bands of coloured light and a scatter of tiny stars. Every fifth star is bigger. Stars reached are lit and joined by a solid line; the rest are outlines on a dotted one. The current star pulses and is labelled "Difficulty 2: Copyist", just below it so the label never covers the line. The last is labelled "Difficulty `,
+    TOP,
+    `: Architect". Draw it to fit the real width.
 
 **3. Streak.** A line explaining it: "Three right answers make a day count. Every seven days in a row earn a freeze, which saves the streak when a day is missed." Then a panel: a flame with the streak beside it (grey when it is 0), a three-part bar for today with "2 of 3 right today" or "Today counts: 4 right", the longest streak, freezes held ("1 / 2"), and the combo with the bonus it adds to the next answer ("Combo, +10% XP next"). On a phone the bar and these three numbers each go on their own line underneath. Then the heat map from Part 10: month names along the top, Mon, Wed and Fri down the side, a total underneath ("12 right answers in the last year") that changes to a day's details when one is pointed at or pressed, and a key. On a phone it scrolls sideways inside its own box, starting at today.
 
-**4. Medals.** A heading, "33 of ${ACHIEVEMENTS.length} medals won", a percentage and a bar, then how many of each metal: "Bronze 28 / 261" and so on. A switch, All / To do / Completed, remembered for next time. Eight tabs, each with a small icon. Where they don't all fit, the row scrolls sideways and makes that obvious: a fade and a round arrow button at each edge that has more, gone at the end. The heat map does the same.
+**4. Medals.** A heading, "33 of `,
+    ACHIEVEMENTS.length,
+    ` medals won", a percentage and a bar, then how many of each metal: "Bronze 28 / 261" and so on. A switch, All / To do / Completed, remembered for next time. Eight tabs, each with a small icon. Where they don't all fit, the row scrolls sideways and makes that obvious: a fade and a round arrow button at each edge that has more, gone at the end. The heat map does the same.
 
 Above the tabs, always in sight: the platinum medal in its own panel, labelled Platinum, with a bar showing how many of the others are won.
 
 - **Overview:** "Latest medals", eight large medals with name, metal and meaning, then "Nearly there", the six closest to being won with progress bars (never a hidden one). On To do, show twelve nearest; on Completed, show every medal won. Pressing a medal opens its tab with it picked out. Finish with a key to the four metals.
-- **Progress, Streaks, Craft, Languages, Skills, Calendar:** the cards, in this order: ${['Progress', 'Streaks', 'Craft', 'Languages', 'Skills', 'Calendar'].map((t) => `${t}: ${[...new Set(ACHIEVEMENTS.filter((a) => a.tab === t).map((a) => plain(a.title)))].join(', ')}`).join('. ')}.
+- **Progress, Streaks, Craft, Languages, Skills, Calendar:** the cards, in this order: `,
+    ['Progress', 'Streaks', 'Craft', 'Languages', 'Skills', 'Calendar']
+      .map((t) => `${t}: ${[...new Set(ACHIEVEMENTS.filter((a) => a.tab === t).map((a) => plain(a.title)))].join(', ')}`)
+      .join('. '),
+    `.
 - **Hidden:** the two cards of hidden medals.
 
 **Every card is laid out identically:** the same width, height and shape, two across on a wide screen and one on a phone. A line with an icon, the title and "3 of 15". Then three groups, Bronze, Silver and Gold, each a pill in that metal followed by its medals, five to a line: two lines of bronze, one of silver and one of gold. Then a line, and the details of the picked medal: its name, its metal, what it takes, and a progress bar or the date it was won, with room for two lines so no card grows taller than another. Where the switch leaves a medal out, leave its place empty rather than closing the gap. By default the nearest unfinished medal is picked. Medals won are in full colour; the next one glows; the rest are in shadow; the picked one is outlined.
@@ -361,7 +438,9 @@ Make the metal impossible to miss, and never by colour alone. Everywhere a medal
 - Looking at Overview alone does not clear them.
 - A first-time visitor sees no NEW tags.
 
-**5. Badges.** "3 of ${BADGES.length} unlocked", then all of them in four groups: Starter, Skilled, Expert, Legendary. Unlocked ones are in full colour with their saying; locked ones are dark silhouettes with what unlocks them and progress. Give each a card of the same size, four across on a wide screen and two on a phone, eight to a group so no row is left half empty. Line up the pictures, names, descriptions and bottoms of the cards across each row: the bottom always holds one thing of the same height, either the button, the progress bar or "Locked", so nothing shifts when a description is longer. The learner sees a "Wear" button on unlocked ones, which says "Wearing" on the current one and takes it off if pressed again.
+**5. Badges.** "3 of `,
+    BADGES.length,
+    ` unlocked", then all of them in four groups: Starter, Skilled, Expert, Legendary. Unlocked ones are in full colour with their saying; locked ones are dark silhouettes with what unlocks them and progress. Give each a card of the same size, four across on a wide screen and two on a phone, eight to a group so no row is left half empty. Line up the pictures, names, descriptions and bottoms of the cards across each row: the bottom always holds one thing of the same height, either the button, the progress bar or "Locked", so nothing shifts when a description is longer. The learner sees a "Wear" button on unlocked ones, which says "Wearing" on the current one and takes it off if pressed again.
 
 **6. How the levels work.** Three short columns: "Coder level: only ever up", "Difficulty: up and down", "Any working answer counts". Then the ten stages as cards, each listing its five difficulties, with those passed in normal text, the current one highlighted ("Now, 1 of 3 right") and the rest dimmed.
 
@@ -413,7 +492,9 @@ After every result: record it, rebuild, check whether the learner changed their 
 **The streak rule as working code**, to copy or translate. \`days\` maps a day number (days since 1 January 1970) to right answers that day:
 
 \`\`\`js
-${plainCode(String(streakOf))}
+`,
+    plainCode(String(streakOf)),
+    `
 \`\`\`
 
 ## Part 16: When you cannot do something
@@ -449,5 +530,6 @@ Make the page only when asked, as one complete HTML file in a code block. If it 
 - The first "Your turn" is posted, at difficulty 1.
 
 Begin now with Part 2.
-`;
+`,
+  ].join('');
 }

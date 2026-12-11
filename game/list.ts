@@ -658,7 +658,10 @@ const QUIRKY: [date: string, when: string, name?: string][] = [
 /** What is particular to one medal; the rest comes from its card. */
 type Own = Pick<Medal, 'id' | 'name' | 'what' | 'read'> & Partial<Pick<Medal, 'goal' | 'label' | 'hidden'>>;
 
-const grade = (i: number): Grade => (i < 10 ? 'bronze' : i < 14 ? 'silver' : 'gold');
+const grade = (i: number): Grade => {
+  if (i < 10) return 'bronze';
+  return i < 14 ? 'silver' : 'gold';
+};
 const all: Medal[] = [];
 const card = (tab: string, group: string, key: string, title: string, medals: Own[]) => {
   medals.forEach((own, i) => all.push({ goal: 1, tab, group, card: key, title, grade: grade(i), ...own }));
@@ -701,7 +704,7 @@ ladder(
   'weekly',
   'Perfect weeks',
   'weeks',
-  (n) => `Hit the daily target every day, Monday to Sunday${n > 1 ? `, in ${n} weeks` : ''}`,
+  (n) => [`Hit the daily target every day, Monday to Sunday`, n > 1 ? `, in ${n} weeks` : ''].join(''),
   'Week',
 );
 ladder(
@@ -719,7 +722,7 @@ ladder(
   'double',
   'Double days',
   'doubles',
-  (n) => `Get twice the daily target${n > 1 ? `, on ${n} days` : ''}`,
+  (n) => [`Get twice the daily target`, n > 1 ? `, on ${n} days` : ''].join(''),
   'Double',
 );
 ladder(
@@ -728,7 +731,7 @@ ladder(
   'flawless',
   'Flawless days',
   'flawless',
-  (n) => `Hit the daily target before missing any${n > 1 ? `, on ${n} days` : ''}`,
+  (n) => [`Hit the daily target before missing any`, n > 1 ? `, on ${n} days` : ''].join(''),
   'Flawless',
 );
 ladder('Streaks', 'Streaks', 'freeze', 'Freezes earned', 'freezesEarned', (n) => `Earn ${plural(n, 'streak freeze')}`, 'Freeze');

@@ -8,7 +8,7 @@ import type { Entry } from '../../../game/types.ts';
 import { code, times } from './answers.ts';
 
 const NOW = new Date(2026, 11, 14, 10, 30);
-const PAGE = '<main>__PHOTO__</main><script type="application/json">__DATA__</script><script>__STREAK__</script>';
+const PAGE = '<main>__PHOTO__</main><script type="application/json">__DATA__</script><script>/* __STREAK__ */</script>';
 
 /** A player's folder: their results, and any other file they keep there. */
 function player(log: Entry[] | undefined, files: Record<string, string> = {}) {
@@ -70,7 +70,7 @@ describe('recording a result', () => {
     [answer({ topics: ['juggling'] }), 'topics are bugfix,'],
     [answer({ lines: 1.5 }), 'lines and blanks are whole numbers'],
     ['{"kind":"code","ok":true,"project":"a","title":"b","language":"CSS","lines":1}', 'lines and blanks are whole numbers'],
-    [answer().replace('}', ',"alternative":"both"}'), 'alternative is mine or claude'],
+    [answer().replace(/}$/, ',"alternative":"both"}'), 'alternative is mine or claude'],
   ])('refuses %s', (entry, why) => {
     const p = player([]);
     expect(() => p.run(entry)).toThrow(why);
@@ -89,7 +89,7 @@ describe('the built page', () => {
       held: {},
       updated: expect.stringMatching(/^14 December 2026 at 10:30 \S+$/) as string,
     });
-    for (const name of ['streakOf', 'heldUntilChecked', 'dayDetail']) expect(html).toContain(`function ${name}(`);
+    for (const name of ['streakOf', 'heldUntilChecked', 'addResult', 'dayDetail']) expect(html).toContain(`function ${name}(`);
     expect(html).toContain('aria-label="Shyden"');
     expect(html).not.toContain('</script><b>');
   });

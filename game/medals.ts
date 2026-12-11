@@ -28,7 +28,9 @@ const pt = (r: number, a: number, x = 50, y = 50): [number, number] => [
   tenth(y + r * Math.sin((a * Math.PI) / 180)),
 ];
 const starAt = (x: number, y: number, r: number, c = Y, n = 5, k = 0.45) =>
-  `<polygon points="${many(n * 2, (i) => `${pt(i % 2 ? r * k : r, -90 + (180 / n) * i, x, y).join(',')} `)}" fill="${c}"/>`;
+  [`<polygon points="`, many(n * 2, (i) => `${pt(i % 2 ? r * k : r, -90 + (180 / n) * i, x, y).join(',')} `), `" fill="`, c, `"/>`].join(
+    '',
+  );
 
 const flame =
   fill('M52 22c2 12 18 18 18 35a20 20 0 0 1-40 0c0-9 5-14 8-18 2 5 4 8 7 9-1-10 0-17 7-26z', O) +
@@ -145,18 +147,7 @@ const M: Record<string, Picture> = {
   biggest: [
     '#ffb08a',
     '#7d2a1b',
-    many(3, (r) =>
-      many(3, (c) =>
-        box(
-          25 + c * 18 - (r % 2) * 9 + (r % 2 ? 9 : 0) * (c ? 1 : 1),
-          32 + r * 14,
-          16,
-          11,
-          2,
-          ['#ff8a5c', '#ffd0b5', '#f26b3a'][(r + c) % 3],
-        ),
-      ),
-    ),
+    many(3, (r) => many(3, (c) => box(25 + c * 18, 32 + r * 14, 16, 11, 2, ['#ff8a5c', '#ffd0b5', '#f26b3a'][(r + c) % 3]))),
   ],
   blanks: ['#9ce87f', '#1d6b34', fill('M29 35h13a7 7 0 1 1 14 0h15v14a7 7 0 1 1 0 14v11H56a7 7 0 1 0-14 0H29V62a7 7 0 1 0 0-13z', W)],
   comeback: [
