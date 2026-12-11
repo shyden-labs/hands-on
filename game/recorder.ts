@@ -81,7 +81,7 @@ export function record(to: { root: string; args: string[]; now: Date; logs: stri
   const [arg, choice = ''] = to.args;
   const checked = arg === '--checked';
   const wearing = arg === '--badge';
-  const adding = arg !== undefined && !checked && !wearing;
+  const adding = arg !== undefined && !checked && !wearing && arg !== '--publish';
   const log = JSON.parse(read('log.json') || '[]') as Entry[];
   const added = adding ? parseResult(arg, stamp) : undefined;
   if (added) {

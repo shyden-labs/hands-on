@@ -4,6 +4,7 @@
 //       "given":true (only for a retry after Claude showed the answer: a tenth of the XP)}
 //   node ~/Developer/hands-on/record.mjs --checked  the suspended days have been checked for work done without the AI
 //   node ~/Developer/hands-on/record.mjs --badge <id>  wear a badge that has been won (no id: wear none)
+//   node ~/Developer/hands-on/record.mjs --publish  rebuild the page and publish it, such as after changing photo.jpg
 //   node ~/Developer/hands-on/record.mjs            only rebuild the page
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
