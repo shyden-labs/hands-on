@@ -45,14 +45,18 @@ jobs:
         id: live
         env:
           GH_TOKEN: ${{ github.token }}
-        run: echo "tag=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)" >> "$GITHUB_OUTPUT"
+        # Anything but a version stops here, so the page's code is never taken from a branch by mistake.
+        run: |
+          tag="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)"
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::The live release is not a version: $tag"; exit 1; }
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v7.0.1
         with:
-          ref: ${{ steps.live.outputs.tag }}
+          ref: refs/tags/${{ steps.live.outputs.tag }}
           persist-credentials: false
       - uses: actions/checkout@v7.0.1
         with:
-          ref: results
+          ref: refs/heads/results
           path: results
           persist-credentials: false
       - name: Read the exact Node version
@@ -69,7 +73,11 @@ jobs:
         env:
           TZ: ${{ vars.PLAYER_TIME_ZONE }}
         run: |
-          find results -maxdepth 1 -type f -exec cp {} . \;
+          # Only the player's own files (RESULTS in game/publish.ts), so the results branch can never replace any code.
+          for file in badge.txt limits.json log.json photo.jpg; do
+            if [ -f "results/$file" ] && [ ! -L "results/$file" ]; then cp "results/$file" .; fi
+          done
+          rm -rf results
           node record.mjs
           mkdir site
           cp index.html site/
