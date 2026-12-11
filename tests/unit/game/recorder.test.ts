@@ -1,0 +1,132 @@
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { LANGUAGES } from '../../../game/list.ts';
+import { record } from '../../../game/recorder.ts';
+import type { Entry } from '../../../game/types.ts';
+import { code, times } from './answers.ts';
+
+const NOW = new Date(2026, 11, 14, 10, 30);
+const PAGE = '<main>__PHOTO__</main><script type="application/json">__DATA__</script><script>__STREAK__</script>';
+
+/** A player's folder: their results, and any other file they keep there. */
+function player(log: Entry[] | undefined, files: Record<string, string> = {}) {
+  const root = mkdtempSync(join(tmpdir(), 'recorder-'));
+  const all = { 'page.html': PAGE, ...files, ...(log && { 'log.json': JSON.stringify(log) }) };
+  for (const [name, text] of Object.entries(all)) writeFileSync(join(root, name), text);
+  const run = (...args: string[]) => record({ root, args, now: NOW, logs: join(root, 'none'), search: () => '' });
+  const read = (name: string) => readFileSync(join(root, name), 'utf8');
+  return { root, run, read };
+}
+const answer = (over: Partial<Entry> = {}) => {
+  const { at: _at, ...entry } = code(over);
+  return JSON.stringify(entry);
+};
+/** What the built page was given to show. */
+const shown = (html: string): unknown => JSON.parse(/json">(.*?)<\/script>/s.exec(html)?.[1] ?? '');
+
+describe('recording a result', () => {
+  it('starts a log, stamped with the local time, and says what was earned', () => {
+    const p = player(undefined);
+    const said = p.run(answer({ title: 'First' }));
+    expect(JSON.parse(p.read('log.json'))).toMatchObject([{ at: '2026-12-14T10:30', title: 'First' }]);
+    expect(said).toContainEqual(expect.stringMatching(/^XP: \+10, total 10\. Medals won: .*Hello, World \(bronze\).* \(\d+ of \d+\)$/));
+    expect(said).toContain('Combo: 1 in a row, so +2% XP on the next one');
+    expect(said).toContain('Streak: 0 days, 1 of 3 right today, 0 of 2 freezes');
+    expect(said).toContainEqual(expect.stringMatching(/^Coder level 1, Spark: 40 XP to level 2$/));
+    expect(said).toContainEqual(expect.stringMatching(/^Difficulty 1 of 50, Copyist: up to 3 lines: 1 of 3 right towards the next\./));
+  });
+  it('keeps the log in order when a result is given its own time', () => {
+    const p = player([code({ at: '2026-12-14T09:00' }), code({ at: '2026-12-14T09:00', title: 'Same minute' })]);
+    p.run(JSON.stringify(code({ at: '2026-12-13T09:00', title: 'Earlier' })));
+    expect((JSON.parse(p.read('log.json')) as Entry[]).map((e) => e.title)).toEqual(['Earlier', 'A piece', 'Same minute']);
+    expect(existsSync(join(p.root, 'log.json.new'))).toBe(false);
+  });
+  it('celebrates the difficulty, the coder level, the day and a badge', () => {
+    const said = player(times(2, { at: '2026-12-14T09:00' })).run(answer());
+    expect(said).toContain('CELEBRATE, DIFFICULTY UP: 1 to 2 of 50');
+    expect(said).toContain('CELEBRATE, TODAY COUNTS: 1-day streak');
+    expect(player(times(3)).run(answer())).toContain('CELEBRATE, CODER LEVEL UP: 1 to 2, Spark');
+    expect(player([]).run(answer()).join('\n')).toMatch(/CELEBRATE, BADGE UNLOCKED: .+\. .+/);
+  });
+  it('says when the difficulty drops', () => {
+    expect(player(times(3)).run(answer({ ok: false }))).toContain('DIFFICULTY DOWN: 2 to 1 of 50');
+  });
+  it('says when no medal was won', () => {
+    const said = player(times(3, { ok: false })).run(answer({ ok: false }));
+    expect(said.join('\n')).toMatch(/XP: \+0, total \d+\. Medals won: none this time/);
+  });
+  it('accepts a step run by hand', () => {
+    expect(player([]).run('{"kind":"action","ok":true,"project":"demo","title":"Pushed it"}').join('\n')).toContain('XP: +5, total 5');
+  });
+  it.each([
+    ['{"kind":"poem"}', 'kind is code or action'],
+    ['[]', 'kind is code or action'],
+    ['null', 'kind is code or action'],
+    ['{"kind":"action","ok":"yes"}', 'ok is true or false'],
+    ['{"kind":"action","ok":true,"project":"demo"}', 'project and title are needed'],
+    [answer({ language: 'Klingon' }), `language is one of ${LANGUAGES.join(', ')}`],
+    [answer({ topics: ['juggling'] }), 'topics are bugfix,'],
+    [answer({ lines: 1.5 }), 'lines and blanks are whole numbers'],
+    ['{"kind":"code","ok":true,"project":"a","title":"b","language":"CSS","lines":1}', 'lines and blanks are whole numbers'],
+    [answer().replace('}', ',"alternative":"both"}'), 'alternative is mine or claude'],
+  ])('refuses %s', (entry, why) => {
+    const p = player([]);
+    expect(() => p.run(entry)).toThrow(why);
+    expect(p.read('log.json')).toBe('[]');
+  });
+});
+
+describe('the built page', () => {
+  it('carries the progress and the functions it runs, and cannot be broken out of', () => {
+    const p = player([code({ title: '</script><b>' })]);
+    p.run();
+    const html = p.read('index.html');
+    expect(shown(html)).toMatchObject({
+      xp: 10,
+      worn: '',
+      held: {},
+      updated: expect.stringMatching(/^14 December 2026 at 10:30 \S+$/) as string,
+    });
+    for (const name of ['streakOf', 'heldUntilChecked', 'dayDetail']) expect(html).toContain(`function ${name}(`);
+    expect(html).toContain('aria-label="Shyden"');
+    expect(html).not.toContain('</script><b>');
+  });
+  it('gives no hidden medal away until it is won', () => {
+    const p = player([code()]);
+    p.run();
+    const { achievements } = shown(p.read('index.html')) as { achievements: { id: string; on: string; hidden?: boolean; name: string }[] };
+    const secret = achievements.filter((a) => a.hidden && !a.on);
+    expect(secret.length).toBeGreaterThan(20);
+    expect(new Set(secret.map((a) => a.name))).toEqual(new Set(['Hidden']));
+  });
+  it('shows the saved picture and the badge being worn', () => {
+    const p = player([], { 'photo.jpg': 'x', 'badge.txt': 'galaxy\n' });
+    p.run();
+    expect(p.read('index.html')).toContain('src="data:image/jpeg;base64,eA=="');
+    expect(shown(p.read('index.html'))).toMatchObject({ worn: 'galaxy' });
+  });
+});
+
+describe('suspended days', () => {
+  const limits = (...days: string[]) => ({
+    'limits.json': JSON.stringify({ looked: 0, days: Object.fromEntries(days.map((day) => [day, 'waiting'])) }),
+  });
+  it('asks about work done without the AI on a day before today', () => {
+    const p = player([code({ at: '2026-12-11T10:00' })], limits('2026-12-13', '2026-12-12', '2026-12-14'));
+    expect(p.run().join('\n')).toMatch(/^CHECK FOR WORK DONE WITHOUT THE AI: suspended on 2026-12-12, 2026-12-13\. /m);
+    expect(p.run('--checked').join('\n')).not.toContain('CHECK FOR WORK');
+  });
+  it('says the streak is safe when today is suspended', () => {
+    expect(player([], limits('2026-12-14')).run()).toContain('Suspended today: the usage limit was reached, so the streak is safe');
+  });
+});
+
+describe('the platinum medal', () => {
+  it('is celebrated when a result wins it', async () => {
+    const { celebrations } = await import('../../../game/recorder.ts');
+    const won = { before: 1, after: 1, coderBefore: 1, coderAfter: 1, streakDay: false, medals: ['The Whole Sky (platinum)'] };
+    expect(celebrations(won, { title: 'Spark', streak: 0 })).toEqual(['CELEBRATE, THE PLATINUM MEDAL: every other medal has been won']);
+  });
+});
