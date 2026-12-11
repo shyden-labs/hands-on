@@ -61,6 +61,15 @@ describe('publishing the results', () => {
     const restored = asked.filter((call) => call.startsWith('git restore'));
     expect(restored).toEqual(taken ? ['git restore --source=commit1 --worktree -- photo.jpg'] : []);
   });
+  it('never takes a link saved in place of a picture, which could lead to any file on this laptop', () => {
+    const { asked, run } = shell({
+      ...on,
+      'git ls-remote': 'commit1\trefs/heads/results\n',
+      'git ls-tree commit1': '120000 blob link\tphoto.jpg\n',
+    });
+    publish({ run, has });
+    expect(asked.join('\n')).not.toContain('git restore');
+  });
   it('says so when the page could not be updated, and keeps the result', () => {
     const { run } = shell({ ...on, 'git push': new Error('rejected\nlong detail') });
     expect(publish({ run, has })).toEqual(['THE PUBLIC PAGE WAS NOT UPDATED: rejected. The result itself is saved.']);

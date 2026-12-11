@@ -10,19 +10,14 @@ const PUBLISHED = 'refs/hands-on/published';
 
 type Run = (command: string, args: string[], input?: string) => string;
 
-/** Each file in a commit, with the ID of its contents. */
-function filesIn(run: Run, commit: string): Map<string, string> {
-  const lines = run('git', ['ls-tree', commit]).split('\n').filter(Boolean);
-  return new Map(
-    lines.map((line) => {
-      const [about = '', name = ''] = line.split('\t');
-      return [name, about.split(' ').at(-1) ?? ''];
-    }),
-  );
+/** Each ordinary file in a commit, with the ID of its contents. A link is left out: it could lead to any file on this laptop. */
+function filesIn(run: Run, commit: string): Map<string | undefined, string | undefined> {
+  const files = run('git', ['ls-tree', commit]).matchAll(/^100644 blob (\S+)\t(.+)$/gm);
+  return new Map(Array.from(files, ([, id, name]) => [name, id]));
 }
 
 /** Nothing has been published from this laptop until its first time. */
-function lastPublished(run: Run): Map<string, string> {
+function lastPublished(run: Run): ReturnType<typeof filesIn> {
   try {
     return filesIn(run, PUBLISHED);
   } catch {
