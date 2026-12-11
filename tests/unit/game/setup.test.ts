@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { setUp } from '../../../game/setup.ts';
 
+interface Setting {
+  answers?: string[];
+  fails?: Record<string, string>;
+  origin?: string;
+}
 /** A copy of the repository being set up: what was asked, run, written and said. */
-function copy({ answers = ['Ada'], fails = {} }: { answers?: string[]; fails?: Record<string, string> } = {}) {
+function copy({ answers = ['Ada'], fails = {}, origin = 'https://github.com/ada/hands-on' }: Setting = {}) {
   const ran: string[] = [];
   const said: string[] = [];
   const files: Record<string, string> = {};
@@ -17,7 +22,7 @@ function copy({ answers = ['Ada'], fails = {} }: { answers?: string[]; fails?: R
       ran.push(call);
       const why = Object.entries(fails).find(([start]) => call.startsWith(start))?.[1];
       if (why) throw new Error(why);
-      return '';
+      return call === 'git remote get-url origin' ? `${origin}\n` : '';
     },
   });
   return { ran, said, files, done: setting };
@@ -29,6 +34,7 @@ describe('setting up a copy', () => {
     expect(await done).toBe(true);
     expect(JSON.parse(files['player.json'] ?? '')).toEqual({ name: 'Ada', zone: 'Europe/London' });
     expect(ran).toEqual([
+      'git remote get-url origin',
       'gh auth status',
       'gh api --method POST repos/{owner}/{repo}/pages -f build_type=workflow',
       'gh release view v0.1.0',
@@ -37,6 +43,16 @@ describe('setting up a copy', () => {
     ]);
     expect(said.at(-1)).toContain('Ready, Ada');
   });
+  it.each(['https://github.com/shyden-labs/hands-on.git', 'git@github.com:shyden-labs/hands-on.git'])(
+    'changes nothing in the original, %s',
+    async (origin) => {
+      const { done, files, ran, said } = copy({ origin });
+      expect(await done).toBe(false);
+      expect(ran).toEqual(['git remote get-url origin']);
+      expect(files).toEqual({});
+      expect(said).toEqual(['This is the original, not a copy of it. Run this in your copy.']);
+    },
+  );
   it('makes the first release when there is none', async () => {
     const { done, ran } = copy({ fails: { 'gh release view': 'release not found' } });
     await done;

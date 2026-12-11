@@ -1,5 +1,7 @@
 // The setup wizard's steps: makes a fresh copy of this repository belong to its new owner.
 
+import { isOriginal } from './update.ts';
+
 export interface Wizard {
   /** The new owner's time zone, such as Asia/Jakarta. */
   zone: string;
@@ -40,6 +42,10 @@ function makeFirstRelease({ run }: Wizard): void {
 /** Sets the copy up. Returns whether every step worked. */
 export async function setUp(wizard: Wizard): Promise<boolean> {
   const { run, say, write, zone } = wizard;
+  if (isOriginal(run)) {
+    say('This is the original, not a copy of it. Run this in your copy.');
+    return false;
+  }
   const name = await askName(wizard);
   const steps: [what: string, step: () => void][] = [
     ['Sign in to GitHub first, with: gh auth login. Checking it', () => run('gh', ['auth', 'status'])],
