@@ -7,7 +7,7 @@ import { main, placeholdExpressions } from '../../scripts/workflow-lint/lint.ts'
 // Shellcheck's process, the files and the network are stood in: a unit test starts no process and connects
 // nowhere. GitHub's checker (@actions/languageservice) is stood in too: its published source maps name files it
 // leaves out, so loading it makes Vite warn, and no warning is skipped (Shyden, 2026-12-08). The real checker runs
-// on real files in CI, in self-test.yml's lint-pass and lint-fail scenarios.
+// on real files in shyden-labs/repo-template's self-test.
 vi.mock('@actions/languageservice', () => ({ validate: vi.fn() }));
 vi.mock('node:child_process', () => ({ spawnSync: vi.fn() }));
 vi.mock('node:fs', () => ({ existsSync: vi.fn(), readdirSync: vi.fn(), readFileSync: vi.fn(), statSync: vi.fn() }));
