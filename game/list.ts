@@ -763,22 +763,14 @@ ladder(
   (n) => `Solve ${plural(n, 'piece')} a different way that works`,
   'Detour',
 );
-ladder(
-  'Craft',
-  'Own way',
-  'kept',
-  "Shyden's version",
-  'keptMine',
-  (n) => `Choose Shyden's own version over Claude's${again(n)}`,
-  'Signature',
-);
+ladder('Craft', 'Own way', 'kept', 'Own version', 'keptMine', (n) => `Choose your own version over the AI's${again(n)}`, 'Signature');
 ladder(
   'Craft',
   'Own way',
   'kind',
-  "Claude's version",
+  "The AI's version",
   'keptClaude',
-  (n) => `Choose Claude's version over a working one${again(n)}`,
+  (n) => `Choose the AI's version over a working one${again(n)}`,
   'Listening',
 );
 ladder(

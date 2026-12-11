@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <title>Shyden's coding progress</title>
+    <title>__NAME__'s coding progress</title>
     <meta
       name="claude:search"
       content="A personal coding progress profile with a picture, a short bio, a coder level, a difficulty from 1 to 50, XP and a daily streak with a heat map, badges to wear and over 1,000 bronze, silver, gold, platinum and hidden medals to unlock. A climbing constellation shows the current difficulty, with a guide to what every step means and a list of recent pieces of code. Night-sky look with mint and violet light. Also known as a gamer profile, skill tree or achievement wall."
@@ -1442,82 +1442,6 @@
       .track header .new {
         margin-left: 8px;
       }
-      #make details {
-        border: 1px solid var(--line);
-        border-radius: 18px;
-        background: var(--surface);
-        padding: 0 24px;
-      }
-      #make summary {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) auto;
-        gap: 4px 20px;
-        align-items: center;
-        padding: 22px 0;
-        cursor: pointer;
-        list-style: none;
-      }
-      #make summary::-webkit-details-marker {
-        display: none;
-      }
-      #make summary span {
-        grid-column: 1;
-        color: var(--soft);
-      }
-      #make summary::after {
-        content: '';
-        grid-area: 1/2/3/3;
-        width: 12px;
-        height: 12px;
-        margin: 0 6px;
-        border: solid var(--accent);
-        border-width: 0 3px 3px 0;
-        transform: rotate(45deg);
-        transition: transform 0.2s;
-      }
-      #make [open] summary::after {
-        transform: rotate(225deg);
-      }
-      .steps {
-        margin: 0;
-        padding-left: 1.4em;
-        max-width: 70ch;
-      }
-      .steps li {
-        padding: 3px 0;
-      }
-      .copy {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 8px 18px;
-        align-items: center;
-      }
-      .copy .more {
-        background: var(--accent);
-        border-color: var(--accent);
-        color: var(--on);
-        font-weight: 650;
-      }
-      .copy span {
-        color: var(--soft);
-        margin-top: 20px;
-      }
-      #recipe {
-        max-height: 460px;
-        overflow: auto;
-        white-space: pre-wrap;
-        overflow-wrap: anywhere;
-        font:
-          14px/1.55 ui-monospace,
-          SFMono-Regular,
-          Menlo,
-          monospace;
-        background: var(--bg);
-        border: 1px solid var(--line);
-        border-radius: 12px;
-        padding: 18px;
-        margin: 18px 0 26px;
-      }
       .key {
         display: flex;
         flex-wrap: wrap;
@@ -1710,7 +1634,7 @@
             <img id="worn" alt="" hidden />
           </div>
           <div>
-            <h1>Shyden</h1>
+            <h1>__NAME__</h1>
             <p class="wearing" id="wearing" hidden></p>
             <p class="lead">
               Maker of ShyTalk and Yawelo Idle at <a href="https://shyden.co.uk">Shyden Labs</a>, learning to write the code behind them,
@@ -1810,23 +1734,12 @@
         <div id="log"></div>
       </section>
       <section class="band" id="make">
-        <details>
-          <summary>
-            <h2>Make your own</h2>
-            <span>A ready-made prompt that builds this whole system in any AI assistant</span>
-          </summary>
-          <ol class="steps">
-            <li>Copy the prompt.</li>
-            <li>Paste it into an AI assistant, such as ChatGPT, Gemini, Copilot, Claude or one that runs on your own computer.</li>
-            <li>Answer its questions. It sets up the levels, streak, medals, badges and page, then hands over the first piece of code.</li>
-          </ol>
-          <p class="lead">
-            It works best in an assistant that can read and save files, such as a coding assistant. In a plain chat, it gives a short block
-            of progress to keep and paste back next time.
-          </p>
-          <div class="copy"><button type="button" class="more" id="copyBtn">Copy the prompt</button><output id="copySaid"></output></div>
-          <pre id="recipe"></pre>
-        </details>
+        <h2>Make your own</h2>
+        <p class="lead">
+          This page is free and open source. A copy of it keeps its own levels, streak, medals and badges, and works with any AI coding
+          assistant.
+        </p>
+        <p><a class="more" href="https://github.com/shyden-labs/hands-on/generate">Use this template</a></p>
       </section>
     </main>
     <dialog id="crop" aria-labelledby="cropTitle">
@@ -2713,31 +2626,12 @@
               `</ol>`,
             ].join('')
           : '<p class="empty">Nothing yet. The climb starts at difficulty 1, with the next piece of code.</p>';
-        $('recipe').textContent = D.prompt;
-        $('copyBtn').onclick = async () => {
-          const pick = () => {
-            const g = document.createRange();
-            g.selectNodeContents($('recipe'));
-            const s = getSelection();
-            s.removeAllRanges();
-            s.addRange(g);
-          };
-          try {
-            await navigator.clipboard.writeText(D.prompt);
-            $('copySaid').textContent = 'Copied. Paste it into any AI assistant.';
-          } catch {
-            pick();
-            $('copySaid').textContent = document.execCommand?.('copy')
-              ? 'Copied. Paste it into any AI assistant.'
-              : 'The prompt is selected. Press Ctrl+C, or Cmd+C on a Mac, to copy it.';
-          }
-        };
         $('updated').textContent = D.updated;
         // Only the owner can save, so only an editor is offered the controls. Everyone else sees the picture built into the page.
         const photo = (url) => {
           if (!/^(\/_blob\/|data:image\/|blob:)/.test(url)) return;
           const i = new Image();
-          i.alt = 'Shyden';
+          i.alt = D.name;
           i.onload = () => $('face').replaceChildren(i);
           i.src = url;
         };

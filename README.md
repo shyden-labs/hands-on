@@ -17,6 +17,9 @@ The page above is a real, live player: Shyden.
 | `game/hidden.ts` | The hidden medals, scrambled. Reading it spoils them. |
 | `game/limits.ts` | Suspends the streak on days a usage limit stops the AI. |
 | `game/recorder.ts`, `record.mjs` | Records a result, rebuilds the page and prints what to celebrate. |
+| `game/card.ts` | Draws the player card, `card.svg`, for READMEs. |
+| `game/setup.ts`, `setup.mjs` | Makes a fresh copy belong to its new owner. |
+| `game/publish.ts` | Sends results to the `results` branch and has the page rebuilt. |
 | `page.html` | The progress page's template. |
 
 Recording a result:
@@ -26,6 +29,14 @@ node record.mjs '{"kind":"code","ok":true,"project":"demo","title":"My first pie
 ```
 
 Results, the profile picture and the built page are the player's own, so they are never committed to `main`.
+
+## Making it yours
+
+1. Press **Use this template** on GitHub, make the copy public, and clone it.
+2. Sign in to GitHub's command line tool (`gh auth login`).
+3. Run `npm ci && npm run setup`, and answer its question.
+
+The copy starts from nothing: no results, medals or pictures come with it.
 
 ## Working on it
 

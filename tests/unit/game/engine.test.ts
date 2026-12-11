@@ -3,7 +3,6 @@ import { BADGES } from '../../../game/badges.ts';
 import { coderAt, dayNumber, heldUntilChecked, LEVELS, progress, streakOf } from '../../../game/engine.ts';
 import { HIDDEN_PROOF } from '../../../game/hidden.ts';
 import { ACHIEVEMENTS, LANGUAGES, TOPICS } from '../../../game/list.ts';
-import { makePrompt, plainCode } from '../../../game/prompt.ts';
 import type { Entry } from '../../../game/types.ts';
 import { code, times } from './answers.ts';
 
@@ -176,6 +175,9 @@ describe('medals', () => {
     for (const [card, grades] of cards) expect(grades, card).toEqual(want);
     expect(ACHIEVEMENTS.filter((a) => a.grade === 'platinum')).toHaveLength(1);
   });
+  it('name nobody, as every copy has the same ones', () => {
+    expect(ACHIEVEMENTS.filter((a) => /Shyden|Claude/.test(a.title + a.what)).map((a) => a.id)).toEqual([]);
+  });
   it('need every other one for platinum', () => {
     expect(progress(times(3)).achievements.find((a) => a.grade === 'platinum')).toMatchObject({ on: '', goal: ACHIEVEMENTS.length - 1 });
   });
@@ -219,25 +221,5 @@ describe('badges', () => {
     expect(new Set(BADGES.map((b) => b.svg)).size).toBe(BADGES.length);
     expect(BADGES.filter((b) => !ids.has(b.needs)).map((b) => b.id)).toEqual([]);
     for (const b of BADGES) expect(b.svg, b.id).not.toMatch(/NaN|undefined/);
-  });
-});
-
-describe('the prompt for other players', () => {
-  it.each([
-    /usage limit suspends the streak/,
-    /Pressing a square opens/,
-    /adds 2% .* up to 20%/,
-    /10 \+ 10 \+ 10 = 30 XP .* 21 more, so 51 XP/,
-    /"given": true/,
-    /1 XP times the difficulty/,
-    /how the right answer could have been found/,
-    /teach it first/,
-  ])('says %s', (rule) => {
-    expect(makePrompt()).toMatch(rule);
-  });
-  it('shows code without the gaps its types leave behind', () => {
-    expect(plainCode('f(days      , today        , target = 3, held       = {}) {\n  const s = []            ;')).toBe(
-      'f(days, today, target = 3, held = {}) {\n  const s = [] ;',
-    );
   });
 });

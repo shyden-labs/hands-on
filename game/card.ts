@@ -18,7 +18,7 @@ export interface Player {
 
 const BAR = 360;
 const METALS: Record<Grade, string> = { bronze: '#d08a4e', silver: '#c3cddd', gold: '#f2c14e', platinum: '#b9a6ff' };
-const safe = (text: string) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;');
+export const safe = (text: string) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;');
 
 const image = (href: string, x: number, y: number, size: number, more = '') =>
   `<image href="${href}" x="${x}" y="${y}" width="${size}" height="${size}" ${more}/>`;

@@ -8,7 +8,8 @@ import type { Entry } from '../../../game/types.ts';
 import { code, times } from './answers.ts';
 
 const NOW = new Date(2026, 11, 14, 10, 30);
-const PAGE = '<main>__PHOTO__</main><script type="application/json">__DATA__</script><script>/* __STREAK__ */</script>';
+const PAGE =
+  '<title>__NAME__</title><h1>__NAME__</h1><main>__PHOTO__</main><script type="application/json">__DATA__</script><script>/* __STREAK__ */</script>';
 
 /** A player's folder: their results, and any other file they keep there. */
 function player(log: Entry[] | undefined, files: Record<string, string> = {}) {
@@ -90,7 +91,7 @@ describe('the built page', () => {
       updated: expect.stringMatching(/^14 December 2026 at 10:30 \S+$/) as string,
     });
     for (const name of ['streakOf', 'heldUntilChecked', 'addResult', 'dayDetail']) expect(html).toContain(`function ${name}(`);
-    expect(html).toContain('aria-label="Shyden"');
+    expect(html).toContain('aria-label="Player"');
     expect(html).not.toContain('</script><b>');
   });
   it('gives no hidden medal away until it is won', () => {
@@ -135,11 +136,21 @@ describe('choosing a badge', () => {
   });
 });
 
+it.each([
+  [{ 'player.json': '{"name":"Ada <3"}' }, 'Ada &lt;3'],
+  [{}, 'Player'],
+])('names the player on the page and the card: %j', (files, name) => {
+  const p = player([], files);
+  p.run();
+  expect(p.read('index.html')).toContain(`<title>${name}</title><h1>${name}</h1>`);
+  expect(p.read('index.html')).toContain(`aria-label="${name}"`);
+  expect(p.read('card.svg')).toContain(`>${name}<`);
+});
+
 it('draws the player card, with the picture, the badge and the medals won', () => {
   const p = player(times(3), { 'photo.jpg': 'x', 'badge.txt': 'first-light' });
   p.run();
   const card = p.read('card.svg');
-  expect(card).toContain('>Shyden<');
   expect(card).toContain('data:image/jpeg;base64,eA==');
   expect(card).toContain('data:image/svg+xml;base64,');
   expect(card).toContain('>2 of 50, Copyist<');
