@@ -85,5 +85,5 @@ test('a lit day burns bigger and hotter with more right, like a heat map in fire
   expect(paints.size, 'each intensity is its own colour').toBe(3);
   const key = player.locator('#scale');
   await expect(key.locator('i.lit[data-heat]')).toHaveCount(3);
-  await expect(key).toContainText('Lit, bright and blazing fire');
+  for (const name of ['Lit fire', 'Bright fire', 'Blazing fire']) await expect(key).toContainText(name);
 });
