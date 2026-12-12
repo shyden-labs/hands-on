@@ -7,10 +7,10 @@ const PLAYER = { name: 'Ada', zone: 'Europe/London' };
 const CHOSEN = { call: 'Ada', ai: 'codex', mode: 'ask', fullyHandsOn: 'read-and-check', notify: 'fully-auto', sound: true };
 
 /** A set-up copy whose owner answers with `answers`: what was asked, run, written, saved and said. */
-function copy(answers: string[], player: object = PLAYER, chosen: object = CHOSEN) {
+function copy(answers: string[], player: object | null = PLAYER, chosen: object | null = CHOSEN) {
   const disk: Record<string, string> = {
-    [`${ROOT}/player.json`]: `${JSON.stringify(player)}\n`,
-    [`${ROOT}/choices.json`]: `${JSON.stringify(chosen)}\n`,
+    ...(player && { [`${ROOT}/player.json`]: `${JSON.stringify(player)}\n` }),
+    ...(chosen && { [`${ROOT}/choices.json`]: `${JSON.stringify(chosen)}\n` }),
   };
   const asked: string[] = [];
   const said: string[] = [];
@@ -128,9 +128,29 @@ describe('npm run settings', () => {
     expect(said).toContain("Claude Code's own alerts are off: Hands-On alerts you when your choices allow it.");
   });
 
-  it('says how to set the copy up first when it has not been', async () => {
-    const { done, said } = copy([''], {}, {});
+  it.each([
+    ['empty', {}, {}],
+    ['missing', null, null],
+  ])('says how to set the copy up first when its files are %s', async (_how, player, chosen) => {
+    const { done, said } = copy([''], player, chosen);
     expect(await done).toBe(false);
     expect(said).toEqual(['This copy is not set up yet. Run npm run setup first.']);
+  });
+
+  it('shows the name for what the AI calls the player when none is saved, and a value it does not know as not set', async () => {
+    const { call: _call, ...noCall } = CHOSEN;
+    const { done, said } = copy([''], PLAYER, { ...noCall, mode: 'sometimes' });
+    expect(await done).toBe(true);
+    expect(said).toContain('  3. What the AI calls you: Ada');
+    expect(said).toContain('  6. Hands-on mode: not set');
+  });
+
+  it('changing to an AI other than Claude Code tells it, and installs no hooks', async () => {
+    const { done, disk, said, json } = copy(['5', '4', ''], PLAYER, { ...CHOSEN, ai: 'claude-code' });
+    expect(await done).toBe(true);
+    expect(json('choices.json')['ai']).toBe('gemini-cli');
+    expect(disk['/home/ada/.gemini/GEMINI.md']).toContain(`read ${ROOT}/skills/hands-on/SKILL.md`);
+    expect(disk['/home/ada/.claude/settings.json']).toBeUndefined();
+    expect(said.join('\n')).not.toContain("Claude Code's own alerts");
   });
 });

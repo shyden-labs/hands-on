@@ -95,9 +95,8 @@ The command shows each step as it goes, from `Step 1 of 9` to `Step 9 of 9`.
    **Authorize**. Go back to the window you pasted the command into.
 3. **Step 7** makes your own copy of Hands-On on GitHub and on this computer, in a folder called `hands-on` in
    your home folder.
-4. **Step 8** asks a few questions, one at a time: the name your page shows, a line about you, what your AI
-   assistant should call you, which coding AI you use, and how hands-on you want to be. Type each answer and press
-   Enter.
+4. **Step 8** asks two questions: the name your page shows, and which coding AI you use. Type each answer and press
+   Enter. Everything else starts with a sensible setting, and you can change any of it later (see below).
    Then it opens a GitHub page to make a token, so new versions of Hands-On reach your copy by themselves. On that
    page, under "Repository access", pick "Only select repositories" and choose `hands-on`, press "Generate token",
    copy it, and paste it into the window. Nothing shows as you paste: that is on purpose. Press Enter.
@@ -120,3 +119,10 @@ Your page appears a few minutes later. Its address is on GitHub: open your `hand
   type the code there.
 - **Nothing happens for more than ten minutes** (and no Apple window is waiting on a Mac): press Ctrl+C to stop
   it, then run the command again.
+
+## Changing your settings later
+
+In a terminal, go to your `hands-on` folder and run `npm run settings`. It lists every setting with its value: your
+name and a line about you on your page, what the AI calls you and your pronouns, which coding AI you use, how
+hands-on to be by default, what the AI may do in fully hands-on, when to be notified, and the sound. Type a setting's
+number to change it, and press Enter on its own when you are done.

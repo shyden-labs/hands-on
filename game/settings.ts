@@ -6,7 +6,7 @@ import { CHOICES, choose, tellTheAi, type Menu, type Wizard } from './setup.ts';
 export type SettingsTools = Pick<Wizard, 'root' | 'home' | 'env' | 'read' | 'save' | 'write' | 'ask' | 'say' | 'run'>;
 
 interface Player {
-  name?: string;
+  name: string;
   zone?: string;
   about?: string;
 }
@@ -27,9 +27,9 @@ const words = (menu: Menu, value: string | undefined) => menu.find(([, v]) => v 
 function list(player: Player, chosen: Chosen): string[] {
   return [
     'Your settings:',
-    `  1. Name: ${player.name ?? ''}`,
+    `  1. Name: ${player.name}`,
     `  2. A line about you: ${player.about ?? 'none'}`,
-    `  3. What the AI calls you: ${chosen.call ?? player.name ?? ''}`,
+    `  3. What the AI calls you: ${chosen.call ?? player.name}`,
     `  4. Pronouns: ${chosen.pronouns ?? 'none, so the AI uses they/them'}`,
     `  5. Coding AI: ${words(CHOICES.ai, chosen.ai)}`,
     `  6. Hands-on mode: ${words(CHOICES.mode, chosen.mode)}`,
@@ -53,7 +53,7 @@ const typed = async ({ ask }: Pick<Wizard, 'ask'>, question: string) => (await a
 
 /** Asks for the one setting picked, and gives back both files as they should now be. */
 async function change(tools: SettingsTools, pick: string, player: Player, chosen: Chosen): Promise<[Player, Chosen]> {
-  const name = player.name ?? '';
+  const { name } = player;
   switch (pick) {
     case '1':
       return [{ ...player, name: (await typed(tools, `What name should your page show? (press Enter to keep ${name}) `)) ?? name }, chosen];
@@ -96,12 +96,12 @@ const read = (tools: SettingsTools, name: string): unknown => {
 /** Shows every setting and changes the ones the player picks. Returns whether it could. */
 export async function changeSettings(tools: SettingsTools): Promise<boolean> {
   const { say, write, run } = tools;
-  const before = [read(tools, 'player.json') as Player, read(tools, 'choices.json') as Chosen] as const;
+  const before = [read(tools, 'player.json') as Partial<Player>, read(tools, 'choices.json') as Chosen] as const;
   if (!before[0].name || !before[1].ai) {
     say('This copy is not set up yet. Run npm run setup first.');
     return false;
   }
-  let [player, chosen] = before;
+  let [player, chosen]: [Player, Chosen] = [{ ...before[0], name: before[0].name }, before[1]];
   for (;;) {
     for (const line of list(player, chosen)) say(line);
     const pick = (await tools.ask('Type a number to change it, or press Enter to finish: ')).trim();
