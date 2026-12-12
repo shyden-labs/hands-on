@@ -9,7 +9,7 @@
 # whatever is already done is kept. Written for Windows PowerShell 5.1 and PowerShell 7 alike.
 #
 # HANDS_ON_NODE_DIST: where Node is downloaded from (a mirror of nodejs.org/dist), like nvm's NVM_NODEJS_ORG_MIRROR.
-# HANDS_ON_STOP_AT=sign-in: stop before signing in to GitHub (the automatic checks use it).
+# HANDS_ON_STOP_AT=sign-in: stop before signing in to GitHub; =copy: stop after it (the automatic checks use them).
 # GITHUB_TOKEN: used, when set, to read git's newest release from GitHub's API.
 
 $NodeVersion = '26.13.1'
@@ -256,6 +256,11 @@ function Install-HandsOn {
         return
     }
     Connect-HandsOnGitHub
+    if ($env:HANDS_ON_STOP_AT -eq 'copy') {
+        Write-HandsOnLine ''
+        Write-HandsOnLine 'Stopped before making your copy, as asked.'
+        return
+    }
     Copy-HandsOnRepository
     Initialize-HandsOnCopy
     Write-HandsOnStep 'Finished'

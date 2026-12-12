@@ -8,7 +8,7 @@
 # whatever is already done is kept.
 #
 # HANDS_ON_NODE_DIST: where Node is downloaded from (a mirror of nodejs.org/dist), like nvm's NVM_NODEJS_ORG_MIRROR.
-# HANDS_ON_STOP_AT=sign-in: stop before signing in to GitHub (the automatic checks use it).
+# HANDS_ON_STOP_AT=sign-in: stop before signing in to GitHub; =copy: stop after it (the automatic checks use them).
 set -eu
 
 NODE_VERSION=26.13.1
@@ -289,6 +289,12 @@ else
   say 'type the code there, and press Authorize. Then come back here.'
   gh auth login --hostname github.com --git-protocol https --web </dev/tty ||
     fail 'signing in to GitHub did not finish.' 'Run this again and finish the sign-in in the browser.'
+fi
+
+if [ "${HANDS_ON_STOP_AT:-}" = copy ]; then
+  say ''
+  say 'Stopped before making your copy, as asked.'
+  exit 0
 fi
 
 # --- 7. Your own copy -----------------------------------------------------------------------------------------
