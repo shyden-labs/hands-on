@@ -46,5 +46,6 @@
 {"at":"2026-12-12T14:28","kind":"code","ok":false,"project":"hands-on","title":"Test that checks the new skills exist","language":"TypeScript","topics":["tests"],"lines":1,"blanks":1},
 {"at":"2026-12-12T14:29","kind":"code","ok":true,"given":true,"project":"hands-on","title":"Test that checks the new skills exist","language":"TypeScript","topics":["tests"],"lines":1,"blanks":0},
 {"at":"2026-12-12T14:32","kind":"code","ok":true,"project":"hands-on","title":"Add 16 new skills to the game","language":"TypeScript","topics":["functions"],"lines":16,"blanks":0},
-{"at":"2026-12-12T14:40","kind":"code","ok":true,"project":"hands-on","title":"Test that today's fire stays grey until lit","language":"TypeScript","topics":["tests"],"lines":17,"blanks":0}
+{"at":"2026-12-12T14:40","kind":"code","ok":true,"project":"hands-on","title":"Test that today's fire stays grey until lit","language":"TypeScript","topics":["tests"],"lines":17,"blanks":0},
+{"at":"2026-12-12T14:50","kind":"code","ok":true,"project":"hands-on","title":"Test the fire line counts what is left","language":"TypeScript","topics":["tests"],"lines":4,"blanks":1}
 ]
