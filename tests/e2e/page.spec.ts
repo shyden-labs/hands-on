@@ -10,6 +10,9 @@ test('the page fits every width, its text stays readable, and the combo shows', 
       await expect(combo.locator('b')).toHaveText(String(TODAY.combo));
       await expect(combo.locator('small')).toContainText(`Combo, +${TODAY.bonus}% XP next`);
       await expect(player.locator('#levels')).toContainText(/2%.*20%/s);
+      await expect(player.locator('#levels')).toContainText(
+        'The optional check question after a right answer earns its difficulty in XP, a tenth of the answer, and a wrong one costs nothing.',
+      );
       for (const part of ['b', 'small']) expect.soft(await contrast(combo.locator(part)), part).toBeGreaterThanOrEqual(4.5);
       const layout = await player.evaluate(() => {
         const boxes = [...document.querySelectorAll('.burn .flame, .burn .goal, .burn .sides > div')].map((el) => {

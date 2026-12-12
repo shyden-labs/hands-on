@@ -2159,9 +2159,13 @@
                           `</small><b>`,
                           esc(e.title),
                           `</b><span`,
-                          e.ok ? '' : ' class="miss"',
+                          e.ok || e.kind === 'check' ? '' : ' class="miss"',
                           `>`,
-                          e.ok ? `${either(e.kind === 'action', 'By hand', 'Right')}, +${e.xp} XP` : 'Missed',
+                          e.kind === 'check'
+                            ? `Check question, ${e.ok ? `+${e.xp} XP` : 'no XP'}`
+                            : e.ok
+                              ? `${either(e.kind === 'action', 'By hand', 'Right')}, +${e.xp} XP`
+                              : 'Missed',
                           `</span></li>`,
                         ].join(''),
                       )
