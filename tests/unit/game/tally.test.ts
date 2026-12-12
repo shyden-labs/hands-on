@@ -29,12 +29,14 @@ describe('each medal', () => {
 describe('medals won by one answer', () => {
   // By their place in the list, so no hidden medal is named: in the list's order, then any won by collecting those.
   it('come in the same order as before medals were looked at by tally', () => {
-    const at = new Map(ACHIEVEMENTS.map((medal, i) => [medal.name, i]));
-    const won = progress(times(3)).entries.map((entry) => entry.earned.map((name) => at.get(name)));
+    // By id, read from main before shyden-labs/hands-on#40 added cards: positions in the list move as cards are added,
+    // and ids give no hidden medal away.
+    const id = new Map(ACHIEVEMENTS.map((medal) => [medal.name, medal.id]));
+    const won = progress(times(3)).entries.map((entry) => entry.earned.map((name) => id.get(name)));
     expect(won).toEqual([
-      [0, 795, 850, 1746, 1760, 1775, 1790, 1860, 180],
-      [851, 1870, 155],
-      [25, 55, 220, 320, 495, 545, 852],
+      ['wins-1', 'projects-1', 'lang-TypeScript-1', 'hour-mid', 'day-1', 'month-11', 'season-dec', 'hidden-1', 'badges-1'],
+      ['lang-TypeScript-2', 'hidden-11', 'collector-10'],
+      ['level-2', 'perfect-3', 'active-1', 'flawless-1', 'run-3', 'burst-3', 'lang-TypeScript-3'],
     ]);
   });
 });

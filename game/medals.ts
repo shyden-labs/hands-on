@@ -566,7 +566,7 @@ const skills: Record<string, Picture> = {
   logging: ['#e0e0d0', '#3a3a2a', box(30, 24, 40, 52, 4, W) + many(4, (i) => line(`M38 ${36 + i * 9}h${i % 2 ? 16 : 24}`, K, 4))],
   git: ['#ffd0c0', '#6a2a10', line('M38 28v44M38 60c0-12 24-8 24-22', W, 5) + dot(38, 28, 6, O) + dot(38, 72, 6, O) + dot(62, 38, 6, O)],
   caching: ['#fff0b0', '#5a4a00', box(28, 44, 44, 30, 5, W) + fill('M54 22L42 44h9l-4 14 14-20h-9z', Y)],
-  config: ['#d8e0e8', '#2a3442', many(3, (i) => line(`M28 ${34 + i * 16}h44`, S, 4) + dot([40, 60, 48][i] ?? 50, 34 + i * 16, 6, W))],
+  config: ['#d8e0e8', '#2a3442', [40, 60, 48].map((x, i) => line(`M28 ${34 + i * 16}h44`, S, 4) + dot(x, 34 + i * 16, 6, W)).join('')],
   files: ['#ffe8a8', '#5a4410', fill('M26 34h16l5 6h27v32H26z', Y)],
   dates: [
     '#ffd8d8',
