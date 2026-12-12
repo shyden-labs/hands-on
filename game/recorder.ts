@@ -162,7 +162,9 @@ export function record(to: {
     .replace('__ABOUT__', () => (line ? `<p class="lead">${safe(line)}</p>` : ''))
     .replace('__DATA__', () => data)
     .replace('/* __STREAK__ */', () => [streakOf, heldUntilChecked, addResult, dayDetail, pageStore].map(String).join('\n'))
-    .replace('__PHOTO__', () => photo);
+    .replace('__PHOTO__', () => photo)
+    // Last, so nothing in the rules is taken for a placeholder: the text to paste is SKILL.md itself (shyden-labs/hands-on#28).
+    .replace('__SKILL__', () => safe(readFileSync(new URL('../skills/hands-on/SKILL.md', import.meta.url), 'utf8')));
   writeFileSync(at('index.html'), page);
   const wonOf = (grade: Grade) => p.achievements.filter((a) => a.on && a.grade === grade).length;
   const card = playerCard({

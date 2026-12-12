@@ -1038,6 +1038,28 @@
       .more:hover {
         border-color: var(--accent);
       }
+      .paste {
+        margin-top: 28px;
+      }
+      .paste summary {
+        cursor: pointer;
+        color: var(--ink);
+        font-weight: 600;
+      }
+      .paste pre {
+        max-height: 420px;
+        overflow: auto;
+        margin-top: 16px;
+        padding: 16px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: var(--surface);
+        color: var(--ink);
+        font:
+          13px/1.5 ui-monospace,
+          monospace;
+        white-space: pre-wrap;
+      }
       .new {
         display: inline-block;
         background: #ff7aa8;
@@ -1811,6 +1833,15 @@
           assistant.
         </p>
         <p><a class="more" href="https://github.com/shyden-labs/hands-on/generate">Use this template</a></p>
+        <details class="paste" id="paste">
+          <summary>For an AI that reads no files</summary>
+          <p>
+            Paste these rules into the chat at the start of each session. Nothing is enforced this way, and it is untested: the AI follows
+            the rules only as far as it chooses to.
+          </p>
+          <button type="button" class="more" id="copyRules">Copy the rules</button> <span role="status" id="copied"></span>
+          <pre id="rules">__SKILL__</pre>
+        </details>
       </section>
     </main>
     <dialog id="crop" aria-labelledby="cropTitle">
@@ -1849,6 +1880,10 @@
       {
         const D = __DATA__,
           $ = (id) => document.getElementById(id);
+        $('copyRules').onclick = async () => {
+          await navigator.clipboard.writeText($('rules').textContent);
+          $('copied').textContent = 'Copied';
+        };
         /** One of two values; and the same, working out only the one that is wanted. */
         const either = (test, yes, no) => (test ? yes : no),
           eitherOf = (test, yes, no) => (test ? yes() : no());
