@@ -1922,10 +1922,10 @@
         /** One of two values; and the same, working out only the one that is wanted. */
         const either = (test, yes, no) => (test ? yes : no),
           eitherOf = (test, yes, no) => (test ? yes() : no());
-        /** What one result earned, as Recent work's list says it: the XP, or a miss. A check question says so. */
+        /** What one result earned, short enough for Recent work's XP column: a wrong check question is no miss. */
         const gained = (e) => {
-          if (e.kind === 'check') return e.ok ? `Check question, +${e.xp} XP` : 'Check question, no XP';
-          return e.ok ? `+${e.xp} XP` : 'Missed';
+          if (e.ok) return `+${e.xp} XP`;
+          return either(e.kind === 'check', 'No XP', 'Missed');
         };
         /** What one result earned, as a day's list says it. A wrong check question is no miss: it costs nothing. */
         const outcome = (e) => {
@@ -2787,7 +2787,7 @@
                   `<li><div><b>`,
                   esc(e.title),
                   `</b><span>`,
-                  [e.project, e.language, day(e.at)].filter(Boolean).map(esc).join(', '),
+                  [either(e.kind === 'check', 'Check question', ''), e.project, e.language, day(e.at)].filter(Boolean).map(esc).join(', '),
                   `</span></div><span class="lv `,
                   eitherOf(
                     e.after > e.before,
