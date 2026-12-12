@@ -38,6 +38,19 @@ Results, the profile picture and the built page are the player's own, so they ar
 
 ## Making it yours
 
+**One command does it all**, on Windows, Mac or Linux: [step-by-step instructions](docs/install.md), written for
+someone who has never used a terminal.
+
+- Windows PowerShell: `irm https://github.com/shyden-labs/hands-on/releases/latest/download/install.ps1 | iex`
+- Windows Command Prompt:
+  `powershell -ExecutionPolicy ByPass -c "irm https://github.com/shyden-labs/hands-on/releases/latest/download/install.ps1 | iex"`
+- Mac and Linux: `curl -fsSL https://github.com/shyden-labs/hands-on/releases/latest/download/install.sh | sh`
+
+It installs Node and GitHub's gh tool in `.hands-on` in your home folder (and git if there is none), signs you in to
+GitHub, makes your own public copy in `hands-on`, and runs the steps below for you.
+
+Or, by hand:
+
 1. Press **Use this template** on GitHub, make the copy public, and clone it.
 2. Sign in to GitHub's command line tool (`gh auth login`).
 3. Run `npm ci && npm run setup`, and answer its questions: the name the page shows, what the AI calls you and your

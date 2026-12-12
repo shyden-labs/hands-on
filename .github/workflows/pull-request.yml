@@ -30,7 +30,7 @@ jobs:
       sonar-organization: shyden-labs
       sonar-project-key: shyden-labs_hands-on
       # Every tracked path but the tests is code, so the two sets are disjoint with nothing excluded.
-      sonar-sources: .github,docker,docs,game,scripts,workers,page.html,record.mjs,setup.mjs,skills,update.mjs,eslint.config.js,vitest.unit.config.ts
+      sonar-sources: .github,docker,docs,game,scripts,workers,install.sh,install.ps1,page.html,record.mjs,setup.mjs,skills,update.mjs,eslint.config.js,vitest.unit.config.ts
       sonar-tests: tests
     secrets:
       sonar-token: ${{ secrets.SONAR_TOKEN }}
@@ -40,6 +40,12 @@ jobs:
     permissions:
       contents: read
     uses: $/.github/workflows/browser.yml
+
+  # The one install command, from scratch on Windows, macOS and five Linux systems.
+  install:
+    permissions:
+      contents: read
+    uses: $/.github/workflows/install.yml
 
   # GitHub's checker and shellcheck, zizmor and the lockfile check, on every workflow and action.
   workflow-lint:

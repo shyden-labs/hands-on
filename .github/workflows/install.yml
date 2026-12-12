@@ -1,0 +1,94 @@
+# The one install command (shyden-labs/hands-on#67), run from scratch on every system it promises, up to the
+# GitHub sign-in. The sign-in and the copy itself are proven by hand (Shyden's ruling, 2026-12-12).
+name: install
+on:
+  workflow_call:
+
+permissions: {}
+
+jobs:
+  lint:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: PSScriptAnalyzer
+        shell: pwsh
+        run: |
+          $found = @(foreach ($file in 'install.ps1', 'tests/install/windows.ps1') {
+              Invoke-ScriptAnalyzer -Path $file -Severity Warning, Error
+            })
+          $found | Format-Table -AutoSize -Wrap ScriptName, Line, RuleName, Message
+          if ($found.Count -gt 0) { exit 1 }
+
+  shellcheck:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: shellcheck as POSIX sh
+        run: shellcheck --shell=sh install.sh tests/install/unix.sh
+
+  linux:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { image: 'ubuntu:latest', via: sudo }
+          - { image: 'debian:stable-slim', via: root }
+          - { image: 'fedora:latest', via: root }
+          - { image: 'archlinux:latest', via: root }
+          - { image: 'alpine:latest', via: doas }
+    name: linux (${{ matrix.image }}, ${{ matrix.via }})
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: From scratch in a clean container
+        env:
+          IMAGE: ${{ matrix.image }}
+          VIA: ${{ matrix.via }}
+        run: docker run --rm --volume "$PWD:/src:ro" "$IMAGE" sh /src/tests/install/unix.sh "$VIA"
+
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: From scratch, beside the runner's own tools
+        run: SRC="$PWD" sh tests/install/unix.sh mac
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        via: [cmd, powershell, pwsh]
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: The line pasted, with no git, Node or gh
+        shell: pwsh
+        env:
+          VIA: ${{ matrix.via }}
+        run: ./tests/install/windows.ps1 -Via $env:VIA
