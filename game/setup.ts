@@ -2,7 +2,7 @@
 
 import { installClaudeCode } from './hooks.ts';
 import { execFileSync } from 'node:child_process';
-import { isOriginal } from './update.ts';
+import { isOriginal, liveVersion } from './update.ts';
 
 /**
  * Runs a command in the copy and keeps what it prints, so the wizard shows only its own messages. When the command
@@ -47,7 +47,6 @@ export interface Wizard {
   run: (command: string, args: string[], input?: string) => string;
 }
 
-const FIRST = 'v0.1.0';
 const because = (error: unknown) => (error as Error).message.trim();
 
 async function askName({ ask }: Wizard): Promise<string> {
@@ -123,12 +122,17 @@ function letUpdatesMerge({ run }: Wizard): void {
   run('gh', ['api', '--method', 'POST', 'repos/{owner}/{repo}/rulesets', '--input', '-'], JSON.stringify(RULESET));
 }
 
-/** The page's code comes from a release, and a fresh copy has none. */
+/**
+ * The page's code comes from a release, and a fresh copy has none. Its first is named after the original's live release,
+ * which the copy was made from or is newer than, so the daily look for releases never takes it back to older code
+ * (shyden-labs/hands-on#81).
+ */
 function makeFirstRelease({ run }: Wizard): void {
   try {
-    run('gh', ['release', 'view', FIRST]);
+    run('gh', ['release', 'view', '--json', 'tagName', '--jq', '.tagName']);
   } catch {
-    run('gh', ['release', 'create', FIRST, '--title', FIRST, '--notes', 'The first version of this copy.']);
+    const first = liveVersion(run);
+    run('gh', ['release', 'create', first, '--title', first, '--notes', 'The first version of this copy.']);
   }
 }
 
