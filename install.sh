@@ -107,7 +107,7 @@ work="$(mktemp -d)"
 
 # --- 2. Node --------------------------------------------------------------------------------------------------
 next "Installing Node $NODE_VERSION"
-if [ -x "$TOOLS/node/bin/node" ] && [ "$("$TOOLS/node/bin/node" --version)" = "v$NODE_VERSION" ]; then
+if [ "$(cat "$TOOLS/node/.hands-on-version" 2>/dev/null)" = "$NODE_VERSION" ]; then
   say "Node $NODE_VERSION is already installed."
 else
   file="node-v$NODE_VERSION-$system-$arch"
@@ -126,6 +126,7 @@ else
   mkdir -p "$TOOLS"
   rm -rf "$TOOLS/node"
   mv "$work/$file" "$TOOLS/node"
+  echo "$NODE_VERSION" >"$TOOLS/node/.hands-on-version"
   say "Node $NODE_VERSION is installed."
 fi
 
@@ -171,7 +172,7 @@ else
 fi
 
 # --- 4. git ---------------------------------------------------------------------------------------------------
-next 'Checking for git'
+next 'Checking for git and what Node needs'
 if [ "$system" = darwin ]; then
   if xcode-select -p >/dev/null 2>&1; then
     say 'git is already installed.'
@@ -190,27 +191,53 @@ if [ "$system" = darwin ]; then
     done
     say 'git is installed.'
   fi
-elif command -v git >/dev/null 2>&1; then
-  say 'git is already installed.'
 else
+  # Node's official Linux build needs a few system libraries that a minimal system may lack: libatomic on most,
+  # the C++ runtime on musl systems such as Alpine. They come from the system, with git.
   if command -v apt-get >/dev/null 2>&1; then
-    as_admin apt-get update -qq && as_admin apt-get install -y -qq git
+    manager=apt-get libraries='libatomic1'
   elif command -v dnf >/dev/null 2>&1; then
-    as_admin dnf install -y -q git
+    manager=dnf libraries='libatomic'
   elif command -v yum >/dev/null 2>&1; then
-    as_admin yum install -y -q git
+    manager=yum libraries='libatomic'
   elif command -v pacman >/dev/null 2>&1; then
-    as_admin pacman -Sy --needed --noconfirm --quiet git
+    manager=pacman libraries='gcc-libs'
   elif command -v apk >/dev/null 2>&1; then
-    as_admin apk add -q git
+    manager=apk libraries='libstdc++ libgcc'
   elif command -v zypper >/dev/null 2>&1; then
-    as_admin zypper --non-interactive --quiet install git
+    manager=zypper libraries='libatomic1'
   else
-    fail 'this computer has no git, and no package manager this command knows.' \
-      'Install git with your system'"'"'s software centre, then run this again.'
+    manager='' libraries=''
   fi
-  command -v git >/dev/null 2>&1 || fail 'git did not install.' 'Install git with your system'"'"'s software centre, then run this again.'
-  say 'git is installed.'
+  wanted=''
+  if command -v git >/dev/null 2>&1; then say 'git is already installed.'; else wanted='git'; fi
+  if "$TOOLS/node/bin/node" --version >/dev/null 2>&1; then
+    say 'Node already has what it needs.'
+  else
+    wanted="$wanted $libraries"
+  fi
+  if [ -n "${wanted# }" ]; then
+    if [ -z "$manager" ]; then
+      fail "this computer needs more software (git, or a library Node needs), and has no package manager this command knows." \
+        'Install git and libatomic with your system'"'"'s software centre, then run this again.'
+    fi
+    say "Installing:${wanted}."
+    if [ "$manager" = apt-get ]; then as_admin apt-get update -qq; fi
+    if [ "$manager" = pacman ]; then as_admin pacman -Sy --noconfirm --quiet; fi
+    for package in $wanted; do
+      case "$manager" in
+        apt-get) as_admin apt-get install -y -qq "$package" ;;
+        dnf | yum) as_admin "$manager" install -y -q "$package" ;;
+        pacman) as_admin pacman -S --needed --noconfirm --quiet "$package" ;;
+        apk) as_admin apk add -q "$package" ;;
+        zypper) as_admin zypper --non-interactive --quiet install "$package" ;;
+      esac
+    done
+    command -v git >/dev/null 2>&1 || fail 'git did not install.' 'Install git with your system'"'"'s software centre, then run this again.'
+    "$TOOLS/node/bin/node" --version >/dev/null 2>&1 ||
+      fail 'Node was installed but cannot start on this computer.' 'Report it on the Hands-On page, naming your Linux, so it can be fixed.'
+    say 'git and Node are ready.'
+  fi
 fi
 
 # --- 5. Finding them in every new terminal --------------------------------------------------------------------

@@ -46,6 +46,9 @@ while (-not (Test-NetConnection 127.0.0.1 -Port 8000 -InformationLevel Quiet -Wa
 $url = 'http://127.0.0.1:8000/install.ps1'
 function Invoke-Pasted([string]$Name) {
     $out = Join-Path $env:RUNNER_TEMP "$Name.txt"
+    # A window opened by hand gets the system's module folders; this test runs inside PowerShell 7, whose own
+    # folders would stop Windows PowerShell 5.1 finding its built-in commands.
+    $env:PSModulePath = [Environment]::GetEnvironmentVariable('PSModulePath', 'Machine')
     $process = switch ($Via) {
         'cmd' { Start-Process cmd.exe -ArgumentList "/d /c powershell -ExecutionPolicy ByPass -c `"irm $url | iex`"" -Wait -PassThru -NoNewWindow -RedirectStandardOutput $out }
         'powershell' { Start-Process powershell.exe -ArgumentList "-NoProfile -Command `"irm $url | iex`"" -Wait -PassThru -NoNewWindow -RedirectStandardOutput $out }

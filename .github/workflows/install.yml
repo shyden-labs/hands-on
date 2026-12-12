@@ -19,7 +19,11 @@ jobs:
       - name: PSScriptAnalyzer
         shell: pwsh
         run: |
-          Invoke-ScriptAnalyzer -Path install.ps1, tests/install/windows.ps1 -Severity Warning, Error -EnableExit
+          $found = @(foreach ($file in 'install.ps1', 'tests/install/windows.ps1') {
+              Invoke-ScriptAnalyzer -Path $file -Severity Warning, Error
+            })
+          $found | Format-Table -AutoSize -Wrap ScriptName, Line, RuleName, Message
+          if ($found.Count -gt 0) { exit 1 }
 
   shellcheck:
     runs-on: ubuntu-26.04
