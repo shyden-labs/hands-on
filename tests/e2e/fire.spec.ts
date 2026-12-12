@@ -9,50 +9,52 @@ async function at(player: Page, when: string): Promise<void> {
 }
 const TOMORROW = '2026-12-15T10:30:00Z';
 
-test('an unlit fire is cold, and the top of the page tells visitors it is not lit yet', async ({ player }) => {
+test('an unlit fire is grey and says how far it has to go, with no banner', async ({ player }) => {
   await at(player, TOMORROW);
-  const warning = player.locator('#light');
-  await expect(warning).toBeVisible();
-  await expect(warning).toHaveText(/Today's fire isn't lit yet/);
-  await expect(warning).not.toContainText('Get coding now');
-  await expect(warning).not.toContainText('left');
-  await expect(player.locator('.flame')).toHaveAttribute('data-fire', '0');
-  expect(await contrast(warning)).toBeGreaterThanOrEqual(4.5);
+  const flame = player.locator('.flame');
+  const status = flame.locator('.today');
+  await expect(flame).toHaveAttribute('data-fire', '0');
+  await expect(status).toHaveText("0 of 3 right · 3 more to light today's fire");
+  await expect(player.locator('#light')).toHaveCount(0);
+  for (const colorScheme of ['light', 'dark'] as const)
+    await test.step(colorScheme, async () => {
+      await player.emulateMedia({ colorScheme });
+      await expect(flame.locator('svg')).toHaveCSS('filter', 'grayscale(1)');
+      expect(await contrast(status)).toBeGreaterThanOrEqual(4.5);
+    });
   for (const width of WIDTHS) {
     await player.setViewportSize({ width, height: 800 });
     await player.reload();
-    const box = await warning.boundingBox();
-    const name = await player.locator('h1').boundingBox();
-    expect(box && name && box.y < name.y, `the warning sits above the name at ${width}px`).toBe(true);
-    expect(box && box.x >= 0 && box.x + box.width <= width, `the warning fits ${width}px`).toBe(true);
+    const box = await status.boundingBox();
+    expect(box && box.x >= 0 && box.x + box.width <= width, `the line fits ${width}px`).toBe(true);
   }
 });
 
-test.describe('signed in as the owner', () => {
-  test.use({ owner: true });
-  test('an unlit fire tells the owner to get coding now', async ({ player }) => {
-    await at(player, TOMORROW);
-    await expect(player.locator('#light')).toHaveText(/Get coding now to light today's fire!/);
-  });
-});
-
-for (const [right, fire] of [
-  [1, 'a spark'],
-  [2, 'a small flame'],
-] as const) {
+for (const right of [1, 2] as const) {
   test.describe(`${right} right today`, () => {
     test.use({ rightToday: right });
-    test(`the fire shows ${fire}, and the warning stays until it is lit`, async ({ player }) => {
-      await expect(player.locator('.flame')).toHaveAttribute('data-fire', String(right));
-      await expect(player.locator('#light')).toBeVisible();
-      await expect(player.locator('.burn')).toContainText(`${right} of 3 right today`);
+    test('the fire stays grey and unlit, and says how far it has to go', async ({ player }) => {
+      const flame = player.locator('.flame');
+      await expect(flame).toHaveAttribute('data-fire', String(right));
+      await expect(flame.locator('.today')).toHaveText(`${right} of 3 right · ${3 - right} more to light today's fire`);
+      await expect(player.locator('.goal + small')).toBeHidden();
+      await expect(player.locator('#light')).toHaveCount(0);
+      for (const colorScheme of ['light', 'dark'] as const)
+        await test.step(colorScheme, async () => {
+          await player.emulateMedia({ colorScheme });
+          await expect(flame.locator('.blaze')).toBeHidden();
+          await expect(flame.locator('.spark')).toBeHidden();
+          await expect(flame.locator('svg')).toHaveCSS('filter', 'grayscale(1)');
+        });
     });
   });
 }
-
-test('a lit fire flickers, and no warning shows', async ({ player }) => {
+test('a lit fire flickers, and the card says how long the streak is', async ({ player }) => {
   await expect(player.locator('.flame')).toHaveAttribute('data-fire', 'lit');
-  await expect(player.locator('#light')).toBeHidden();
+  await expect(player.locator('#light')).toHaveCount(0);
+  await expect(player.locator('.flame .today')).toHaveCount(0);
+  await expect(player.locator('.flame')).toContainText('in a row');
+  await expect(player.locator('.goal + small')).toHaveText(/^Today counts: \d+ right$/);
   const moving = () => player.locator('.flame').evaluate((el) => el.getAnimations({ subtree: true }).length);
   expect(await moving()).toBeGreaterThan(0);
 });
@@ -69,13 +71,17 @@ for (const [when, says] of [
   ['2026-12-15T19:00:00Z', 'Only 5 hours left'],
   ['2026-12-15T23:30:00Z', 'Only 30 minutes left'],
 ] as const) {
-  test(`at ${when.slice(11, 16)} the warning ${says ? `says "${says}"` : 'gives no time'}`, async ({ player }) => {
+  test(`at ${when.slice(11, 16)} the line beside the fire ${says ? `says "${says}"` : 'gives no time'}`, async ({ player }) => {
     await at(player, when);
-    const warning = player.locator('#light');
-    await expect(warning).toBeVisible();
-    if (says) await expect(warning).toContainText(says);
-    else await expect(warning).not.toContainText('left');
-    await expect(warning).toHaveClass(when.startsWith('2026-12-15T23') ? /last-hour/ : /^(?!.*last-hour)/);
-    expect(await contrast(warning)).toBeGreaterThanOrEqual(4.5);
+    const status = player.locator('.flame .today');
+    await expect(status).toBeVisible();
+    if (says) await expect(status).toContainText(says);
+    else await expect(status).not.toContainText('left');
+    await expect(status).toHaveClass(when.startsWith('2026-12-15T23') ? /last-hour/ : /^(?!.*last-hour)/);
+    for (const colorScheme of ['light', 'dark'] as const)
+      await test.step(colorScheme, async () => {
+        await player.emulateMedia({ colorScheme });
+        expect(await contrast(status)).toBeGreaterThanOrEqual(4.5);
+      });
   });
 }
