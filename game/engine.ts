@@ -6,7 +6,7 @@
 import { BADGES } from './badges.ts';
 import { HIDDEN, holds, type Facts } from './hidden.ts';
 import { ACHIEVEMENTS, HOURS } from './list.ts';
-import type { Entry, Scored, Tally } from './types.ts';
+import type { Entry, Medal, Scored, Tally } from './types.ts';
 
 export const STAGES: [stage: string, about: string, steps: string[]][] = [
   ['Copyist', 'Type the code exactly as shown.', ['up to 3 lines', 'up to 5 lines', 'up to 8 lines', 'up to 12 lines', 'up to 20 lines']],
@@ -94,16 +94,29 @@ export const dayNumber = (date: string): number => Date.parse(`${date.slice(0, 1
 /** Right answers on each day, and suspended days with why: both by day number. */
 export type Days = Record<number, number>;
 export type Held = Record<number, string>;
+/** A streak as worked out up to a day: see `streakOf`. */
+export interface Streak {
+  run: number;
+  best: number;
+  freezes: number;
+  earned: number;
+  used: number;
+  broken: number;
+  frozen: number[];
+  held: number[];
+}
 
 /**
  * The streak on a given day, from the right answers on each day (both as day numbers). Every 7 days in a row earn
  * a freeze, at most 2 are held, and a missed day uses one. A day in `held` is suspended (the AI could not be used): it is
  * passed over, costing nothing, unless enough right answers were found on it. Today cannot break it until it is over.
  * The page runs this same function, so a streak that has ended shows as ended: it must use nothing from outside.
+ * `carry` goes on from an earlier result instead of walking every day again: `from` is the day after the one it was for,
+ * whose days must not have changed since.
  */
-export function streakOf(days: Days, today: number, target = 3, held: Held = {}) {
-  const s = { run: 0, best: 0, freezes: 0, earned: 0, used: 0, broken: 0, frozen: [] as number[], held: [] as number[] };
-  const first = Math.min(today + 1, ...Object.keys(days).map(Number));
+export function streakOf(days: Days, today: number, target = 3, held: Held = {}, carry?: { s: Streak; from: number }) {
+  const s = carry?.s ?? { run: 0, best: 0, freezes: 0, earned: 0, used: 0, broken: 0, frozen: [] as number[], held: [] as number[] };
+  const first = carry?.from ?? Math.min(today + 1, ...Object.keys(days).map(Number));
   for (let d = first; d <= today; d++) {
     if ((days[d] ?? 0) >= target) {
       s.run++;
@@ -139,6 +152,20 @@ const comboBonus = (combo: number) => Math.min(combo, 10) * 2;
 const add = (counts: Record<string, number>, key: string | number) => (counts[key] = (counts[key] ?? 0) + 1);
 
 /** Everything the page shows, from the log, oldest entry first. */
+/**
+ * Every medal still to win, in the list's order: each rising card as one group whose steps are won in turn, and every
+ * other medal as a group of its own. Looking only at each group's next step keeps working out the medals quick.
+ */
+function lockedGroups(): { steps: Medal[]; next: number }[] {
+  const groups: { steps: Medal[]; next: number }[] = [];
+  for (const medal of ACHIEVEMENTS) {
+    const last = groups.at(-1);
+    if (medal.rising && last?.steps[0]?.rising && last.steps[0].card === medal.card) last.steps.push(medal);
+    else groups.push({ steps: [medal], next: 0 });
+  }
+  return groups;
+}
+
 export function progress(log: Entry[], held: Held = {}) {
   const m: Tally = {
     wins: 0,
@@ -193,8 +220,8 @@ export function progress(log: Entry[], held: Held = {}) {
   const clock = new Set<number>();
   const days: Days = {};
   const on = new Map<string, string>();
-  // Only what has not been won yet is looked at again.
-  let locked = ACHIEVEMENTS;
+  // Only what has not been won yet is looked at again: on a rising card, only its lowest step still locked.
+  let locked = lockedGroups();
   let secret = HIDDEN;
   let level = 1;
   let here = 0;
@@ -325,6 +352,7 @@ export function progress(log: Entry[], held: Held = {}) {
     missRun = 0;
   };
 
+  let carry: { s: Streak; from: number } | undefined;
   /** Counts a day whose target has just been met. */
   const meetTarget = (day: string) => {
     const date = new Date(`${day}T00:00Z`);
@@ -337,7 +365,9 @@ export function progress(log: Entry[], held: Held = {}) {
     m.flawless += Number(missDay !== day);
     m.weeks += Number(date.getUTCDay() === 0 && allHit(7));
     m.fullMonths += Number(tomorrow.getUTCDate() === 1 && allHit(dom));
-    const st = streakOf(days, n, DAY_TARGET, held);
+    // Days are met in order, so each goes on from the last; a log out of order is worked out afresh.
+    const st = streakOf(days, n, DAY_TARGET, held, carry && n >= carry.from ? carry : undefined);
+    carry = { s: st, from: n + 1 };
     m.streak = Math.max(m.streak, st.run);
     m.freezesEarned = st.earned;
     m.freezesUsed = st.used;
@@ -388,9 +418,11 @@ export function progress(log: Entry[], held: Held = {}) {
     // Collecting medals earns medals, so look again until nothing more unlocks.
     const earned: typeof ACHIEVEMENTS = [];
     for (let more = ACHIEVEMENTS; more.length;) {
-      more = locked.filter((a) => a.read(m) >= a.goal);
+      more = [];
+      for (const group of locked)
+        for (let next = group.steps[group.next]; next && next.read(m) >= next.goal; next = group.steps[++group.next]) more.push(next);
       for (const a of more) on.set(a.id, day);
-      if (more.length) locked = locked.filter((a) => !on.has(a.id));
+      if (more.length) locked = locked.filter((group) => group.next < group.steps.length);
       earned.push(...more);
       m.unlocked = on.size;
       facts['earned'] = earned.length;
