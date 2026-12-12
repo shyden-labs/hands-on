@@ -1133,21 +1133,18 @@
         flex: none;
         margin: -4px;
       }
-      .flame.out[data-fire='0'] svg {
+      /* Today's fire stays grey and cold until the day counts (shyden-labs/hands-on#59). */
+      .flame:not([data-fire='lit']) svg {
         filter: grayscale(1);
         opacity: 0.5;
       }
-      /* Today's fire: cold logs, a spark, a small flame, then the full fire. */
       .flame .blaze {
         transform-box: fill-box;
         transform-origin: 50% 100%;
       }
-      .flame[data-fire='0'] .blaze,
-      .flame:not([data-fire='1']) .spark {
+      .flame:not([data-fire='lit']) .blaze,
+      .flame .spark {
         display: none;
-      }
-      .flame[data-fire='2'] .blaze {
-        transform: scale(0.55);
       }
       @media (prefers-reduced-motion: no-preference) {
         .flame[data-fire='lit'] .blaze {
@@ -1173,21 +1170,6 @@
           opacity: 0.45;
         }
       }
-      /* Until today's fire is lit, the top of the page says so. Dark text on amber, or white on deep red in the last hour. */
-      .light {
-        background: #ffb020;
-        color: #1f1300;
-        font-weight: 750;
-        font-size: 18px;
-        text-align: center;
-        padding: 14px 20px;
-        overflow-wrap: anywhere;
-      }
-      .light.last-hour {
-        background: #a3001b;
-        color: #fff;
-      }
-
       .flame b {
         display: block;
         font:
@@ -1202,6 +1184,13 @@
       .burn small {
         color: var(--soft);
         font-size: 15px;
+      }
+      .flame .today {
+        max-width: 22ch;
+      }
+      .flame .today.last-hour {
+        color: light-dark(#b3001b, #ff8f8f);
+        font-weight: 700;
       }
       .goal {
         display: flex;
@@ -1739,7 +1728,6 @@
     </style>
   </head>
   <body>
-    <div class="light" id="light" role="status" hidden></div>
     <header class="band sky">
       <div class="top">
         <div class="me">
@@ -1992,11 +1980,11 @@
           fireArt,
           `<div><b>`,
           S.run,
-          `</b><span>`,
-          S.run === 1 ? 'day' : 'days',
-          ` in a row</span></div></div><div><div class="goal">`,
+          `</b>`,
+          fire === 'lit' ? `<span>${S.run === 1 ? 'day' : 'days'} in a row</span>` : '<span class="today"></span>',
+          `</div></div><div><div class="goal">`,
           Array.from({ length: D.dayTarget }, (_, i) => `<i class="${i < doneToday ? 'on' : ''}"></i>`).join(''),
-          `</div><small>`,
+          `</div><small${either(fire !== 'lit', ' hidden', '')}>`,
           doneToday >= D.dayTarget ? `Today counts: ${doneToday} right` : `${doneToday} of ${D.dayTarget} right today`,
           `</small></div><div class="sides"><div><b>`,
           S.best,
@@ -2008,27 +1996,18 @@
           D.bonus,
           `% XP next</small></div></div>`,
         ].join('');
-        /* Until today's fire is lit, say so at the top: to the owner, signed in here, to get coding; to visitors, that it isn't lit. */
+        /* Until today's fire is lit, the line beside it says how far it has to go, and from 6 pm how long is left. */
         const warn = () => {
-          const light = $('light');
-          if (fire === 'lit') return void (light.hidden = true);
+          const status = document.querySelector('.flame .today');
+          if (!status) return;
           const [h, m] = new Intl.DateTimeFormat('en-GB', { timeZone: D.zone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
             .format(new Date())
             .split(':')
             .map(Number);
-          const left = 24 * 60 - (h * 60 + m),
-            owner = (() => {
-              try {
-                return !!localStorage.getItem('hands-on-key');
-              } catch {
-                return false;
-              }
-            })();
-          const said = owner ? "🔥 Get coding now to light today's fire!" : "Today's fire isn't lit yet.";
-          const time = left <= 60 ? ` Only ${left} minutes left.` : h >= 18 ? ` Only ${Math.floor(left / 60)} hours left.` : '';
-          light.textContent = said + time;
-          light.classList.toggle('last-hour', left <= 60);
-          light.hidden = false;
+          const left = 24 * 60 - (h * 60 + m);
+          const time = left <= 60 ? ` · Only ${left} minutes left` : h >= 18 ? ` · Only ${Math.floor(left / 60)} hours left` : '';
+          status.textContent = `${doneToday} of ${D.dayTarget} right · ${D.dayTarget - doneToday} more to light today's fire${time}`;
+          status.classList.toggle('last-hour', left <= 60);
         };
         warn();
         setInterval(warn, 60_000);
