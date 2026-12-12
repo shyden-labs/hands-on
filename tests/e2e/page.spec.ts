@@ -61,6 +61,12 @@ test('pressing a day opens its details, and the keyboard moves between days', as
       for (const title of TODAY.titles) await expect(project).toContainText(title);
       await expect(project.locator('li').first()).toContainText('09:00');
       await expect(project.locator('.learnt')).toContainText('TypeScript');
+      const other = detail.locator('.proj').nth(1);
+      await other.locator('summary').click();
+      await expect(other.locator('li', { hasText: TODAY.checks[0] ?? '' })).toContainText('Check question, +3 XP');
+      const wrong = other.locator('li', { hasText: TODAY.checks[1] ?? '' });
+      await expect(wrong).toContainText('Check question, no XP');
+      await expect(wrong.locator('.miss')).toHaveCount(0);
       await expect(detail.locator('.won li')).not.toHaveCount(0);
       for (const text of await detail.locator('b, small, span, h3, p').all())
         if ((await text.isVisible()) && (await text.textContent())?.trim())

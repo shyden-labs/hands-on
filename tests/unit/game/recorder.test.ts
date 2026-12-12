@@ -95,13 +95,18 @@ describe('recording a result', () => {
     const said = player(times(3, { ok: false })).run(answer({ ok: false }));
     expect(said.join('\n')).toMatch(/XP: \+0, total \d+\. Medals won: none this time/);
   });
+  it('accepts a check question', () => {
+    expect(player([]).run('{"kind":"check","ok":true,"project":"demo","title":"What does await do?"}').join('\n')).toContain(
+      'XP: +1, total 1',
+    );
+  });
   it('accepts a step run by hand', () => {
     expect(player([]).run('{"kind":"action","ok":true,"project":"demo","title":"Pushed it"}').join('\n')).toContain('XP: +5, total 5');
   });
   it.each([
-    ['{"kind":"poem"}', 'kind is code or action'],
-    ['[]', 'kind is code or action'],
-    ['null', 'kind is code or action'],
+    ['{"kind":"poem"}', 'kind is code, action or check'],
+    ['[]', 'kind is code, action or check'],
+    ['null', 'kind is code, action or check'],
     ['{"kind":"action","ok":"yes"}', 'ok is true or false'],
     ['{"kind":"action","ok":true,"project":"demo"}', 'project and title are needed'],
     [answer({ language: 'Klingon' }), `language is one of ${LANGUAGES.join(', ')}`],

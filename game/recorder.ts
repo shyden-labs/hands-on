@@ -23,7 +23,7 @@ function parseResult(json: string, at: string): Entry {
   const need = (ok: boolean, why: string) => {
     if (!ok) throw new Error(why);
   };
-  need(isOneOf(['code', 'action'], e['kind']), 'kind is code or action');
+  need(isOneOf(['code', 'action', 'check'], e['kind']), 'kind is code, action or check');
   need(typeof e['ok'] === 'boolean', 'ok is true or false');
   need(Boolean(e['project'] && e['title']), 'project and title are needed');
   if (e['kind'] === 'code') {

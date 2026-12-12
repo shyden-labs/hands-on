@@ -467,6 +467,8 @@ export function progress(log: Entry[], held: Held = {}) {
   /** The XP one entry earns. A combo adds to it, and only ever to an answer that was not shown. */
   const earn = (e: Entry): number => {
     if (e.kind === 'action') return e.ok ? 5 : 0;
+    // A tenth of a right piece at this difficulty: a small bonus, and nothing lost when wrong.
+    if (e.kind === 'check') return e.ok ? level : 0;
     const counts = e.at >= COMBO_FROM;
     const bonus = counts && !e.given ? comboBonus(combo) : 0;
     const base = e.given ? 1 : 10;
@@ -524,7 +526,7 @@ export function progress(log: Entry[], held: Held = {}) {
     const before = level;
     const coderBefore = m.coder;
     const day = e.at.slice(0, 10);
-    const coded = e.kind !== 'action';
+    const coded = e.kind === 'code';
     // Every fact is set here, unknown until counted, so each answer's facts keep one shape: a fact left undefined holds
     // nothing (holds in hidden.ts), as one never set would.
     const facts: Facts = {
@@ -573,7 +575,7 @@ export function progress(log: Entry[], held: Held = {}) {
     while (coderStart(m.coder + 1) <= m.xp) m.coder++;
     const streakDay = coded && e.ok && win(e, day, facts);
     if (coded && !e.ok) miss(day);
-    if (!coded && e.ok) m.actions++;
+    if (e.kind === 'action' && e.ok) m.actions++;
     if (coded && level !== before) moved.add(Math.sign(level - before));
     Object.assign(facts, { to: level, best: m.bestLevel, xp, xpTotal: m.xp, moves: moved.size, earned: 0 });
     const earned = award(day, facts);

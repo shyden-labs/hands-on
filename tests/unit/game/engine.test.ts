@@ -81,6 +81,25 @@ describe('difficulty and XP', () => {
   });
 });
 
+describe('the check question', () => {
+  const check = (ok: boolean) => code({ kind: 'check', ok });
+  it('gives a right answer a tenth of a right piece at the difficulty, and a wrong one nothing', () => {
+    expect(progress([...times(3), check(true)]).xp).toBe(30 + 2);
+    expect(progress([...times(3), check(false)]).xp).toBe(30);
+  });
+  it('leaves the difficulty, its count, the combo and the run alone, right or wrong', () => {
+    const pick = ({ level, here, combo, run }: ReturnType<typeof progress>) => [level, here, combo, run];
+    const before = pick(progress(times(4)));
+    expect(pick(progress([...times(4), check(true)]))).toEqual(before);
+    expect(pick(progress([...times(4), check(false)]))).toEqual(before);
+  });
+  it("never counts towards the day's three right", () => {
+    const { entries } = progress([...times(2), check(true)]);
+    expect(entries.at(-1)?.streakDay).toBe(false);
+    expect(progress([...times(2), check(true)]).days).toEqual(progress(times(2)).days);
+  });
+});
+
 describe('the combo', () => {
   it('adds 2% XP for each right in a row, up to 20%, until a miss', () => {
     const earned = (log: Entry[]) => progress(log).entries.map((e) => e.xp);

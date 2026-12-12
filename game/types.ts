@@ -1,7 +1,8 @@
 /** One result in the log. `at` is the player's local time, YYYY-MM-DDTHH:MM. */
 export interface Entry {
   at: string;
-  kind: 'code' | 'action';
+  /** A piece of code, a step run by hand, or the optional check question after a right piece. */
+  kind: 'code' | 'action' | 'check';
   ok: boolean;
   project: string;
   title: string;
