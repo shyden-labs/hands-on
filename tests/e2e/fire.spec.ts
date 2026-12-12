@@ -70,6 +70,8 @@ for (const [when, says] of [
   ['2026-12-15T17:59:00Z', null],
   ['2026-12-15T19:00:00Z', 'Only 5 hours left'],
   ['2026-12-15T23:30:00Z', 'Only 30 minutes left'],
+  ['2026-12-15T22:59:00Z', 'Only 1 hour left'],
+  ['2026-12-15T23:59:00Z', 'Only 1 minute left'],
 ] as const) {
   test(`at ${when.slice(11, 16)} the line beside the fire ${says ? `says "${says}"` : 'gives no time'}`, async ({ player }) => {
     await at(player, when);
