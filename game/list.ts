@@ -726,7 +726,7 @@ const stageOf = ([stage]: (typeof STAGES)[number], s: number) =>
 const feat = (id: string, name: string, what: string, label: string) =>
   once(`mastery-${id}`, name, what, label, (m) => m.mastered.has(`mastery-${id}`));
 card('Progress', 'Mastery', 'mastery', 'Mastery', [
-  ...STAGES.map(stageOf),
+  ...STAGES.map((stage, s) => stageOf(stage, s)),
   feat('clean', 'Clean Climb', 'Climb a whole stage, from its first difficulty to past its last, without a miss', 'Clean'),
   feat('back', 'Won Back', 'Win back a lost difficulty the same day', 'Same day'),
   feat('reclaim', 'Reclaimed', 'Drop out of a stage, then climb back into it', 'Back in'),
