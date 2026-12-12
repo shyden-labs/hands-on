@@ -44,5 +44,6 @@
 {"at":"2026-12-11T15:25","kind":"code","ok":true,"project":"hands-on","title":"Reporting the combo","language":"JavaScript","topics":["functions"],"lines":1,"blanks":1},
 {"at":"2026-12-11T15:25","kind":"action","ok":true,"project":"hands-on","title":"Ran the tests and saw them pass","language":"Shell","topics":["tests"],"lines":1,"blanks":0},
 {"at":"2026-12-12T14:28","kind":"code","ok":false,"project":"hands-on","title":"Test that checks the new skills exist","language":"TypeScript","topics":["tests"],"lines":1,"blanks":1},
-{"at":"2026-12-12T14:29","kind":"code","ok":true,"given":true,"project":"hands-on","title":"Test that checks the new skills exist","language":"TypeScript","topics":["tests"],"lines":1,"blanks":0}
+{"at":"2026-12-12T14:29","kind":"code","ok":true,"given":true,"project":"hands-on","title":"Test that checks the new skills exist","language":"TypeScript","topics":["tests"],"lines":1,"blanks":0},
+{"at":"2026-12-12T14:32","kind":"code","ok":true,"project":"hands-on","title":"Add 16 new skills to the game","language":"TypeScript","topics":["functions"],"lines":16,"blanks":0}
 ]
