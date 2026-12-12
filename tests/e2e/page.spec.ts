@@ -89,7 +89,7 @@ test('days nobody has checked yet suspend the streak rather than break it', asyn
   await expect(suspended).toHaveCount(2);
   await suspended.last().click();
   await expect(player.locator('#heatSaid')).toContainText('suspended, not checked yet');
-  await expect(player.locator('#scale')).toContainText('Suspended');
+  await expect(player.locator('#scale')).toContainText('Paused fire');
   await expect(player.locator('#streak')).toContainText('limit never breaks the streak');
   await expect(player.locator('#streak')).toContainText('written without the AI is reviewed later');
 });
