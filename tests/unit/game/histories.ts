@@ -1,0 +1,180 @@
+// Four small histories that between them earn every medal but the top collector steps and platinum, which need nearly
+// every medal in one history and are proven by their rule instead (shyden-labs/hands-on#61: one history of 36,243
+// answers took 554 to 1,027 ms on CI; Shyden ruled "split the test", each under 300 ms on CI).
+import { HIDDEN_PROOF } from '../../../game/hidden.ts';
+import { LANGUAGES, TOPICS } from '../../../game/list.ts';
+import type { Entry, Medal, Tally } from '../../../game/types.ts';
+import { code } from './answers.ts';
+
+const date = (d: number) => new Date(Date.UTC(2027, 0, 1 + d)).toISOString().slice(0, 10);
+const pick = <T>(list: readonly T[], i: number): T[] => list.slice(i % list.length, (i % list.length) + 1);
+
+/** Two years of everyday play: one language and one skill a day, busy days, quiet days, misses, the hidden medals' proof. */
+function breadth(): Entry[] {
+  const log: Entry[] = [];
+  const right = (day: string, time: string, over: Partial<Entry> = {}) =>
+    log.push(code({ at: `${day}T${time}`, lines: 12, blanks: 4, ...over }));
+  const kept = (d: number): Partial<Entry> => (d % 3 ? { alternative: d % 3 === 1 ? 'mine' : 'claude' } : {});
+  for (let d = 0; d < 730; d++) {
+    const day = date(d);
+    if (d > 480 && (d % 60 < 3 || d % 60 === 30)) continue;
+    const n = d === 500 ? 2 : d % 100 === 0 ? 100 : d % 8 === 0 ? 7 : d % 3 === 0 ? 6 : 3;
+    for (const [on, time, over, count] of HIDDEN_PROOF) if (on === d) for (let i = 0; i < count; i++) right(day, time, over);
+    for (let i = 0; i < n; i++)
+      for (const language of pick(LANGUAGES, d))
+        right(day, `${String((d * 7 + i) % 24).padStart(2, '0')}:10`, {
+          project: `p${d % 110}`,
+          language,
+          topics: pick(TOPICS, d).map(([id]) => id),
+          ...kept(d),
+          lines: d === 311 ? 1000 : 12,
+        });
+    if (d === 5) for (const t of ['00:00', '04:04', '10:10', '11:11', '12:34', '13:37', '15:15', '20:20', '22:22']) right(day, t);
+    if (d === 34) for (const language of LANGUAGES) right(day, '08:25', { language });
+    if (d === 6) for (const [t] of TOPICS) right(day, '09:00', { topics: [t] });
+    log.push(code({ at: `${day}T12:30`, kind: 'action' }));
+    if (d > 400 && d % 2 === 0) log.push(code({ at: `${day}T13:00`, ok: false }));
+  }
+  return log;
+}
+
+/**
+ * One answer, a year and more away, then ten years and more of the daily target met every day (twice over on the first
+ * 1,000), then one answer 25 years after the first: the long runs, the anniversaries and coder level 100.
+ */
+function calendar(): Entry[] {
+  const log: Entry[] = [code({ at: `${date(0)}T10:00` })];
+  for (let d = 400; d <= 4200; d++) for (let i = 0; i < (d < 1400 ? 6 : 3); i++) log.push(code({ at: `${date(d)}T10:0${i}` }));
+  log.push(code({ at: '2052-01-01T10:00' }));
+  return log;
+}
+
+/** 10,000 right answers spread evenly over every language and skill, with a fall to difficulty 1 and the climb back. */
+function volume(): Entry[] {
+  const log: Entry[] = [];
+  for (let i = 0; i < 10_000; i++) {
+    if (i === 9600) for (let j = 0; j < 60; j++) log.push(code({ at: `${date(96)}T06:00`, ok: false }));
+    const k = i % LANGUAGES.length;
+    const [language = 'TypeScript'] = pick(LANGUAGES, k);
+    log.push(
+      code({
+        at: `${date(Math.floor(i / 100))}T${String(8 + (i % 10)).padStart(2, '0')}:00`,
+        language,
+        topics: pick(TOPICS, k).map(([id]) => id),
+        lines: 15,
+        blanks: 2,
+        ...(i < 1000 && { alternative: 'claude' }),
+      }),
+    );
+  }
+  return log;
+}
+
+/** Every day starts with a miss: weeks met then a day off (a freeze earned, then used), then streaks lost and rebuilt. */
+function misses(): Entry[] {
+  const log: Entry[] = [];
+  let d = 0;
+  const day = () => {
+    log.push(code({ at: `${date(d)}T08:00`, ok: false }));
+    for (let i = 0; i < 3; i++) log.push(code({ at: `${date(d)}T09:0${i}` }));
+    for (let i = 0; i < 8; i++) log.push(code({ at: `${date(d)}T20:0${i}`, kind: 'action' }));
+    d++;
+  };
+  for (let round = 0; round < 90; round++) {
+    for (let i = 0; i < 7; i++) day();
+    d++;
+  }
+  for (let round = 0; round < 26; round++) {
+    d += 3;
+    for (let i = 0; i < 7; i++) day();
+  }
+  return log;
+}
+
+type Share = (medal: Medal) => boolean;
+const tallies =
+  (...names: (keyof Tally)[]): Share =>
+  (medal) =>
+    names.includes(medal.tally);
+const either =
+  (...shares: Share[]): Share =>
+  (medal) =>
+    shares.some((share) => share(medal));
+const ids =
+  (...names: string[]): Share =>
+  (medal) =>
+    names.includes(medal.id);
+
+/** The top steps of the medals-won ladder, and platinum: too many medals for one small history. */
+export const BY_RULE: Share = (medal) => medal.tally === 'unlocked' && medal.goal > 1400;
+
+/** Each history, and the medals it must earn. */
+export const HISTORIES: Record<string, { build: () => Entry[]; share: Share }> = {
+  breadth: {
+    build: breadth,
+    share: either(
+      tallies(
+        'alternatives',
+        'bestDay',
+        'langDay',
+        'languages',
+        'mornings',
+        'perfectDay',
+        'skillMix',
+        'skills',
+        'dates',
+        'friday13',
+        'months',
+        'perDay',
+        'perMonth',
+        'seasons',
+        'bestLevel',
+        'bestRun',
+        'cleared',
+        'firstHigh',
+        'xp',
+        'weekdays',
+        'badges',
+        'biggest',
+        'clock',
+        'hours',
+        'keptMine',
+        'projects',
+        'times',
+      ),
+      (medal) => medal.tally === 'unlocked' && !BY_RULE(medal),
+      (medal) => medal.tally === 'found' && !['hidden-17', 'hidden-26', 'hidden-23', 'hidden-24'].includes(medal.id),
+      (medal) => medal.tally === 'mastered' && medal.id !== 'mastery-reclaim',
+    ),
+  },
+  calendar: {
+    build: calendar,
+    share: either(
+      tallies(
+        'active',
+        'coder',
+        'days',
+        'doubles',
+        'flawless',
+        'fullMonths',
+        'longestBreak',
+        'monthRun',
+        'noFreeze',
+        'streak',
+        'weekRun',
+        'weekends',
+        'weeks',
+        'years',
+      ),
+      ids('hidden-17', 'hidden-26'),
+    ),
+  },
+  volume: {
+    build: volume,
+    share: either(tallies('wins', 'blanks', 'keptClaude', 'language', 'lines', 'topic'), ids('hidden-23', 'hidden-24', 'mastery-reclaim')),
+  },
+  misses: {
+    build: misses,
+    share: tallies('actions', 'again', 'comebacks', 'freezesEarned', 'freezesUsed', 'misses'),
+  },
+};
