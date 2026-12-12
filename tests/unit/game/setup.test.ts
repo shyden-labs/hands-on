@@ -91,7 +91,7 @@ describe('setting up a copy', () => {
       'git remote get-url origin',
       'gh auth status',
       'gh api --method POST repos/{owner}/{repo}/pages -f build_type=workflow',
-      'gh release view v0.1.0',
+      'gh release view --json tagName --jq .tagName',
       'gh repo view --json owner --jq .owner.login',
       'gh secret set HANDS_ON_UPDATE_TOKEN',
       'gh variable set HANDS_ON_UPDATE_TOKEN_EXPIRES --body 2027-12-13',
@@ -113,10 +113,26 @@ describe('setting up a copy', () => {
       expect(said).toEqual(['This is the original, not a copy of it. Run this in your copy.']);
     },
   );
-  it('makes the first release when there is none', async () => {
-    const { done, ran } = copy({ fails: { 'gh release view': 'release not found' } });
-    await done;
-    expect(ran).toContain('gh release create v0.1.0 --title v0.1.0 --notes The first version of this copy.');
+  it('names the first release after the release of the original it was made from (shyden-labs/hands-on#81)', async () => {
+    const { done, ran } = copy({
+      fails: { 'gh release view --json': 'release not found' },
+      prints: { 'gh release view --repo': 'v0.2.0\n' },
+    });
+    expect(await done).toBe(true);
+    expect(ran).toContain('gh release view --repo shyden-labs/hands-on --json tagName --jq .tagName');
+    expect(ran).toContain('gh release create v0.2.0 --title v0.2.0 --notes The first version of this copy.');
+  });
+  it('keeps the release a copy already has', async () => {
+    const { done, ran } = copy({ prints: { 'gh release view --json': 'v0.2.0\n' } });
+    expect(await done).toBe(true);
+    expect(ran.filter((call) => call.startsWith('gh release'))).toEqual(['gh release view --json tagName --jq .tagName']);
+  });
+  it("stops, making no release, when the original's release cannot be read", async () => {
+    const { done, ran, said } = copy({ fails: { 'gh release view': 'release not found' } });
+    expect(await done).toBe(false);
+    expect(ran.filter((call) => call.startsWith('gh release create'))).toEqual([]);
+    expect(said.at(-1)).toContain('Making the first release');
+    expect(said.at(-1)).toContain('release not found');
   });
   it('needs no line about the player', async () => {
     const { done, files } = copy({ answers: ['Ada', ' ', '', '', '2'] });
