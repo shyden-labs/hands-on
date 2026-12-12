@@ -70,7 +70,24 @@ const TOKEN = 'HANDS_ON_UPDATE_TOKEN';
 const TOKEN_DAYS = 366;
 
 /** Has the owner make a token that may update this one repository, and saves it where the daily job reads it. */
+/** The saved token's expiry, when the copy has the token and its expiry can be read. */
+function savedTokenExpiry(run: Wizard['run']): Date | undefined {
+  if (!run('gh', ['secret', 'list', '--json', 'name', '--jq', '.[].name']).split('\n').includes(TOKEN)) return undefined;
+  try {
+    const expires = new Date(run('gh', ['variable', 'get', `${TOKEN}_EXPIRES`]).trim());
+    return Number.isNaN(expires.getTime()) ? undefined : expires;
+  } catch {
+    return undefined;
+  }
+}
+
 async function saveUpdateToken({ run, say, askHidden, now }: Wizard): Promise<void> {
+  // Running the setup again keeps a token with more than 30 days left (shyden-labs/hands-on#96).
+  const saved = savedTokenExpiry(run);
+  if (saved && saved.getTime() - now.getTime() > 30 * 24 * 60 * 60 * 1000) {
+    say(`The update token is already saved, and lasts until ${saved.toISOString().slice(0, 10)}.`);
+    return;
+  }
   const owner = run('gh', ['repo', 'view', '--json', 'owner', '--jq', '.owner.login']).trim();
   const page = new URL('https://github.com/settings/personal-access-tokens/new');
   const fields = { name: 'Hands-On updates', target_name: owner, expires_in: `${TOKEN_DAYS}` };

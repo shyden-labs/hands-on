@@ -11,7 +11,7 @@
 # HANDS_ON_STOP_AT=sign-in: stop before signing in to GitHub; =copy: stop after it (the automatic checks use them).
 set -eu
 
-NODE_VERSION=26.13.1
+NODE_VERSION=26.15.0
 TEMPLATE=shyden-labs/hands-on
 TOOLS="$HOME/.hands-on"
 COPY="$HOME/hands-on"
