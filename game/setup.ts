@@ -2,16 +2,22 @@
 
 import { installClaudeCode } from './hooks.ts';
 import { execFileSync } from 'node:child_process';
-import { isOriginal } from './update.ts';
+import { isOriginal, liveVersion } from './update.ts';
 
 /**
  * Runs a command in the copy and keeps what it prints, so the wizard shows only its own messages. When the command
  * fails, what it said is the reason given.
  */
 export function quietly(root: string): Wizard['run'] {
-  return (command, args) => {
+  return (command, args, input) => {
     try {
-      return execFileSync(command, args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+      // Input, such as a secret, goes in on stdin so it never shows in the list of running commands.
+      return execFileSync(command, args, {
+        cwd: root,
+        encoding: 'utf8',
+        input,
+        stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
+      });
     } catch (error) {
       const { stderr } = error as { stderr?: string };
       throw new Error(stderr?.trim() || (error as Error).message, { cause: error });
@@ -23,6 +29,10 @@ export interface Wizard {
   /** The new owner's time zone, such as Asia/Jakarta. */
   zone: string;
   ask: (question: string) => Promise<string>;
+  /** Asks for a secret: what is typed or pasted is not shown. */
+  askHidden: (question: string) => Promise<string>;
+  /** The time now, which dates the update token's expiry. */
+  now: Date;
   say: (line: string) => void;
   write: (name: string, text: string) => void;
   /** The copy's own folder, and the player's home folder, as absolute paths. */
@@ -33,11 +43,10 @@ export interface Wizard {
   read: (path: string) => string;
   /** Saves a file outside the copy by absolute path, making its folders. */
   save: (path: string, text: string) => void;
-  /** Runs a command, and throws what it said if it fails. */
-  run: (command: string, args: string[]) => string;
+  /** Runs a command, giving it input to read when there is some, and throws what it said if it fails. */
+  run: (command: string, args: string[], input?: string) => string;
 }
 
-const FIRST = 'v0.1.0';
 const because = (error: unknown) => (error as Error).message.trim();
 
 async function askName({ ask }: Wizard): Promise<string> {
@@ -55,17 +64,80 @@ function turnOnPages({ run }: Wizard): void {
   }
 }
 
-/** The page's code comes from a release, and a fresh copy has none. */
+/** The secret the copy's daily look for a new release uses (shyden-labs/hands-on#66). */
+const TOKEN = 'HANDS_ON_UPDATE_TOKEN';
+/** The longest a token made on GitHub's page may last; the daily token check warns before it runs out. */
+const TOKEN_DAYS = 366;
+
+/** Has the owner make a token that may update this one repository, and saves it where the daily job reads it. */
+async function saveUpdateToken({ run, say, askHidden, now }: Wizard): Promise<void> {
+  const owner = run('gh', ['repo', 'view', '--json', 'owner', '--jq', '.owner.login']).trim();
+  const page = new URL('https://github.com/settings/personal-access-tokens/new');
+  const fields = { name: 'Hands-On updates', target_name: owner, expires_in: `${TOKEN_DAYS}` };
+  for (const [field, value] of Object.entries(fields)) page.searchParams.set(field, value);
+  for (const permission of ['contents', 'pull_requests', 'workflows']) page.searchParams.set(permission, 'write');
+  say('New Hands-On releases reach your copy by themselves, with a token only your copy can use.');
+  say(`Open ${page.href}`);
+  say('Under "Repository access", pick "Only select repositories" and choose hands-on, then press "Generate token" and copy it.');
+  const token = (await askHidden('Paste the token here (it stays hidden as you paste): ')).trim();
+  if (!token) throw new Error('no token was pasted');
+  run('gh', ['secret', 'set', TOKEN], token);
+  const expires = new Date(now.getTime() + TOKEN_DAYS * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  run('gh', ['variable', 'set', `${TOKEN}_EXPIRES`, '--body', expires]);
+}
+
+/** The rule on the copy's main: changes arrive by pull request, and merge once the one ready check passes. */
+const RULESET = {
+  name: 'main',
+  target: 'branch',
+  enforcement: 'active',
+  conditions: { ref_name: { include: ['~DEFAULT_BRANCH'], exclude: [] } },
+  rules: [
+    { type: 'deletion' },
+    { type: 'non_fast_forward' },
+    {
+      type: 'pull_request',
+      parameters: {
+        required_approving_review_count: 0,
+        dismiss_stale_reviews_on_push: false,
+        require_code_owner_review: false,
+        require_last_push_approval: false,
+        required_review_thread_resolution: false,
+        allowed_merge_methods: ['squash'],
+      },
+    },
+    {
+      type: 'required_status_checks',
+      // Not strict: an update left waiting for main to move would never merge on its own.
+      parameters: { strict_required_status_checks_policy: false, required_status_checks: [{ context: 'ready' }] },
+    },
+  ],
+};
+
+/** Turns on auto-merge, and protects main so an update merges only once its checks pass. */
+function letUpdatesMerge({ run }: Wizard): void {
+  run('gh', ['api', '--method', 'PATCH', 'repos/{owner}/{repo}', '-F', 'allow_auto_merge=true']);
+  const rulesets = JSON.parse(run('gh', ['api', 'repos/{owner}/{repo}/rulesets'])) as { name: string }[];
+  if (rulesets.some(({ name }) => name === RULESET.name)) return;
+  run('gh', ['api', '--method', 'POST', 'repos/{owner}/{repo}/rulesets', '--input', '-'], JSON.stringify(RULESET));
+}
+
+/**
+ * The page's code comes from a release, and a fresh copy has none. Its first is named after the original's live release,
+ * which the copy was made from or is newer than, so the daily look for releases never takes it back to older code
+ * (shyden-labs/hands-on#81).
+ */
 function makeFirstRelease({ run }: Wizard): void {
   try {
-    run('gh', ['release', 'view', FIRST]);
+    run('gh', ['release', 'view', '--json', 'tagName', '--jq', '.tagName']);
   } catch {
-    run('gh', ['release', 'create', FIRST, '--title', FIRST, '--notes', 'The first version of this copy.']);
+    const first = liveVersion(run);
+    run('gh', ['release', 'create', first, '--title', first, '--notes', 'The first version of this copy.']);
   }
 }
 
 /** One numbered menu: each choice's words and the value saved for it. The first is what Enter picks, when allowed. */
-type Menu = readonly (readonly [words: string, value: string])[];
+export type Menu = readonly (readonly [words: string, value: string])[];
 
 const AIS: Menu = [
   ['Claude Code', 'claude-code'],
@@ -97,7 +169,7 @@ const NOTIFY: Menu = [
 export const CHOICES = { ai: AIS, mode: MODES, fullyHandsOn: LIMITS, notify: NOTIFY } as const;
 
 /** Asks for one numbered choice until it gets one. With `enter`, pressing Enter picks the first. */
-async function choose({ ask }: Wizard, question: string, menu: Menu, enter: boolean): Promise<string> {
+export async function choose({ ask }: Pick<Wizard, 'ask'>, question: string, menu: Menu, enter: boolean): Promise<string> {
   const lines = menu.map(([words], i) => `  ${i + 1}. ${words}${enter && i === 0 ? ' (press Enter)' : ''}`);
   for (;;) {
     const answer = (await ask(`${question}\n${lines.join('\n')}\nType its number: `)).trim();
@@ -108,34 +180,19 @@ async function choose({ ask }: Wizard, question: string, menu: Menu, enter: bool
   }
 }
 
-/** Asks a yes or no question until it gets one; Enter means yes. */
-async function yes({ ask }: Wizard, question: string): Promise<boolean> {
-  for (;;) {
-    const answer = (await ask(`${question} (Y/n) `)).trim().toLowerCase();
-    if (['', 'y', 'yes'].includes(answer)) return true;
-    if (['n', 'no'].includes(answer)) return false;
-  }
-}
-
 /**
  * How the AI should treat the player, saved in choices.json for the skill and hooks to read. It stays on the player's
- * machine and is never published: it may hold their pronouns.
+ * machine and is never published: it may hold their pronouns. The wizard asks only which AI; the rest start at these
+ * defaults and change with npm run settings (shyden-labs/hands-on#90).
  */
-async function askChoices(wizard: Wizard, name: string) {
-  const call = (await wizard.ask(`What should the AI call you? (press Enter for ${name}) `)).trim() || name;
-  const pronouns = (
-    await wizard.ask('Your pronouns, such as she/her, he/him or they/them (press Enter to skip; the AI then uses they/them): ')
-  ).trim();
-  return {
-    call,
-    ...(pronouns && { pronouns }),
-    ai: await choose(wizard, 'Which coding AI do you use?', AIS, false),
-    mode: await choose(wizard, 'How hands-on by default?', MODES, true),
-    fullyHandsOn: await choose(wizard, 'In fully hands-on, what may the AI still do itself?', LIMITS, true),
-    notify: await choose(wizard, 'When should the AI notify you that it needs you?', NOTIFY, true),
-    sound: await yes(wizard, 'Play a sound when the AI needs you?'),
-  };
-}
+export const defaultChoices = (name: string, ai: string) => ({
+  call: name,
+  ai,
+  mode: 'ask',
+  fullyHandsOn: 'read-and-check',
+  notify: 'fully-auto',
+  sound: true,
+});
 
 /** The line that makes the player's AI use Hands-On every session. */
 const lineFor = (root: string) => `Hands-On: at the start of every session, read ${root}/skills/hands-on/SKILL.md and follow it.`;
@@ -144,7 +201,7 @@ const lineFor = (root: string) => `Hands-On: at the start of every session, read
  * Where each AI reads the player's own instructions for every project, and how the file starts. A shared file gets the
  * line added; a file of Hands-On's own is written whole.
  */
-function instructionsFor(ai: string, { home, env }: Wizard): { path: string; head?: string } | undefined {
+function instructionsFor(ai: string, { home, env }: Pick<Wizard, 'home' | 'env'>): { path: string; head?: string } | undefined {
   switch (ai) {
     case 'claude-code':
       return { path: `${home}/.claude/CLAUDE.md` };
@@ -162,7 +219,7 @@ function instructionsFor(ai: string, { home, env }: Wizard): { path: string; hea
 }
 
 /** Tells the player's AI to use Hands-On every session, once, keeping whatever its file already says. */
-function tellTheAi(wizard: Wizard, ai: string): void {
+export function tellTheAi(wizard: Pick<Wizard, 'read' | 'save' | 'say' | 'root' | 'home' | 'env'>, ai: string): void {
   const { read, save, say, root } = wizard;
   const line = lineFor(root);
   const where = instructionsFor(ai, wizard);
@@ -190,14 +247,13 @@ export async function setUp(wizard: Wizard): Promise<boolean> {
     return false;
   }
   const name = await askName(wizard);
-  const about = (await wizard.ask('A line about you, shown under your name (press Enter for none): ')).trim();
-  const choices = await askChoices(wizard, name);
-  const steps: [what: string, step: () => void][] = [
+  const choices = defaultChoices(name, await choose(wizard, 'Which coding AI do you use?', AIS, false));
+  const steps: [what: string, step: () => void | Promise<void>][] = [
     ['Sign in to GitHub first, with: gh auth login. Checking it', () => run('gh', ['auth', 'status'])],
     [
       'Saving your name, time zone and choices',
       () => {
-        write('player.json', `${JSON.stringify({ name, zone, ...(about && { about }) })}\n`);
+        write('player.json', `${JSON.stringify({ name, zone })}\n`);
         write('choices.json', `${JSON.stringify(choices)}\n`);
       },
     ],
@@ -215,7 +271,7 @@ export async function setUp(wizard: Wizard): Promise<boolean> {
               installClaudeCode(wizard);
               say("Claude Code's own alerts are off: Hands-On alerts you when your choices allow it.");
             },
-          ] as [string, () => void],
+          ] as [string, () => void | Promise<void>],
         ]
       : []),
     [
@@ -230,12 +286,19 @@ export async function setUp(wizard: Wizard): Promise<boolean> {
         makeFirstRelease(wizard);
       },
     ],
+    ['Saving the update token', () => saveUpdateToken(wizard)],
+    [
+      'Letting updates merge themselves',
+      () => {
+        letUpdatesMerge(wizard);
+      },
+    ],
     ['Turning publishing on', () => run('git', ['config', 'hands-on.publish', 'true'])],
     ['Publishing the page', () => run('node', ['record.mjs', '--publish'])],
   ];
   for (const [what, step] of steps) {
     try {
-      step();
+      await step();
     } catch (error) {
       say(`${what} did not work: ${because(error)}. Put that right, then run this again.`);
       return false;
@@ -243,5 +306,6 @@ export async function setUp(wizard: Wizard): Promise<boolean> {
     say(`Done: ${what.replace(/^.*\. /, '')}`);
   }
   say(`Ready, ${name}. Your page is being built: its address is under Settings, Pages, in your repository on GitHub.`);
+  say('Change your name, coding AI, hands-on mode, notifications and more at any time: npm run settings');
   return true;
 }

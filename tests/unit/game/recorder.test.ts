@@ -95,13 +95,18 @@ describe('recording a result', () => {
     const said = player(times(3, { ok: false })).run(answer({ ok: false }));
     expect(said.join('\n')).toMatch(/XP: \+0, total \d+\. Medals won: none this time/);
   });
+  it('accepts a check question', () => {
+    expect(player([]).run('{"kind":"check","ok":true,"project":"demo","title":"What does await do?"}').join('\n')).toContain(
+      'XP: +1, total 1',
+    );
+  });
   it('accepts a step run by hand', () => {
     expect(player([]).run('{"kind":"action","ok":true,"project":"demo","title":"Pushed it"}').join('\n')).toContain('XP: +5, total 5');
   });
   it.each([
-    ['{"kind":"poem"}', 'kind is code or action'],
-    ['[]', 'kind is code or action'],
-    ['null', 'kind is code or action'],
+    ['{"kind":"poem"}', 'kind is code, action or check'],
+    ['[]', 'kind is code, action or check'],
+    ['null', 'kind is code, action or check'],
     ['{"kind":"action","ok":"yes"}', 'ok is true or false'],
     ['{"kind":"action","ok":true,"project":"demo"}', 'project and title are needed'],
     [answer({ language: 'Klingon' }), `language is one of ${LANGUAGES.join(', ')}`],
@@ -212,5 +217,16 @@ describe('the platinum medal', () => {
     const { celebrations } = await import('../../../game/recorder.ts');
     const won = { before: 1, after: 1, coderBefore: 1, coderAfter: 1, streakDay: false, medals: ['The Whole Sky (platinum)'] };
     expect(celebrations(won, { title: 'Spark', streak: 0 })).toEqual(['CELEBRATE, THE PLATINUM MEDAL: every other medal has been won']);
+  });
+});
+
+describe('the whole history (shyden-labs/hands-on#64)', () => {
+  it('keeps every answer, in the log and in what the page is given, however long it grows', () => {
+    const log = Array.from({ length: 100 }, (_, i) => code({ title: `Answer ${i + 1}` }));
+    const p = player(log);
+    p.run();
+    expect(JSON.parse(p.read('log.json'))).toHaveLength(100);
+    const { entries } = shown(p.read('index.html')) as { entries: { title: string }[] };
+    expect(entries.map((entry) => entry.title)).toEqual(log.map((entry) => entry.title));
   });
 });

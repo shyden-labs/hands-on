@@ -23,12 +23,16 @@ export const answer = (project: string, title: string, over: Partial<Entry> = {}
   ...over,
 });
 
-/** A player who got six right in two projects today: 10 + 10 + 10 + 21 + 22 + 22 XP, so a combo of six. */
+/**
+ * A player who got six right in two projects today: 10 + 10 + 10 + 21 + 22 + 22 XP, so a combo of six; then, at
+ * difficulty 3, one check question right (+3 XP) and one wrong (no XP, and no miss).
+ */
 export const TODAY = {
   day: Date.parse('2026-12-14T00:00Z') / 86_400_000,
   projects: ['demo', 'other'],
   titles: ['One', 'Two', 'Three', 'Four'],
-  xp: 95,
+  xp: 98,
+  checks: ['What does await do?', 'Which type comes back?'],
   combo: 6,
   bonus: 12,
 };
@@ -36,6 +40,10 @@ const LOG = [
   ...TODAY.titles.map((title) => answer('demo', title)),
   answer('other', 'Five', { language: 'CSS' }),
   answer('other', 'Six', { language: 'CSS' }),
+];
+const CHECKS = [
+  answer('other', TODAY.checks[0] ?? '', { kind: 'check' }),
+  answer('other', TODAY.checks[1] ?? '', { kind: 'check', ok: false }),
 ];
 
 /** Builds the real page for a player with this log, as the recorder builds it. */
@@ -62,7 +70,8 @@ export const test = base.extend<{ rightToday: number; owner: boolean; story: Sto
   owner: [false, { option: true }],
   story: [{ log: [], suspended: [] }, { option: true }],
   player: async ({ page, rightToday, owner, story }, use) => {
-    const today = rightToday === LOG.length ? LOG : Array.from({ length: rightToday }, (_, i) => answer('demo', `Piece ${i + 1}`));
+    const today =
+      rightToday === LOG.length ? [...LOG, ...CHECKS] : Array.from({ length: rightToday }, (_, i) => answer('demo', `Piece ${i + 1}`));
     const log = story.log.length ? story.log : today;
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
@@ -79,9 +88,12 @@ export const test = base.extend<{ rightToday: number; owner: boolean; story: Sto
 });
 export const { expect } = test;
 
-/** How strongly some text stands out from what is behind it, as WCAG measures it. */
-export async function contrast(text: Locator): Promise<number> {
-  const colours = await text.evaluate((el) => {
+/**
+ * How strongly some text stands out from what is behind it, as WCAG measures it; with `edge`, how strongly an
+ * element's top border stands out from what is around the element (WCAG 1.4.11).
+ */
+export async function contrast(text: Locator, edge = false): Promise<number> {
+  const colours = await text.evaluate((el, edge) => {
     const read = (colour: string) => {
       const canvas = Object.assign(document.createElement('canvas'), { width: 1, height: 1 });
       const paint = canvas.getContext('2d');
@@ -90,10 +102,12 @@ export async function contrast(text: Locator): Promise<number> {
       paint.fillRect(0, 0, 1, 1);
       return [...paint.getImageData(0, 0, 1, 1).data];
     };
-    let behind = read(getComputedStyle(el).backgroundColor);
-    for (let up = el.parentElement; up && !behind[3]; up = up.parentElement) behind = read(getComputedStyle(up).backgroundColor);
-    return [read(getComputedStyle(el).color), behind];
-  });
+    const from = edge ? el.parentElement : el;
+    let behind = from ? read(getComputedStyle(from).backgroundColor) : [0, 0, 0, 0];
+    for (let up = from?.parentElement; up && !behind[3]; up = up.parentElement) behind = read(getComputedStyle(up).backgroundColor);
+    const style = getComputedStyle(el);
+    return [read(edge ? style.borderTopColor : style.color), behind];
+  }, edge);
   const light = colours.map((rgba) => {
     const [r = 0, g = 0, b = 0] = rgba.slice(0, 3).map((v) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
     return 0.2126 * r + 0.7152 * g + 0.0722 * b;

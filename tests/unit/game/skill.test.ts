@@ -53,3 +53,23 @@ it('keeps the rules a hand-over needs: a failing test first, one marker, checks 
 it('names the medal metals', () => {
   for (const metal of ['bronze', 'silver', 'gold', 'platinum']) expect(body).toContain(metal);
 });
+it('teaches the technical side before and after each piece, fading with difficulty', () => {
+  expect(body).toContain('> **How it works:**');
+  expect(body).toContain('- Technically:');
+  expect(body).toContain('Difficulties 1 to 10: every name, keyword and type');
+  expect(body).toContain('defined the first time it appears');
+  expect(body).toContain('Difficulties 11 to 25: only what is new to the player');
+  expect(body).toContain('Difficulties 26 and up: only new concepts');
+  expect(body).toContain('never reveals a hidden piece');
+});
+it('explains a wrong answer in plain words, then technically, with a hint and never the fix', () => {
+  expect(body).toContain('what the code actually does');
+  expect(body).toContain('the concept it misses');
+  expect(body).toContain('a hint, never the answer');
+});
+it('offers one optional check question after a right piece, with a small bonus and no penalty', () => {
+  expect(body).toContain('"kind":"check"');
+  expect(body).toContain('a tenth of a right piece at the difficulty');
+  expect(body).toContain('never a penalty');
+  expect(body).toContain('one short question');
+});

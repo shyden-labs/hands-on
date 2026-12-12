@@ -22,6 +22,12 @@ it('adds the XP of a step run by hand to the day, as neither right nor missed', 
   expect([total.right, total.missed, total.xp]).toEqual([1, 0, 15]);
 });
 
+it('adds the XP of a check question to the day, as neither right nor missed', () => {
+  const check = (ok: boolean) => code({ kind: 'check', ok });
+  const { total } = dayDetail(progress([right, check(true), check(false)]).entries);
+  expect([total.right, total.missed, total.xp]).toEqual([1, 0, 11]);
+});
+
 it("lists each project's pieces, languages and skills, and what was won", () => {
   const piece = (over: Parameters<typeof code>[0]) => code({ language: 'JavaScript', topics: ['tests'], ...over });
   const log = [

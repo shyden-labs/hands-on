@@ -35,6 +35,8 @@ export const DAY_TARGET = 3;
 /** Right answers in a row add 2% XP each, up to 20%, counting from this moment. */
 const COMBO_FROM = '2026-12-11T15:30';
 export const dayNumber = (date: string): number => Date.parse(`${date.slice(0, 10)}T00:00Z`) / 86_400_000;
+/** The weekday of a day number, Sunday 0: day 0, 1 January 1970, was a Thursday. */
+const weekdayOf = (n: number): number => (((n + 4) % 7) + 7) % 7;
 
 /** Right answers on each day, and suspended days with why: both by day number. */
 export type Days = Record<number, number>;
@@ -97,21 +99,49 @@ const comboBonus = (combo: number) => Math.min(combo, 10) * 2;
 const add = (counts: Record<string, number>, key: string | number) => (counts[key] = (counts[key] ?? 0) + 1);
 
 /** Everything the page shows, from the log, oldest entry first. */
-/**
- * Every medal still to win, in the list's order: each rising card as one group whose steps are won in turn, and every
- * other medal as a group of its own. Looking only at each group's next step keeps working out the medals quick.
- */
-function lockedGroups(): { steps: Medal[]; next: number }[] {
-  const groups: { steps: Medal[]; next: number }[] = [];
-  for (const medal of ACHIEVEMENTS) {
-    const last = groups.at(-1);
-    if (medal.rising && last?.steps[0]?.rising && last.steps[0].card === medal.card) last.steps.push(medal);
-    else groups.push({ steps: [medal], next: 0 });
-  }
-  return groups;
+/** A rising card's steps, won in turn, or one other medal on its own; `next` is the first step still to win. */
+interface Group {
+  steps: Medal[];
+  next: number;
 }
+/**
+ * Every medal still to win, by the tally it reads, in the list's order: each rising card as one group whose steps are
+ * won in turn, and every other medal as a group of its own. Looking only at each group's next step, and only once its
+ * tally has changed, keeps working out the medals quick.
+ */
+function lockedGroups(): Map<keyof Tally, Group[]> {
+  const byTally = new Map<keyof Tally, Group[]>();
+  let last: Group | undefined;
+  for (const medal of ACHIEVEMENTS) {
+    if (medal.rising && last?.steps[0]?.rising && last.steps[0].card === medal.card) {
+      last.steps.push(medal);
+      continue;
+    }
+    last = { steps: [medal], next: 0 };
+    byTally.set(medal.tally, [...(byTally.get(medal.tally) ?? []), last]);
+  }
+  return byTally;
+}
+/** A mark that changes whenever a set or record tally does: they only grow, so a set's size and a record's total do. */
+const markOf = (value: Set<unknown> | Record<string, number>): number => {
+  if (value instanceof Set) return value.size;
+  let total = 0;
+  for (const n of Object.values(value)) total += n;
+  return total;
+};
+/** The mark of a tally not looked at yet. */
+const UNSEEN = Symbol('unseen');
 
 export function progress(log: Entry[], held: Held = {}) {
+  /** Each day's number, worked out once, as a log holds many answers a day. */
+  const dayNumbers = new Map<string, number>();
+  const dayNo = (day: string): number => {
+    const known = dayNumbers.get(day);
+    if (known !== undefined) return known;
+    const n = dayNumber(day);
+    dayNumbers.set(day, n);
+    return n;
+  };
   const m: Tally = {
     wins: 0,
     xp: 0,
@@ -176,7 +206,12 @@ export function progress(log: Entry[], held: Held = {}) {
   const days: Days = {};
   const on = new Map<string, string>();
   // Only what has not been won yet is looked at again: on a rising card, only its lowest step still locked.
-  let locked = lockedGroups();
+  // With each tally, its mark when its medals were last looked at.
+  let locked = [...lockedGroups()].map(([tally, groups]): { tally: keyof Tally; groups: Group[]; mark: unknown } => ({
+    tally,
+    groups,
+    mark: UNSEEN,
+  }));
   let secret = HIDDEN;
   let level = 1;
   let here = 0;
@@ -290,9 +325,9 @@ export function progress(log: Entry[], held: Held = {}) {
     m.years = Math.max(m.years, Number(day.slice(0, 4)) - Number(firstDay.slice(0, 4)) - past);
     m.seasons.add(Math.floor(((date.getUTCMonth() + 1) % 12) / 3));
     if (lastDay) {
-      m.longestBreak = Math.max(m.longestBreak, dayNumber(day) - dayNumber(lastDay) - 1);
-      facts['gap'] = dayNumber(day) - dayNumber(lastDay);
-      facts['dayBefore'] = days[dayNumber(lastDay)];
+      m.longestBreak = Math.max(m.longestBreak, dayNo(day) - dayNo(lastDay) - 1);
+      facts['gap'] = dayNo(day) - dayNo(lastDay);
+      facts['dayBefore'] = days[dayNo(lastDay)];
     }
     today = 0;
     lastDay = day;
@@ -300,10 +335,9 @@ export function progress(log: Entry[], held: Held = {}) {
 
   /** Counts when one right answer came. */
   const countWhen = (e: Entry, day: string) => {
-    const date = new Date(`${day}T00:00Z`);
     const hour = Number(e.at.slice(11, 13));
-    const weekday = date.getUTCDay();
-    const n = dayNumber(day);
+    const n = dayNo(day);
+    const weekday = weekdayOf(n);
     m.bestDay = Math.max(m.bestDay, ++today);
     days[n] = today;
     langToday.add(e.language);
@@ -317,7 +351,7 @@ export function progress(log: Entry[], held: Held = {}) {
     m.times.add(e.at.slice(11, 16));
     for (const [id, , , within] of HOURS) if (within(hour)) m.hours.add(id);
     m.weekdays.add(weekday);
-    m.months.add(date.getUTCMonth());
+    m.months.add(Number(day.slice(5, 7)) - 1);
     m.dates.add(day.slice(5));
     m.friday13 ||= weekday === 5 && day.endsWith('-13');
     m.weekends += Number(today === 1 && weekday === 0 && Boolean(days[n - 1]));
@@ -325,7 +359,7 @@ export function progress(log: Entry[], held: Held = {}) {
 
   /** Gathers the facts of one right answer that the hidden medals may ask about. */
   const gather = (e: Entry, day: string, facts: Facts) => {
-    const minute = Date.parse(`${e.at.slice(0, 16)}Z`) / 60_000;
+    const minute = dayNo(day) * 1440 + Number(e.at.slice(11, 13)) * 60 + Number(e.at.slice(14, 16));
     const sameLines = add(lineCounts, String(e.lines));
     first ||= day;
     recent.push(e.language);
@@ -334,7 +368,7 @@ export function progress(log: Entry[], held: Held = {}) {
     Object.assign(facts, {
       clock: e.at.slice(11, 16),
       hour: Number(e.at.slice(11, 13)),
-      weekday: new Date(`${day}T00:00Z`).getUTCDay(),
+      weekday: weekdayOf(dayNo(day)),
       date: day.slice(5),
       today,
       missesToday,
@@ -362,7 +396,7 @@ export function progress(log: Entry[], held: Held = {}) {
   /** Counts a day whose target has just been met. */
   const meetTarget = (day: string) => {
     const date = new Date(`${day}T00:00Z`);
-    const n = dayNumber(day);
+    const n = dayNo(day);
     const dom = date.getUTCDate();
     const hit = (d: number) => (days[d] ?? 0) >= DAY_TARGET;
     const allHit = (length: number) => Array.from({ length }, (_, k) => n - k).every(hit);
@@ -433,6 +467,8 @@ export function progress(log: Entry[], held: Held = {}) {
   /** The XP one entry earns. A combo adds to it, and only ever to an answer that was not shown. */
   const earn = (e: Entry): number => {
     if (e.kind === 'action') return e.ok ? 5 : 0;
+    // A tenth of a right piece at this difficulty: a small bonus, and nothing lost when wrong.
+    if (e.kind === 'check') return e.ok ? level : 0;
     const counts = e.at >= COMBO_FROM;
     const bonus = counts && !e.given ? comboBonus(combo) : 0;
     const base = e.given ? 1 : 10;
@@ -440,25 +476,47 @@ export function progress(log: Entry[], held: Held = {}) {
     return e.ok ? Math.round(base * level * (1 + bonus / 100)) : 0;
   };
 
+  /** Notes the hidden medals these facts find. */
+  const find = (facts: Facts) => {
+    const before = m.found.size;
+    for (const { when } of secret) if (holds(when, facts)) m.found.add(when);
+    if (m.found.size > before) secret = secret.filter(({ when }) => !m.found.has(when));
+  };
+  /**
+   * The medals now won, among those whose tally has changed since they were last looked at. They come grouped by tally,
+   * in the order each tally first appears in the list. For every answer of a 36,243-answer log this was compared and
+   * found to be the list's order, as before (shyden-labs/hands-on#61).
+   */
+  const look = (): Medal[] => {
+    const won: Medal[] = [];
+    let done = false;
+    for (const still of locked) {
+      const value = m[still.tally];
+      const mark = typeof value === 'object' ? markOf(value) : value;
+      if (mark === still.mark) continue;
+      still.mark = mark;
+      const before = won.length;
+      for (const group of still.groups)
+        for (let next = group.steps[group.next]; next && next.read(m) >= next.goal; next = group.steps[++group.next]) won.push(next);
+      if (won.length > before) still.groups = still.groups.filter((group) => group.next < group.steps.length);
+      done ||= !still.groups.length;
+    }
+    // A tally with every medal won is not looked at again.
+    if (done) locked = locked.filter((still) => still.groups.length);
+    return won;
+  };
+
   /** The medals won by what has just been counted. */
   const award = (day: string, facts: Facts): typeof ACHIEVEMENTS => {
-    const find = () => {
-      for (const { when } of secret) if (holds(when, facts)) m.found.add(when);
-      secret = secret.filter(({ when }) => !m.found.has(when));
-    };
-    find();
+    find(facts);
     // Collecting medals earns medals, so look again until nothing more unlocks.
     const earned: typeof ACHIEVEMENTS = [];
-    for (let more = ACHIEVEMENTS; more.length;) {
-      more = [];
-      for (const group of locked)
-        for (let next = group.steps[group.next]; next && next.read(m) >= next.goal; next = group.steps[++group.next]) more.push(next);
+    for (let more = look(); more.length; more = look()) {
       for (const a of more) on.set(a.id, day);
-      if (more.length) locked = locked.filter((group) => group.next < group.steps.length);
       earned.push(...more);
       m.unlocked = on.size;
       facts['earned'] = earned.length;
-      find();
+      find(facts);
       m.badges = BADGES.filter((b) => on.has(b.needs)).length;
     }
     return earned;
@@ -468,8 +526,41 @@ export function progress(log: Entry[], held: Held = {}) {
     const before = level;
     const coderBefore = m.coder;
     const day = e.at.slice(0, 10);
-    const coded = e.kind !== 'action';
-    const facts: Facts = { right: coded ? e.ok : undefined, from: before };
+    const coded = e.kind === 'code';
+    // Every fact is set here, unknown until counted, so each answer's facts keep one shape: a fact left undefined holds
+    // nothing (holds in hidden.ts), as one never set would.
+    const facts: Facts = {
+      right: coded ? e.ok : undefined,
+      from: before,
+      gap: undefined,
+      dayBefore: undefined,
+      clock: undefined,
+      hour: undefined,
+      weekday: undefined,
+      date: undefined,
+      today: undefined,
+      missesToday: undefined,
+      missRun: undefined,
+      run: undefined,
+      wins: undefined,
+      lines: undefined,
+      sameLines: undefined,
+      blanks: undefined,
+      topics: undefined,
+      mix5: undefined,
+      mix10: undefined,
+      earliest: undefined,
+      latest: undefined,
+      sinceLast: undefined,
+      kept: undefined,
+      years: undefined,
+      to: undefined,
+      best: undefined,
+      xp: undefined,
+      xpTotal: undefined,
+      moves: undefined,
+      earned: undefined,
+    };
     if (day !== entryDay) {
       entryDay = day;
       moved = new Set();
@@ -480,10 +571,11 @@ export function progress(log: Entry[], held: Held = {}) {
     }
     const xp = earn(e);
     m.xp += xp;
-    m.coder = coderAt(m.xp).n;
+    // XP never drops, so the coder level only climbs from where it is.
+    while (coderStart(m.coder + 1) <= m.xp) m.coder++;
     const streakDay = coded && e.ok && win(e, day, facts);
     if (coded && !e.ok) miss(day);
-    if (!coded && e.ok) m.actions++;
+    if (e.kind === 'action' && e.ok) m.actions++;
     if (coded && level !== before) moved.add(Math.sign(level - before));
     Object.assign(facts, { to: level, best: m.bestLevel, xp, xpTotal: m.xp, moves: moved.size, earned: 0 });
     const earned = award(day, facts);

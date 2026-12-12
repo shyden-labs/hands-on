@@ -10,6 +10,18 @@ test('the page fits every width, its text stays readable, and the combo shows', 
       await expect(combo.locator('b')).toHaveText(String(TODAY.combo));
       await expect(combo.locator('small')).toContainText(`Combo, +${TODAY.bonus}% XP next`);
       await expect(player.locator('#levels')).toContainText(/2%.*20%/s);
+      // A check question says so beside its project, and keeps the XP column short enough for every width.
+      const recent = player.locator('#log li');
+      const rightCheck = recent.filter({ hasText: TODAY.checks[0] ?? '' });
+      await expect(rightCheck.locator('div span')).toContainText('Check question');
+      await expect(rightCheck.locator('.gain')).toHaveText('+3 XP');
+      const wrongCheck = recent.filter({ hasText: TODAY.checks[1] ?? '' });
+      await expect(wrongCheck.locator('div span')).toContainText('Check question');
+      await expect(wrongCheck.locator('.gain')).toHaveText('No XP');
+      await expect(wrongCheck.locator('.miss')).toHaveCount(0);
+      await expect(player.locator('#levels')).toContainText(
+        'The optional check question after a right answer earns its difficulty in XP, a tenth of the answer, and a wrong one costs nothing.',
+      );
       for (const part of ['b', 'small']) expect.soft(await contrast(combo.locator(part)), part).toBeGreaterThanOrEqual(4.5);
       const layout = await player.evaluate(() => {
         const boxes = [...document.querySelectorAll('.burn .flame, .burn .goal, .burn .sides > div')].map((el) => {
@@ -61,6 +73,12 @@ test('pressing a day opens its details, and the keyboard moves between days', as
       for (const title of TODAY.titles) await expect(project).toContainText(title);
       await expect(project.locator('li').first()).toContainText('09:00');
       await expect(project.locator('.learnt')).toContainText('TypeScript');
+      const other = detail.locator('.proj').nth(1);
+      await other.locator('summary').click();
+      await expect(other.locator('li', { hasText: TODAY.checks[0] ?? '' })).toContainText('Check question, +3 XP');
+      const wrong = other.locator('li', { hasText: TODAY.checks[1] ?? '' });
+      await expect(wrong).toContainText('Check question, no XP');
+      await expect(wrong.locator('.miss')).toHaveCount(0);
       await expect(detail.locator('.won li')).not.toHaveCount(0);
       for (const text of await detail.locator('b, small, span, h3, p').all())
         if ((await text.isVisible()) && (await text.textContent())?.trim())

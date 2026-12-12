@@ -24,6 +24,7 @@ The page above is a real, live player: Shyden.
 | `game/card.ts` | Draws the player card, `card.svg`, for READMEs. |
 | `game/setup.ts`, `setup.mjs` | Makes a fresh copy belong to its new owner. |
 | `game/update.ts`, `update.mjs` | Updates a copy to the newest version. |
+| `game/follow.ts`, `follow.mjs`, `.github/workflows/follow-releases.yml` | Brings each new release to a copy by itself. |
 | `game/store.ts` | Saves the picture and badge from the page, with the owner's GitHub key. |
 | `game/publish.ts` | Sends results to the `results` branch and has the page rebuilt. |
 | `page.html` | The progress page's template. |
@@ -38,11 +39,25 @@ Results, the profile picture and the built page are the player's own, so they ar
 
 ## Making it yours
 
+**One command does it all**, on Windows, Mac or Linux: [step-by-step instructions](docs/install.md), written for
+someone who has never used a terminal.
+
+- Windows PowerShell: `irm https://github.com/shyden-labs/hands-on/releases/latest/download/install.ps1 | iex`
+- Windows Command Prompt:
+  `powershell -ExecutionPolicy ByPass -c "irm https://github.com/shyden-labs/hands-on/releases/latest/download/install.ps1 | iex"`
+- Mac and Linux: `curl -fsSL https://github.com/shyden-labs/hands-on/releases/latest/download/install.sh | sh`
+
+It installs Node and GitHub's gh tool in `.hands-on` in your home folder (and git if there is none), signs you in to
+GitHub, makes your own public copy in `hands-on`, and runs the steps below for you.
+
+Or, by hand:
+
 1. Press **Use this template** on GitHub, make the copy public, and clone it.
 2. Sign in to GitHub's command line tool (`gh auth login`).
-3. Run `npm ci && npm run setup`, and answer its questions: the name the page shows, what the AI calls you and your
-   pronouns, which coding AI you use, how hands-on to be by default, and when to be notified. The answers about the AI
-   stay on your machine, in `choices.json`, and are never published.
+3. Run `npm ci && npm run setup`, and answer its two questions: the name the page shows and which coding AI you use.
+   Everything else starts with a default; change any of it later with `npm run settings` (what the AI calls you and
+   your pronouns, how hands-on to be by default, notifications and the sound). The answers about the AI stay on your
+   machine, in `choices.json`, and are never published.
 4. The wizard tells your AI to use Hands-On at the start of every session, in its own instructions file (Claude Code,
    OpenAI Codex, Gemini CLI, GitHub Copilot or Cursor). For any other AI, it prints the line to add yourself.
 5. For Claude Code, it also installs the Hands-On hooks in `~/.claude/settings.json`, keeping any already there: one
@@ -56,7 +71,11 @@ To change the picture or the badge worn, open the page with `#edit` at the end o
 [GitHub key](https://github.com/settings/personal-access-tokens/new?name=hands-on&contents=write): give it this repository
 only, with Contents set to read and write. The browser keeps it, and the change shows at once.
 
-To move the copy to the newest version later, run `npm run update`. It keeps the results, picture and settings, and
+New versions arrive by themselves: once a day the copy looks for a newer approved release and opens a pull request
+for it, which merges itself once the copy's checks pass. The setup makes the token that needs (one repository;
+Contents, Pull requests and Workflows) and the rule on `main` that waits for the one `ready` check.
+
+To move the copy to the newest version by hand, run `npm run update`. It keeps the results, picture and settings, and
 replaces any other change made to the code; git keeps what was there before.
 
 ## Using it with an AI assistant

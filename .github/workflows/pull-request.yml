@@ -16,12 +16,17 @@ jobs:
       pull-requests: read
       id-token: write
     uses: $/.github/workflows/checks.yml
+    with:
+      # A copy has no Codecov project, so only the original uploads (shyden-labs/hands-on#66).
+      upload-coverage: ${{ github.repository == 'shyden-labs/hands-on' }}
     secrets:
       codecov-token: ${{ secrets.CODECOV_TOKEN }}
 
   # After checks: its verify job uploads the coverage report the scan reads.
   sonarcloud:
     needs: checks
+    # Shyden's Sonar project and token exist only for the original, so a copy's checks can pass without them.
+    if: github.repository == 'shyden-labs/hands-on'
     permissions:
       contents: read
       pull-requests: read
@@ -30,7 +35,7 @@ jobs:
       sonar-organization: shyden-labs
       sonar-project-key: shyden-labs_hands-on
       # Every tracked path but the tests is code, so the two sets are disjoint with nothing excluded.
-      sonar-sources: .github,docker,docs,game,scripts,workers,page.html,record.mjs,setup.mjs,skills,update.mjs,eslint.config.js,vitest.unit.config.ts
+      sonar-sources: .github,docker,docs,game,scripts,workers,install.sh,install.ps1,page.html,follow.mjs,record.mjs,setup.mjs,skills,update.mjs,eslint.config.js,vitest.unit.config.ts
       sonar-tests: tests
     secrets:
       sonar-token: ${{ secrets.SONAR_TOKEN }}
@@ -40,6 +45,12 @@ jobs:
     permissions:
       contents: read
     uses: $/.github/workflows/browser.yml
+
+  # The one install command, from scratch on Windows, macOS and five Linux systems.
+  install:
+    permissions:
+      contents: read
+    uses: $/.github/workflows/install.yml
 
   # GitHub's checker and shellcheck, zizmor and the lockfile check, on every workflow and action.
   workflow-lint:
@@ -53,3 +64,39 @@ jobs:
       contents: write # the squash merge, when auto-merge fires
       pull-requests: write # turning auto-merge on
     uses: $/.github/workflows/dependabot-automerge.yml
+
+  # The one check a copy's main requires: every job above passed. A copy's ruleset names only this, so a release
+  # that renames a job never blocks a copy's updates (shyden-labs/hands-on#66). SonarCloud runs only in the original,
+  # and the Dependabot job only on Dependabot's pull requests, so those two may be skipped.
+  ready:
+    needs: [checks, sonarcloud, browser, install, workflow-lint, dependabot-automerge]
+    if: always()
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Read the exact Node version
+        id: node
+        env:
+          NODE_VERSION_FILE: docker/node/Dockerfile
+        run: |
+          version="$(sed -nE 's/^FROM node:([0-9]+\.[0-9]+\.[0-9]+)$/\1/p' "$NODE_VERSION_FILE")"
+          if [ -z "$version" ]; then
+            echo "::error file=$NODE_VERSION_FILE::No line 'FROM node:<major>.<minor>.<patch>' in $NODE_VERSION_FILE"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v7.2.0
+        timeout-minutes: 5
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+          package-manager-cache: false
+      - name: Every check passed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          MAY_SKIP: sonarcloud dependabot-automerge
+        run: node scripts/ready.ts

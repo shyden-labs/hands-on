@@ -1,7 +1,8 @@
 /** One result in the log. `at` is the player's local time, YYYY-MM-DDTHH:MM. */
 export interface Entry {
   at: string;
-  kind: 'code' | 'action';
+  /** A piece of code, a step run by hand, or the optional check question after a right piece. */
+  kind: 'code' | 'action' | 'check';
   ok: boolean;
   project: string;
   title: string;
@@ -121,5 +122,7 @@ export interface Medal {
   hidden?: boolean;
   /** On a card whose steps all count one thing, in rising goals: a step can only be won after the one before it. */
   rising?: boolean;
+  /** The one tally `read` looks at: a medal is looked at again only once that tally has changed. */
+  tally: keyof Tally;
   read: (m: Tally) => number;
 }
