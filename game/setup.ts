@@ -1,7 +1,10 @@
 // The setup wizard's steps: makes a fresh copy of this repository belong to its new owner.
 
 import { installClaudeCode } from './hooks.ts';
+import { Buffer } from 'node:buffer';
 import { execFileSync } from 'node:child_process';
+import { join } from 'node:path';
+import { DEPENDABOT, withoutVersionUpdates } from './dependabot.ts';
 import { isOriginal, liveVersion } from './update.ts';
 
 /**
@@ -130,6 +133,26 @@ const RULESET = {
     },
   ],
 };
+
+/**
+ * Turns off Dependabot's version updates in the copy, which takes new versions from each release instead
+ * (shyden-labs/hands-on#98). The change goes through GitHub, so it needs no git name on the player's machine, and comes
+ * before main is protected; the copy's folder is then brought level with it.
+ */
+function turnOffVersionUpdates({ read, root, run }: Wizard): void {
+  const settings = read(join(root, DEPENDABOT));
+  const quiet = withoutVersionUpdates(settings);
+  if (quiet === settings) return;
+  const path = `repos/{owner}/{repo}/contents/${DEPENDABOT}`;
+  const sha = run('gh', ['api', path, '--jq', '.sha']).trim();
+  const change = {
+    message: 'chore: no Dependabot version updates in a copy (Refs shyden-labs/hands-on#98)',
+    content: Buffer.from(quiet).toString('base64'),
+    sha,
+  };
+  run('gh', ['api', '--method', 'PUT', path, '--input', '-'], JSON.stringify(change));
+  run('git', ['pull', '--ff-only']);
+}
 
 /** Turns on auto-merge, and protects main so an update merges only once its checks pass. */
 function letUpdatesMerge({ run }: Wizard): void {
@@ -295,6 +318,12 @@ export async function setUp(wizard: Wizard): Promise<boolean> {
       'Turning on GitHub Pages',
       () => {
         turnOnPages(wizard);
+      },
+    ],
+    [
+      "Turning off Dependabot's version updates, which each release brings instead",
+      () => {
+        turnOffVersionUpdates(wizard);
       },
     ],
     [

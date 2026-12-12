@@ -1,10 +1,16 @@
 // Updates a copy of this repository to the newest version. A copy made from a template shares no history with the
 // original, so the code is replaced whole. The player's results, picture and settings are in files git ignores, so they stay.
 
+import { DEPENDABOT, withoutVersionUpdates } from './dependabot.ts';
+
 export interface Tools {
   say: (line: string) => void;
   /** Runs a command, and throws what it said if it fails. */
   run: (command: string, args: string[]) => string;
+  /** Reads a file in the copy, by its path there: empty when there is none. */
+  read: (path: string) => string;
+  /** Writes a file in the copy, by its path there. */
+  save: (path: string, text: string) => void;
 }
 
 const ORIGINAL = 'https://github.com/shyden-labs/hands-on';
@@ -21,10 +27,15 @@ export function liveVersion(run: Tools['run']): string {
   return version;
 }
 
-/** Replaces the code with that release's, whole, ready to commit. Files git ignores are left as they are. */
-export function takeVersion(run: Tools['run'], version: string): void {
+/**
+ * Replaces the code with that release's, whole, ready to commit. Files git ignores are left as they are. The copy keeps
+ * Dependabot's version updates off (shyden-labs/hands-on#98).
+ */
+export function takeVersion({ run, read, save }: Tools, version: string): void {
   run('git', ['fetch', '--depth', '1', ORIGINAL, `refs/tags/${version}`]);
   run('git', ['read-tree', '--reset', '-u', 'FETCH_HEAD']);
+  save(DEPENDABOT, withoutVersionUpdates(read(DEPENDABOT)));
+  run('git', ['add', DEPENDABOT]);
 }
 
 /** Why this copy cannot be updated, if it cannot. */
@@ -43,11 +54,12 @@ function unchanged(run: Tools['run']): boolean {
   }
 }
 
-function replaceCode({ say, run }: Tools): void {
+function replaceCode(tools: Tools): void {
+  const { say, run } = tools;
   const no = refusal(run);
   if (no) throw new Error(no);
   const version = liveVersion(run);
-  takeVersion(run, version);
+  takeVersion(tools, version);
   if (unchanged(run)) {
     say(`Already at ${version}, the newest version.`);
     return;

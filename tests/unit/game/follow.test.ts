@@ -7,6 +7,8 @@ const BODY = 'The newest Hands-On release. It merges by itself once the checks p
 function day(replies: Record<string, string | Error> = {}, env: Record<string, string | undefined> = { HANDS_ON_UPDATE_TOKEN: 'secret' }) {
   const ran: string[] = [];
   const said: string[] = [];
+  // The copy's files the update reads and writes, by path in the copy.
+  const files: Record<string, string> = { '.github/dependabot.yml': "  - package-ecosystem: 'npm'\n    open-pull-requests-limit: 10\n" };
   const answers: Record<string, string | Error> = {
     'git remote': 'https://github.com/ada/hands-on.git\n',
     'gh release view --repo': 'v0.11.0\n',
@@ -18,6 +20,8 @@ function day(replies: Record<string, string | Error> = {}, env: Record<string, s
   const worked = follow({
     env,
     say: (line) => void said.push(line),
+    read: (path) => files[path] ?? '',
+    save: (path, text) => void (files[path] = text),
     run: (command, args) => {
       const call = [command, ...args].join(' ');
       ran.push(call);
@@ -26,7 +30,7 @@ function day(replies: Record<string, string | Error> = {}, env: Record<string, s
       return answer;
     },
   });
-  return { worked, ran, said };
+  return { worked, ran, said, files };
 }
 
 const OPENS = [
@@ -54,14 +58,17 @@ describe("a copy's daily look for a newer release", () => {
   });
 
   it('opens one pull request that merges itself once the checks pass', () => {
-    const { worked, ran, said } = day();
+    const { worked, ran, said, files } = day();
     expect(worked).toBe(true);
+    // A copy runs no Dependabot version updates (shyden-labs/hands-on#98).
+    expect(files['.github/dependabot.yml']).toBe("  - package-ecosystem: 'npm'\n    open-pull-requests-limit: 0\n");
     expect(ran.slice(3)).toEqual([
       'gh pr list --head update/v0.11.0 --state all --json state',
       'git ls-remote --heads origin update/v0.11.0',
       'git switch --create update/v0.11.0',
       'git fetch --depth 1 https://github.com/shyden-labs/hands-on refs/tags/v0.11.0',
       'git read-tree --reset -u FETCH_HEAD',
+      'git add .github/dependabot.yml',
       'git commit --message chore: update to v0.11.0 (Refs shyden-labs/hands-on#66)',
       'git push origin update/v0.11.0',
       ...OPENS,

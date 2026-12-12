@@ -5,6 +5,8 @@ import { update } from '../../../game/update.ts';
 function copy(replies: Record<string, string | Error> = {}) {
   const ran: string[] = [];
   const said: string[] = [];
+  // The copy's files the update reads and writes, by path in the copy.
+  const files: Record<string, string> = { '.github/dependabot.yml': "  - package-ecosystem: 'npm'\n    open-pull-requests-limit: 10\n" };
   const answers = {
     'git remote': 'https://github.com/ada/my-game.git\n',
     'gh release view': 'v0.10.0\n',
@@ -13,6 +15,8 @@ function copy(replies: Record<string, string | Error> = {}) {
   };
   const worked = update({
     say: (line) => void said.push(line),
+    read: (path) => files[path] ?? '',
+    save: (path, text) => void (files[path] = text),
     run: (command, args) => {
       const call = [command, ...args].join(' ');
       ran.push(call);
@@ -21,19 +25,22 @@ function copy(replies: Record<string, string | Error> = {}) {
       return answer;
     },
   });
-  return { worked, ran, said };
+  return { worked, ran, said, files };
 }
 
 describe('updating a copy', () => {
   it('replaces the code with the newest approved version, as one commit, and has the page rebuilt from it', () => {
-    const { worked, ran, said } = copy();
+    const { worked, ran, said, files } = copy();
     expect(worked).toBe(true);
+    // A copy runs no Dependabot version updates (shyden-labs/hands-on#98).
+    expect(files['.github/dependabot.yml']).toBe("  - package-ecosystem: 'npm'\n    open-pull-requests-limit: 0\n");
     expect(ran).toEqual([
       'git remote get-url origin',
       'git status --porcelain',
       'gh release view --repo shyden-labs/hands-on --json tagName --jq .tagName',
       'git fetch --depth 1 https://github.com/shyden-labs/hands-on refs/tags/v0.10.0',
       'git read-tree --reset -u FETCH_HEAD',
+      'git add .github/dependabot.yml',
       'git diff --cached --quiet HEAD',
       'git commit --message Update to v0.10.0',
       'git push origin HEAD',
