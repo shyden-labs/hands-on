@@ -10,7 +10,7 @@ import type { Entry } from '../../game/types.ts';
 export const WIDTHS = [320, 375, 768, 1440];
 const NOW = new Date('2026-12-14T10:30:00Z');
 
-export const answer = (project: string, title: string, over: Partial<Entry> = {}): Entry => ({
+const answer = (project: string, title: string, over: Partial<Entry> = {}): Entry => ({
   at: '2026-12-14T09:00',
   kind: 'code',
   ok: true,
@@ -48,14 +48,15 @@ function build(log: Entry[]): string {
 }
 
 /**
- * The page, open, at the moment it was built. Nothing outside this machine is fetched, and no script may fail. `log` is
- * the player's results (six right today unless a test says otherwise); `owner` puts the owner's saved key in the
- * browser, as signing in on the page does.
+ * The page, open, at the moment it was built. Nothing outside this machine is fetched, and no script may fail.
+ * `rightToday` is how many the player got right today (six unless a test says otherwise; fewer means only those, in one
+ * project); `owner` puts the owner's saved key in the browser, as signing in on the page does.
  */
-export const test = base.extend<{ log: Entry[]; owner: boolean; player: Page }>({
-  log: [LOG, { option: true }],
+export const test = base.extend<{ rightToday: number; owner: boolean; player: Page }>({
+  rightToday: [LOG.length, { option: true }],
   owner: [false, { option: true }],
-  player: async ({ page, log, owner }, use) => {
+  player: async ({ page, rightToday, owner }, use) => {
+    const log = rightToday === LOG.length ? LOG : Array.from({ length: rightToday }, (_, i) => answer('demo', `Piece ${i + 1}`));
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
     await page.route(/^https?:/, (route) => route.abort());

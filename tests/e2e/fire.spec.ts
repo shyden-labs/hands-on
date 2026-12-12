@@ -1,6 +1,6 @@
 // Today's fire: it grows with each right answer, and until it is lit the page says so loudly (shyden-labs/hands-on#35).
 import type { Page } from '@playwright/test';
-import { answer, contrast, expect, test, WIDTHS } from './player.ts';
+import { contrast, expect, test, WIDTHS } from './player.ts';
 
 /** Opens the page again at another moment, as a visitor would. */
 async function at(player: Page, when: string): Promise<void> {
@@ -41,7 +41,7 @@ for (const [right, fire] of [
   [2, 'a small flame'],
 ] as const) {
   test.describe(`${right} right today`, () => {
-    test.use({ log: Array.from({ length: right }, (_, i) => answer('demo', `Piece ${i + 1}`)) });
+    test.use({ rightToday: right });
     test(`the fire shows ${fire}, and the warning stays until it is lit`, async ({ player }) => {
       await expect(player.locator('.flame')).toHaveAttribute('data-fire', String(right));
       await expect(player.locator('#light')).toBeVisible();
