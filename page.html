@@ -1038,6 +1038,26 @@
       .more:hover {
         border-color: var(--accent);
       }
+      .cta {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        margin-top: 20px;
+        min-height: 48px;
+        padding: 0 26px;
+        border-radius: 99px;
+        background: var(--accent);
+        color: var(--bg);
+        font-weight: 700;
+        text-decoration: none;
+        transition: background-color 0.15s;
+      }
+      .cta::after {
+        content: '→' / '';
+      }
+      .cta:hover {
+        background: color-mix(in srgb, var(--accent) 85%, #000);
+      }
       .paste {
         margin-top: 28px;
       }
@@ -1838,7 +1858,7 @@
           This page is free and open source. A copy of it keeps its own levels, streak, medals and badges, and works with any AI coding
           assistant.
         </p>
-        <p><a class="more" href="https://github.com/shyden-labs/hands-on/generate">Use this template</a></p>
+        <p><a class="cta" href="https://github.com/shyden-labs/hands-on/generate">Use this template</a></p>
         <details class="paste" id="paste">
           <summary>For an AI that reads no files</summary>
           <p>
