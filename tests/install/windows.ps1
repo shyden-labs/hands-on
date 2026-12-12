@@ -9,7 +9,7 @@ $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $version = ((Get-Content (Join-Path $root 'install.ps1')) -match "^\`$NodeVersion = '" -replace "^\`$NodeVersion = '([^']+)'$", '$1')
 $python = (Get-Command python).Source
 
-function Stop-Proof([string]$Why) {
+function Exit-Proof([string]$Why) {
     Write-Error "FAILED: $Why"
     exit 1
 }
@@ -24,7 +24,7 @@ function Get-NewTerminalPath {
 }
 $env:Path = Get-NewTerminalPath
 foreach ($tool in 'git', 'node', 'gh') {
-    if (Get-Command $tool -ErrorAction SilentlyContinue) { Stop-Proof "the clean machine still has $tool" }
+    if (Get-Command $tool -ErrorAction SilentlyContinue) { Exit-Proof "the clean machine still has $tool" }
 }
 
 # The scripts and a mirror, served locally in place of the release and nodejs.org.
@@ -40,7 +40,7 @@ Set-Content (Join-Path $served "mirror\v$version\SHASUMS256.txt") $sums
 $server = Start-Process $python -ArgumentList '-m', 'http.server', '8000', '--bind', '127.0.0.1', '--directory', $served -PassThru -WindowStyle Hidden
 $ready = (Get-Date).AddSeconds(30)
 while (-not (Test-NetConnection 127.0.0.1 -Port 8000 -InformationLevel Quiet -WarningAction SilentlyContinue)) {
-    if ((Get-Date) -gt $ready) { Stop-Proof 'the local server for the scripts did not start listening on port 8000 within 30 s' }
+    if ((Get-Date) -gt $ready) { Exit-Proof 'the local server for the scripts did not start listening on port 8000 within 30 s' }
 }
 
 $url = 'http://127.0.0.1:8000/install.ps1'
@@ -60,29 +60,29 @@ try {
     $env:HANDS_ON_NODE_DIST = 'http://127.0.0.1:8000/mirror'
     $bad = Invoke-Pasted 'bad'
     Remove-Item Env:HANDS_ON_NODE_DIST
-    if ($bad.Code -eq 0) { Stop-Proof 'a download with the wrong checksum was accepted' }
-    if ($bad.Text -notmatch 'did not match') { Stop-Proof "the wrong checksum was not named: $($bad.Text)" }
-    if (Test-Path (Join-Path $HOME '.hands-on\node\node.exe')) { Stop-Proof 'the bad download was left installed' }
+    if ($bad.Code -eq 0) { Exit-Proof 'a download with the wrong checksum was accepted' }
+    if ($bad.Text -notmatch 'did not match') { Exit-Proof "the wrong checksum was not named: $($bad.Text)" }
+    if (Test-Path (Join-Path $HOME '.hands-on\node\node.exe')) { Exit-Proof 'the bad download was left installed' }
 
     # A folder called hands-on that is not a copy is never written into.
     New-Item -ItemType Directory -Force (Join-Path $HOME 'hands-on') | Out-Null
     Set-Content (Join-Path $HOME 'hands-on\mine.txt') 'mine'
     $folder = Invoke-Pasted 'folder'
-    if ($folder.Code -eq 0) { Stop-Proof 'it carried on with a hands-on folder that is not a copy' }
-    if ($folder.Text -notmatch 'Move or rename that folder') { Stop-Proof "the folder was not named: $($folder.Text)" }
+    if ($folder.Code -eq 0) { Exit-Proof 'it carried on with a hands-on folder that is not a copy' }
+    if ($folder.Text -notmatch 'Move or rename that folder') { Exit-Proof "the folder was not named: $($folder.Text)" }
     Remove-Item -Recurse (Join-Path $HOME 'hands-on')
 
     # From scratch, up to the sign-in.
     $first = Invoke-Pasted 'first'
-    if ($first.Code -ne 0) { Stop-Proof "the install stopped with an error: $($first.Text)" }
+    if ($first.Code -ne 0) { Exit-Proof "the install stopped with an error: $($first.Text)" }
 
     # A new terminal finds all four, from the install, Node at the pinned version.
     $env:Path = Get-NewTerminalPath
     $found = & node --version
-    if ($found -ne "v$version") { Stop-Proof "a new terminal finds Node $found, not v$version" }
+    if ($found -ne "v$version") { Exit-Proof "a new terminal finds Node $found, not v$version" }
     foreach ($tool in 'node', 'npm', 'gh', 'git') {
         $where = (Get-Command $tool).Source
-        if ($where -notmatch '\\\.hands-on\\') { Stop-Proof "a new terminal finds $tool at $where, not the one installed" }
+        if ($where -notmatch '\\\.hands-on\\') { Exit-Proof "a new terminal finds $tool at $where, not the one installed" }
     }
     & npm --version
     & gh --version
@@ -90,8 +90,8 @@ try {
 
     # Run again: everything already there is kept, and it still ends well.
     $again = Invoke-Pasted 'again'
-    if ($again.Code -ne 0) { Stop-Proof "the second run failed: $($again.Text)" }
-    if ($again.Text -notmatch 'already') { Stop-Proof "the second run did the work again: $($again.Text)" }
+    if ($again.Code -ne 0) { Exit-Proof "the second run failed: $($again.Text)" }
+    if ($again.Text -notmatch 'already') { Exit-Proof "the second run did the work again: $($again.Text)" }
     Write-Output "Proven in $Via."
 }
 finally {
