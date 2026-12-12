@@ -1,0 +1,266 @@
+# Hands-On's install command for Windows (shyden-labs/hands-on#67). Paste into PowerShell:
+#   irm https://github.com/shyden-labs/hands-on/releases/latest/download/install.ps1 | iex
+# or into Command Prompt:
+#   powershell -ExecutionPolicy ByPass -c "irm https://github.com/shyden-labs/hands-on/releases/latest/download/install.ps1 | iex"
+# Step-by-step help: https://github.com/shyden-labs/hands-on/blob/main/docs/install.md
+#
+# It puts Node, GitHub's gh tool and git in .hands-on in the home folder (no administrator needed), signs in to
+# GitHub, makes the person's own copy of Hands-On in hands-on and runs its setup. Run it again at any time:
+# whatever is already done is kept. Written for Windows PowerShell 5.1 and PowerShell 7 alike.
+#
+# HANDS_ON_NODE_DIST: where Node is downloaded from (a mirror of nodejs.org/dist), like nvm's NVM_NODEJS_ORG_MIRROR.
+# HANDS_ON_STOP_AT=sign-in: stop before signing in to GitHub (the automatic checks use it).
+# GITHUB_TOKEN: used, when set, to read git's newest release from GitHub's API.
+
+$NodeVersion = '26.13.1'
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+
+$script:HandsOn = @{
+    Template = 'shyden-labs/hands-on'
+    Tools    = Join-Path $HOME '.hands-on'
+    Copy     = Join-Path $HOME 'hands-on'
+    Again    = 'Check the internet connection, then run this again.'
+    Step     = 0
+}
+
+function Write-HandsOnLine([string]$Text) { [Console]::Out.WriteLine($Text) }
+
+function Write-HandsOnStep([string]$What) {
+    $script:HandsOn.Step++
+    Write-HandsOnLine ''
+    Write-HandsOnLine "Step $($script:HandsOn.Step) of 9: $What"
+}
+
+# Every failure says what went wrong and what to do next, then stops, leaving the window open.
+function Exit-HandsOn([string]$Reason, [string]$Next) {
+    Write-HandsOnLine ''
+    Write-HandsOnLine "That did not work: $Reason"
+    Write-HandsOnLine $Next
+    throw 'Hands-On was not installed.'
+}
+
+function Save-HandsOnDownload([string]$Url, [string]$Path, [string]$What) {
+    try { Invoke-WebRequest -Uri $Url -OutFile $Path -UseBasicParsing }
+    catch { Exit-HandsOn "$What could not be downloaded." $script:HandsOn.Again }
+}
+
+# A download whose checksum does not match the published one is deleted, never used.
+function Assert-HandsOnChecksum([string]$Path, [string]$Expected, [string]$Name) {
+    $actual = (Get-FileHash -Algorithm SHA256 -Path $Path).Hash.ToLowerInvariant()
+    if ($Expected -and $actual -eq $Expected.ToLowerInvariant()) { return }
+    Remove-Item -Force $Path
+    Exit-HandsOn "the download of $Name did not match its published checksum, so it was not used." "$($script:HandsOn.Again) If it happens again, the download site may be having trouble: try again later."
+}
+
+function Find-HandsOnSum([string]$List, [string]$Name) {
+    $line = Get-Content $List | Where-Object { ($_ -split '\s+\*?')[1] -eq $Name } | Select-Object -First 1
+    if ($line) { return ($line -split '\s+')[0] }
+    return ''
+}
+
+function Invoke-HandsOnChecked([string]$Reason, [string]$Next, [scriptblock]$Command) {
+    & $Command
+    if ($LASTEXITCODE -ne 0) { Exit-HandsOn $Reason $Next }
+}
+
+function Get-HandsOnArchitecture {
+    $machine = $env:PROCESSOR_ARCHITEW6432
+    if (-not $machine) { $machine = $env:PROCESSOR_ARCHITECTURE }
+    switch ($machine) {
+        'AMD64' { return @{ Node = 'x64'; Go = 'amd64'; Git = '64-bit' } }
+        'ARM64' { return @{ Node = 'arm64'; Go = 'arm64'; Git = 'arm64' } }
+        default { Exit-HandsOn "this computer's processor ($machine) is not one Node is made for." 'Hands-On needs a 64-bit Intel, AMD or ARM computer.' }
+    }
+}
+
+function Install-HandsOnNode([hashtable]$Arch, [string]$Work) {
+    Write-HandsOnStep "Installing Node $NodeVersion"
+    $folder = Join-Path $script:HandsOn.Tools 'node'
+    $marker = Join-Path $folder '.hands-on-version'
+    if ((Test-Path $marker) -and ((Get-Content $marker) -eq $NodeVersion)) {
+        Write-HandsOnLine "Node $NodeVersion is already installed."
+        return
+    }
+    $dist = $env:HANDS_ON_NODE_DIST
+    if (-not $dist) { $dist = 'https://nodejs.org/dist' }
+    $name = "node-v$NodeVersion-win-$($Arch.Node)"
+    $zip = Join-Path $Work "$name.zip"
+    $sums = Join-Path $Work 'node-sums.txt'
+    Save-HandsOnDownload "$dist/v$NodeVersion/SHASUMS256.txt" $sums "Node's checksum list"
+    Save-HandsOnDownload "$dist/v$NodeVersion/$name.zip" $zip 'Node'
+    Assert-HandsOnChecksum $zip (Find-HandsOnSum $sums "$name.zip") "$name.zip"
+    Expand-Archive -Path $zip -DestinationPath $Work -Force
+    if (Test-Path $folder) { Remove-Item -Recurse -Force $folder }
+    Move-Item (Join-Path $Work $name) $folder
+    Set-Content -Path $marker -Value $NodeVersion
+    Write-HandsOnLine "Node $NodeVersion is installed."
+}
+
+# The newest release, from where GitHub sends its "latest" link; no API call, so no API limit.
+function Get-HandsOnLatestGh {
+    $request = [Net.WebRequest]::Create('https://github.com/cli/cli/releases/latest')
+    $request.Method = 'HEAD'
+    $request.AllowAutoRedirect = $false
+    try {
+        $response = $request.GetResponse()
+        $latest = $response.Headers['Location']
+        $response.Close()
+    }
+    catch { $latest = '' }
+    if ($latest -notmatch '/v(\d+\.\d+\.\d+)$') { Exit-HandsOn 'the newest version of gh could not be found on GitHub.' $script:HandsOn.Again }
+    return $Matches[1]
+}
+
+function Install-HandsOnGh([hashtable]$Arch, [string]$Work) {
+    Write-HandsOnStep "Installing GitHub's gh tool"
+    $folder = Join-Path $script:HandsOn.Tools 'gh'
+    if (Test-Path (Join-Path $folder 'bin\gh.exe')) {
+        Write-HandsOnLine 'gh is already installed.'
+        return
+    }
+    $version = Get-HandsOnLatestGh
+    $name = "gh_${version}_windows_$($Arch.Go).zip"
+    $base = "https://github.com/cli/cli/releases/download/v$version"
+    $sums = Join-Path $Work 'gh-sums.txt'
+    Save-HandsOnDownload "$base/gh_${version}_checksums.txt" $sums "gh's checksum list"
+    Save-HandsOnDownload "$base/$name" (Join-Path $Work $name) 'gh'
+    Assert-HandsOnChecksum (Join-Path $Work $name) (Find-HandsOnSum $sums $name) $name
+    if (Test-Path $folder) { Remove-Item -Recurse -Force $folder }
+    Expand-Archive -Path (Join-Path $Work $name) -DestinationPath $folder -Force
+    if (-not (Test-Path (Join-Path $folder 'bin\gh.exe'))) {
+        Exit-HandsOn 'gh was downloaded but is not where it was expected.' 'Run this again. If it happens again, report it on the Hands-On page.'
+    }
+    Write-HandsOnLine "gh $version is installed."
+}
+
+function Install-HandsOnGit([hashtable]$Arch, [string]$Work) {
+    Write-HandsOnStep 'Checking for git'
+    $folder = Join-Path $script:HandsOn.Tools 'git'
+    if ((Test-Path (Join-Path $folder 'cmd\git.exe')) -or (Get-Command git -ErrorAction SilentlyContinue)) {
+        Write-HandsOnLine 'git is already installed.'
+        return
+    }
+    $headers = @{ 'User-Agent' = 'hands-on-installer' }
+    if ($env:GITHUB_TOKEN) { $headers['Authorization'] = "Bearer $env:GITHUB_TOKEN" }
+    try { $release = Invoke-RestMethod -Uri 'https://api.github.com/repos/git-for-windows/git/releases/latest' -Headers $headers -UseBasicParsing }
+    catch { Exit-HandsOn 'the newest version of git could not be found on GitHub.' "$($script:HandsOn.Again) If it says too many requests, wait an hour." }
+    $asset = $release.assets | Where-Object { $_.name -match "^MinGit-[\d.]+-$($Arch.Git)\.zip$" } | Select-Object -First 1
+    if (-not $asset) { Exit-HandsOn 'no git for this computer was found in the newest release.' 'Install git from git-scm.com, then run this again.' }
+    $zip = Join-Path $Work $asset.name
+    Save-HandsOnDownload $asset.browser_download_url $zip 'git'
+    Assert-HandsOnChecksum $zip ($asset.digest -replace '^sha256:', '') $asset.name
+    if (Test-Path $folder) { Remove-Item -Recurse -Force $folder }
+    Expand-Archive -Path $zip -DestinationPath $folder -Force
+    Write-HandsOnLine 'git is installed.'
+}
+
+# Puts the tools first on the user's PATH, for every new window and for this one.
+function Add-HandsOnPath {
+    Write-HandsOnStep 'Making them easy to find'
+    $tools = $script:HandsOn.Tools
+    $ours = @((Join-Path $tools 'node'), (Join-Path $tools 'gh\bin'))
+    if (Test-Path (Join-Path $tools 'git\cmd\git.exe')) { $ours += (Join-Path $tools 'git\cmd') }
+    $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+    $wanted = ($ours + @($userPath -split ';' | Where-Object { $_ -and ($ours -notcontains $_) })) -join ';'
+    if ($wanted -eq $userPath) {
+        Write-HandsOnLine 'New windows already find Node, gh and git.'
+    }
+    else {
+        [Environment]::SetEnvironmentVariable('Path', $wanted, 'User')
+        Write-HandsOnLine 'New windows will find Node, gh and git.'
+    }
+    $env:Path = ($ours + @($env:Path -split ';' | Where-Object { $_ -and ($ours -notcontains $_) })) -join ';'
+    $npm = Join-Path $tools 'node\npm.cmd'
+    Write-HandsOnLine "Found: node $(& node --version), npm $(& $npm --version), $((& gh --version) | Select-Object -First 1), $(& git --version)."
+}
+
+function Connect-HandsOnGitHub {
+    Write-HandsOnStep 'Signing in to GitHub'
+    & gh auth status *> $null
+    if ($LASTEXITCODE -eq 0) {
+        Write-HandsOnLine 'You are already signed in to GitHub.'
+        return
+    }
+    Write-HandsOnLine 'gh shows a one-time code. Press Enter to open GitHub in your browser, sign in (or make a free account),'
+    Write-HandsOnLine 'type the code there, and press Authorize. Then come back here.'
+    Invoke-HandsOnChecked 'signing in to GitHub did not finish.' 'Run this again and finish the sign-in in the browser.' {
+        & gh auth login --hostname github.com --git-protocol https --web
+    }
+}
+
+function Copy-HandsOnRepository {
+    Write-HandsOnStep 'Making your own copy of Hands-On'
+    $copy = $script:HandsOn.Copy
+    if (Test-Path (Join-Path $copy '.git')) {
+        Write-HandsOnLine "Your copy is already in $copy."
+        return
+    }
+    $account = & gh api user --jq .login
+    if ($LASTEXITCODE -ne 0) { Exit-HandsOn 'your GitHub account could not be read.' $script:HandsOn.Again }
+    & gh repo view "$account/hands-on" *> $null
+    if ($LASTEXITCODE -eq 0) {
+        Write-HandsOnLine "Your account already has a hands-on repository: downloading it to $copy."
+        Invoke-HandsOnChecked 'your copy could not be downloaded.' $script:HandsOn.Again {
+            & gh repo clone "$account/hands-on" $copy -- --quiet
+        }
+        return
+    }
+    Push-Location $HOME
+    try {
+        Invoke-HandsOnChecked 'your copy could not be made on GitHub.' $script:HandsOn.Again {
+            & gh repo create hands-on --template $script:HandsOn.Template --public --clone
+        }
+    }
+    finally { Pop-Location }
+}
+
+function Initialize-HandsOnCopy {
+    Write-HandsOnStep 'Setting up your copy (it asks a few questions)'
+    # npm.cmd by name: a fresh Windows blocks npm.ps1, which PowerShell would pick first.
+    $npm = Join-Path $script:HandsOn.Tools 'node\npm.cmd'
+    Push-Location $script:HandsOn.Copy
+    try {
+        Invoke-HandsOnChecked 'the parts Hands-On needs could not be installed.' $script:HandsOn.Again {
+            & $npm ci --ignore-scripts --no-audit --no-fund --loglevel=error
+        }
+        Invoke-HandsOnChecked 'the setup did not finish.' 'Read the message just above, put that right, then run this again.' {
+            & $npm run --silent setup
+        }
+    }
+    finally { Pop-Location }
+}
+
+function Install-HandsOn {
+    Write-HandsOnStep 'Getting ready'
+    Write-HandsOnLine "This installs Hands-On. It puts Node, GitHub's gh tool and git in the folder .hands-on in your home"
+    Write-HandsOnLine 'folder, signs you in to GitHub, and makes your own copy in hands-on.'
+    $copy = $script:HandsOn.Copy
+    if ((Test-Path $copy) -and -not (Test-Path (Join-Path $copy '.git'))) {
+        Exit-HandsOn "$copy already exists and is not a copy of Hands-On, so nothing was put in it." 'Move or rename that folder, then run this again.'
+    }
+    $arch = Get-HandsOnArchitecture
+    $work = Join-Path ([IO.Path]::GetTempPath()) ('hands-on-' + [Guid]::NewGuid())
+    New-Item -ItemType Directory -Force $work, $script:HandsOn.Tools | Out-Null
+    try {
+        Install-HandsOnNode $arch $work
+        Install-HandsOnGh $arch $work
+        Install-HandsOnGit $arch $work
+    }
+    finally { Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue }
+    Add-HandsOnPath
+    if ($env:HANDS_ON_STOP_AT -eq 'sign-in') {
+        Write-HandsOnLine ''
+        Write-HandsOnLine 'Stopped before signing in to GitHub, as asked.'
+        return
+    }
+    Connect-HandsOnGitHub
+    Copy-HandsOnRepository
+    Initialize-HandsOnCopy
+    Write-HandsOnStep 'Finished'
+    Write-HandsOnLine "Hands-On is ready, in $copy. Open a new window so it finds Node, gh and git, then start your coding AI"
+    Write-HandsOnLine 'in your project: it asks how hands-on you want to be at the start of every session.'
+}
+
+Install-HandsOn
