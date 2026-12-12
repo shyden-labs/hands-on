@@ -1187,6 +1187,7 @@
       }
       .flame .today {
         max-width: 22ch;
+        white-space: normal;
       }
       .flame .today.last-hour {
         color: light-dark(#b3001b, #ff8f8f);
@@ -2005,7 +2006,13 @@
             .split(':')
             .map(Number);
           const left = 24 * 60 - (h * 60 + m);
-          const time = left <= 60 ? ` · Only ${left} minutes left` : h >= 18 ? ` · Only ${Math.floor(left / 60)} hours left` : '';
+          const hours = Math.floor(left / 60);
+          const time =
+            left <= 60
+              ? ` · Only ${left} minute${left === 1 ? '' : 's'} left`
+              : h >= 18
+                ? ` · Only ${hours} hour${hours === 1 ? '' : 's'} left`
+                : '';
           status.textContent = `${doneToday} of ${D.dayTarget} right · ${D.dayTarget - doneToday} more to light today's fire${time}`;
           status.classList.toggle('last-hour', left <= 60);
         };
