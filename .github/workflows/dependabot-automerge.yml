@@ -29,4 +29,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PR_URL: ${{ github.event.pull_request.html_url }}
-        run: gh pr merge --auto --squash "$PR_URL"
+          REPO: ${{ github.repository }}
+          BASE: ${{ github.event.pull_request.base.ref }}
+        # GitHub's auto-merge merges at once when the branch requires no check, so it is turned on only when the
+        # base branch's rules require some. A new copy has none until its setup adds them (shyden-labs/hands-on#89).
+        run: |
+          rules="$(gh api "repos/$REPO/rules/branches/$BASE")"
+          if ! printf '%s' "$rules" | grep -Eq '"type": *"required_status_checks"'; then
+            echo "::notice title=automerge::$BASE requires no checks yet, so this update waits for a person or the next run."
+            exit 0
+          fi
+          gh pr merge --auto --squash "$PR_URL"
