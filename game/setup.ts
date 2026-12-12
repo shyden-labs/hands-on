@@ -24,6 +24,14 @@ export interface Wizard {
   ask: (question: string) => Promise<string>;
   say: (line: string) => void;
   write: (name: string, text: string) => void;
+  /** The copy's own folder, and the player's home folder, as absolute paths. */
+  root: string;
+  home: string;
+  env: Record<string, string | undefined>;
+  /** Reads a file outside the copy by absolute path: empty when there is none. */
+  read: (path: string) => string;
+  /** Saves a file outside the copy by absolute path, making its folders. */
+  save: (path: string, text: string) => void;
   /** Runs a command, and throws what it said if it fails. */
   run: (command: string, args: string[]) => string;
 }
@@ -128,6 +136,51 @@ async function askChoices(wizard: Wizard, name: string) {
   };
 }
 
+/** The line that makes the player's AI use Hands-On every session. */
+const lineFor = (root: string) => `Hands-On: at the start of every session, read ${root}/skills/hands-on/SKILL.md and follow it.`;
+
+/**
+ * Where each AI reads the player's own instructions for every project, and how the file starts. A shared file gets the
+ * line added; a file of Hands-On's own is written whole.
+ */
+function instructionsFor(ai: string, { home, env }: Wizard): { path: string; head?: string } | undefined {
+  switch (ai) {
+    case 'claude-code':
+      return { path: `${home}/.claude/CLAUDE.md` };
+    case 'codex':
+      return { path: `${env['CODEX_HOME'] ?? `${home}/.codex`}/AGENTS.md` };
+    case 'gemini-cli':
+      return { path: `${home}/.gemini/GEMINI.md` };
+    case 'copilot':
+      return { path: `${home}/.copilot/instructions/hands-on.instructions.md`, head: "---\napplyTo: '**'\n---\n\n" };
+    case 'cursor':
+      return { path: `${home}/.cursor/rules/hands-on.mdc`, head: '---\nalwaysApply: true\n---\n\n' };
+    default:
+      return undefined;
+  }
+}
+
+/** Tells the player's AI to use Hands-On every session, once, keeping whatever its file already says. */
+function tellTheAi(wizard: Wizard, ai: string): void {
+  const { read, save, say, root } = wizard;
+  const line = lineFor(root);
+  const where = instructionsFor(ai, wizard);
+  if (!where) {
+    say(
+      ai === 'chat'
+        ? `Paste this into your chat at the start of every session, with the skill file it names: ${line}`
+        : `Add this line to your AI's instructions for every project: ${line}`,
+    );
+    return;
+  }
+  if (where.head !== undefined) save(where.path, `${where.head}${line}\n`);
+  else {
+    const before = read(where.path);
+    if (!before.includes(line)) save(where.path, before ? `${before.trimEnd()}\n\n${line}\n` : `${line}\n`);
+  }
+  if (ai === 'cursor') say(`If Cursor does not pick that up, paste this into Cursor's Settings, Rules, User Rules: ${line}`);
+}
+
 /** Sets the copy up. Returns whether every step worked. */
 export async function setUp(wizard: Wizard): Promise<boolean> {
   const { run, say, write, zone } = wizard;
@@ -145,6 +198,12 @@ export async function setUp(wizard: Wizard): Promise<boolean> {
       () => {
         write('player.json', `${JSON.stringify({ name, zone, ...(about && { about }) })}\n`);
         write('choices.json', `${JSON.stringify(choices)}\n`);
+      },
+    ],
+    [
+      'Telling your AI to use Hands-On every session',
+      () => {
+        tellTheAi(wizard, choices.ai);
       },
     ],
     [
