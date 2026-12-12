@@ -23,6 +23,10 @@ export interface Wizard {
   /** The new owner's time zone, such as Asia/Jakarta. */
   zone: string;
   ask: (question: string) => Promise<string>;
+  /** Asks for a secret: what is typed or pasted is not shown. */
+  askHidden: (question: string) => Promise<string>;
+  /** The time now, which dates the update token's expiry. */
+  now: Date;
   say: (line: string) => void;
   write: (name: string, text: string) => void;
   /** The copy's own folder, and the player's home folder, as absolute paths. */
@@ -33,8 +37,8 @@ export interface Wizard {
   read: (path: string) => string;
   /** Saves a file outside the copy by absolute path, making its folders. */
   save: (path: string, text: string) => void;
-  /** Runs a command, and throws what it said if it fails. */
-  run: (command: string, args: string[]) => string;
+  /** Runs a command, giving it input to read when there is some, and throws what it said if it fails. */
+  run: (command: string, args: string[], input?: string) => string;
 }
 
 const FIRST = 'v0.1.0';
