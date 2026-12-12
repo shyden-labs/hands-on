@@ -9,7 +9,7 @@ import { code, times } from './answers.ts';
 
 const NOW = new Date(2026, 11, 14, 10, 30);
 const PAGE =
-  '<title>__NAME__</title><h1>__NAME__</h1>__ABOUT__<main>__PHOTO__</main><script type="application/json">__DATA__</script><script>/* __STREAK__ */</script>';
+  '<title>__NAME__</title><h1>__NAME__</h1>__ABOUT__<main>__PHOTO__</main><script type="application/json">__DATA__</script><script>/* __STREAK__ */</script><pre>__SKILL__</pre>';
 
 /** A player's folder: their results, and any other file they keep there. */
 function player(log: Entry[] | undefined, files: Record<string, string> = {}) {
@@ -37,6 +37,16 @@ describe("the player's own line", () => {
     const p = player([], { 'player.json': '{"name":"Ada"}' });
     p.run();
     expect(p.read('index.html')).toContain('<h1>Ada</h1><main>');
+  });
+});
+
+describe('the rules to paste (shyden-labs/hands-on#28)', () => {
+  it('are the skill file itself, made safe for the page', () => {
+    const p = player([]);
+    p.run();
+    const skill = readFileSync('skills/hands-on/SKILL.md', 'utf8');
+    const safe = skill.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;');
+    expect(p.read('index.html')).toContain(`<pre>${safe}</pre>`);
   });
 });
 
