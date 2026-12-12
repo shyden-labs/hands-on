@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { follow } from '../../../game/follow.ts';
+import { afterMerge, follow } from '../../../game/follow.ts';
 
 const BODY = 'The newest Hands-On release. It merges by itself once the checks pass. Your results, picture and settings are not touched.';
 
@@ -111,6 +111,60 @@ describe("a copy's daily look for a newer release", () => {
 
   it('says why when a step fails', () => {
     const { worked, said } = day({ 'git push': new Error('no network') });
+    expect(worked).toBe(false);
+    expect(said.at(-1)).toBe('no network');
+  });
+});
+
+/** The run after a commit lands on the copy's main: its answers, and what was run. */
+function merged(message: string, replies: Record<string, string | Error> = { 'gh release view': new Error('release not found') }) {
+  const ran: string[] = [];
+  const said: string[] = [];
+  const worked = afterMerge(
+    {
+      say: (line) => void said.push(line),
+      run: (command, args) => {
+        const call = [command, ...args].join(' ');
+        ran.push(call);
+        const answer = Object.entries(replies).find(([start]) => call.startsWith(start))?.[1] ?? '';
+        if (answer instanceof Error) throw answer;
+        return answer;
+      },
+    },
+    message,
+  );
+  return { worked, ran, said };
+}
+
+describe('after an update merges', () => {
+  it("makes the copy's release and puts its page live on it", () => {
+    const { worked, ran, said } = merged('Update to v0.11.0 (#12)');
+    expect(worked).toBe(true);
+    expect(ran).toEqual([
+      'gh release view v0.11.0',
+      'gh release create v0.11.0 --title v0.11.0 --notes Updated from shyden-labs/hands-on.',
+      'gh workflow run pages.yml --field release=v0.11.0',
+    ]);
+    expect(said.at(-1)).toBe('Released v0.11.0. The page goes live on it in a few minutes.');
+  });
+
+  it("does nothing for the owner's own commits", () => {
+    const { worked, ran } = merged('Fix my typo (#13)');
+    expect(worked).toBe(true);
+    expect(ran).toEqual([]);
+  });
+
+  it('does nothing when the release is already there', () => {
+    const { worked, ran } = merged('Update to v0.11.0 (#12)', {});
+    expect(worked).toBe(true);
+    expect(ran).toEqual(['gh release view v0.11.0']);
+  });
+
+  it('says why when a step fails', () => {
+    const { worked, said } = merged('Update to v0.11.0 (#12)', {
+      'gh release view': new Error('release not found'),
+      'gh workflow': new Error('no network'),
+    });
     expect(worked).toBe(false);
     expect(said.at(-1)).toBe('no network');
   });

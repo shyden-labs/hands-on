@@ -72,3 +72,9 @@ export function follow(tools: Tools & { env: Record<string, string | undefined> 
     return false;
   }
 }
+
+/** After a commit lands on main: when it is an update, makes the copy's release and starts its page. Not written yet. */
+export function afterMerge(tools: Tools, message: string): boolean {
+  tools.say(`Not written yet: ${message}`);
+  return false;
+}
