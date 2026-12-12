@@ -1,0 +1,283 @@
+#!/bin/sh
+# Hands-On's install command for macOS and Linux (shyden-labs/hands-on#67). Paste into a terminal:
+#   curl -fsSL https://github.com/shyden-labs/hands-on/releases/latest/download/install.sh | sh
+# Step-by-step help: https://github.com/shyden-labs/hands-on/blob/main/docs/install.md
+#
+# It puts Node and GitHub's gh tool in ~/.hands-on (no admin password), git from the system, then signs in to
+# GitHub, makes the person's own copy of Hands-On in ~/hands-on and runs its setup. Run it again at any time:
+# whatever is already done is kept.
+#
+# HANDS_ON_NODE_DIST: where Node is downloaded from (a mirror of nodejs.org/dist), like nvm's NVM_NODEJS_ORG_MIRROR.
+# HANDS_ON_STOP_AT=sign-in: stop before signing in to GitHub (the automatic checks use it).
+set -eu
+
+NODE_VERSION=26.13.1
+TEMPLATE=shyden-labs/hands-on
+TOOLS="$HOME/.hands-on"
+COPY="$HOME/hands-on"
+STEPS=9
+step=0
+work=''
+
+say() { printf '%s\n' "$*"; }
+
+next() {
+  step=$((step + 1))
+  say ''
+  say "Step $step of $STEPS: $*"
+}
+
+# Every failure says what went wrong and what to do next, then stops.
+fail() {
+  say ''
+  say "That did not work: $1"
+  say "$2"
+  exit 1
+}
+
+cleanup() { if [ -n "$work" ]; then rm -rf "$work"; fi; }
+trap cleanup EXIT
+
+download() {
+  if command -v curl >/dev/null 2>&1; then
+    curl --fail --silent --show-error --location --output "$2" "$1"
+  elif command -v wget >/dev/null 2>&1; then
+    wget --quiet --output-document="$2" "$1"
+  else
+    fail 'this computer has neither curl nor wget, the programs that download files.' \
+      'Install curl with your system'"'"'s software centre, then run this again.'
+  fi
+}
+
+sha256() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$1" | cut -d ' ' -f 1
+  else
+    shasum -a 256 "$1" | cut -d ' ' -f 1
+  fi
+}
+
+# Checks a download against the line for it in a published checksum list; a mismatch is deleted, never used.
+check() {
+  expected="$(grep " \*\{0,1\}$2\$" "$3" | cut -d ' ' -f 1 | head -n 1)"
+  if [ -z "$expected" ] || [ "$(sha256 "$1")" != "$expected" ]; then
+    rm -f "$1"
+    fail "the download of $2 did not match its published checksum, so it was not used." \
+      'Check the internet connection, then run this again. If it happens again, the download site may be having trouble: try again later.'
+  fi
+}
+
+# Runs a command as administrator, the way this system allows.
+as_admin() {
+  if [ "$(id -u)" = 0 ]; then
+    "$@"
+  elif command -v sudo >/dev/null 2>&1; then
+    say 'Your computer may ask for your password now. Type it (nothing shows while you type) and press Enter.'
+    sudo "$@"
+  elif command -v doas >/dev/null 2>&1; then
+    say 'Your computer may ask for your password now. Type it (nothing shows while you type) and press Enter.'
+    doas "$@"
+  else
+    fail 'installing git needs an administrator, and this account cannot become one.' \
+      'Ask the person who looks after this computer to install git, then run this again.'
+  fi
+}
+
+# --- 1. What will happen --------------------------------------------------------------------------------------
+next 'Getting ready'
+say 'This installs Hands-On. It puts Node and GitHub'"'"'s gh tool in the folder .hands-on in your home folder,'
+say 'installs git if this computer has none, signs you in to GitHub, and makes your own copy in hands-on.'
+if [ -e "$COPY" ] && [ ! -d "$COPY/.git" ]; then
+  fail "$COPY already exists and is not a copy of Hands-On, so nothing was put in it." \
+    'Move or rename that folder, then run this again.'
+fi
+case "$(uname -s)" in
+  Darwin) system=darwin ;;
+  Linux) system=linux ;;
+  *) fail "this command is for macOS and Linux, and this computer runs $(uname -s)." \
+    'On Windows, use the Windows command in the instructions instead.' ;;
+esac
+case "$(uname -m)" in
+  x86_64 | amd64) arch=x64 ;;
+  arm64 | aarch64) arch=arm64 ;;
+  *) fail "this computer's processor ($(uname -m)) is not one Node is made for." \
+    'Hands-On needs a 64-bit Intel, AMD or ARM computer.' ;;
+esac
+work="$(mktemp -d)"
+
+# --- 2. Node --------------------------------------------------------------------------------------------------
+next "Installing Node $NODE_VERSION"
+if [ -x "$TOOLS/node/bin/node" ] && [ "$("$TOOLS/node/bin/node" --version)" = "v$NODE_VERSION" ]; then
+  say "Node $NODE_VERSION is already installed."
+else
+  file="node-v$NODE_VERSION-$system-$arch"
+  dist="${HANDS_ON_NODE_DIST:-https://nodejs.org/dist}"
+  # Alpine and other musl systems cannot run the usual build: Node's unofficial builds make one for them.
+  if [ "$system" = linux ] && ldd --version 2>&1 | grep -qi musl; then
+    file="$file-musl"
+    dist="${HANDS_ON_NODE_DIST:-https://unofficial-builds.nodejs.org/download/release}"
+  fi
+  download "$dist/v$NODE_VERSION/SHASUMS256.txt" "$work/node-sums.txt" ||
+    fail "Node's checksum list could not be downloaded from $dist." 'Check the internet connection, then run this again.'
+  download "$dist/v$NODE_VERSION/$file.tar.gz" "$work/$file.tar.gz" ||
+    fail "Node could not be downloaded from $dist." 'Check the internet connection, then run this again.'
+  check "$work/$file.tar.gz" "$file.tar.gz" "$work/node-sums.txt"
+  tar -xzf "$work/$file.tar.gz" -C "$work"
+  mkdir -p "$TOOLS"
+  rm -rf "$TOOLS/node"
+  mv "$work/$file" "$TOOLS/node"
+  say "Node $NODE_VERSION is installed."
+fi
+
+# --- 3. GitHub's gh tool --------------------------------------------------------------------------------------
+next "Installing GitHub's gh tool"
+if [ -x "$TOOLS/gh/bin/gh" ]; then
+  say 'gh is already installed.'
+else
+  # The newest release, from where GitHub sends its "latest" link; no API call, so no API limit.
+  if command -v curl >/dev/null 2>&1; then
+    latest="$(curl --fail --silent --show-error --head --output /dev/null --write-out '%{redirect_url}' https://github.com/cli/cli/releases/latest)" || latest=''
+  else
+    latest="$(wget --max-redirect=0 --server-response --spider https://github.com/cli/cli/releases/latest 2>&1 | sed -n 's/^ *[Ll]ocation: *//p' | tr -d '\r')" || latest=''
+  fi
+  version="${latest##*/v}"
+  case "$version" in
+    [0-9]*.[0-9]*.[0-9]*) ;;
+    *) fail 'the newest version of gh could not be found on GitHub.' 'Check the internet connection, then run this again.' ;;
+  esac
+  case "$system" in
+    darwin) file="gh_${version}_macOS_$(if [ "$arch" = x64 ]; then echo amd64; else echo arm64; fi).zip" ;;
+    linux) file="gh_${version}_linux_$(if [ "$arch" = x64 ]; then echo amd64; else echo arm64; fi).tar.gz" ;;
+  esac
+  base="https://github.com/cli/cli/releases/download/v$version"
+  download "$base/gh_${version}_checksums.txt" "$work/gh-sums.txt" ||
+    fail "gh's checksum list could not be downloaded." 'Check the internet connection, then run this again.'
+  download "$base/$file" "$work/$file" || fail 'gh could not be downloaded.' 'Check the internet connection, then run this again.'
+  check "$work/$file" "$file" "$work/gh-sums.txt"
+  case "$file" in
+    *.zip)
+      (cd "$work" && unzip -q "$file")
+      folder="${file%.zip}"
+      ;;
+    *)
+      tar -xzf "$work/$file" -C "$work"
+      folder="${file%.tar.gz}"
+      ;;
+  esac
+  mkdir -p "$TOOLS"
+  rm -rf "$TOOLS/gh"
+  mv "$work/$folder" "$TOOLS/gh"
+  say "gh $version is installed."
+fi
+
+# --- 4. git ---------------------------------------------------------------------------------------------------
+next 'Checking for git'
+if [ "$system" = darwin ]; then
+  if xcode-select -p >/dev/null 2>&1; then
+    say 'git is already installed.'
+  else
+    say "A window from Apple will open, asking to install the command line developer tools. Press Install,"
+    say 'then Agree. It can take several minutes; this waits for it.'
+    xcode-select --install >/dev/null 2>&1 || true
+    waited=0
+    until xcode-select -p >/dev/null 2>&1; do
+      if [ "$waited" -ge 3600 ]; then
+        fail "Apple's developer tools were not installed within an hour." \
+          'Open the Terminal again, run: xcode-select --install, finish it, then run this again.'
+      fi
+      sleep 10
+      waited=$((waited + 10))
+    done
+    say 'git is installed.'
+  fi
+elif command -v git >/dev/null 2>&1; then
+  say 'git is already installed.'
+else
+  if command -v apt-get >/dev/null 2>&1; then
+    as_admin apt-get update -qq && as_admin apt-get install -y -qq git
+  elif command -v dnf >/dev/null 2>&1; then
+    as_admin dnf install -y -q git
+  elif command -v yum >/dev/null 2>&1; then
+    as_admin yum install -y -q git
+  elif command -v pacman >/dev/null 2>&1; then
+    as_admin pacman -Sy --needed --noconfirm --quiet git
+  elif command -v apk >/dev/null 2>&1; then
+    as_admin apk add -q git
+  elif command -v zypper >/dev/null 2>&1; then
+    as_admin zypper --non-interactive --quiet install git
+  else
+    fail 'this computer has no git, and no package manager this command knows.' \
+      'Install git with your system'"'"'s software centre, then run this again.'
+  fi
+  command -v git >/dev/null 2>&1 || fail 'git did not install.' 'Install git with your system'"'"'s software centre, then run this again.'
+  say 'git is installed.'
+fi
+
+# --- 5. Finding them in every new terminal --------------------------------------------------------------------
+next 'Making them easy to find'
+line="export PATH=\"\$HOME/.hands-on/node/bin:\$HOME/.hands-on/gh/bin:\$PATH\" # added by hands-on"
+added=''
+for profile in "$HOME/.profile" "$HOME/.bash_profile" "$HOME/.bashrc" "$HOME/.zshrc"; do
+  case "$profile" in
+    */.profile) ;;
+    */.zshrc) if [ "$system" != darwin ] && [ ! -e "$profile" ]; then continue; fi ;;
+    *) if [ ! -e "$profile" ]; then continue; fi ;;
+  esac
+  if ! grep -qF '# added by hands-on' "$profile" 2>/dev/null; then
+    printf '\n%s\n' "$line" >>"$profile"
+    added=yes
+  fi
+done
+PATH="$TOOLS/node/bin:$TOOLS/gh/bin:$PATH"
+export PATH
+if [ -n "$added" ]; then say 'New terminals will find Node and gh.'; else say 'New terminals already find Node and gh.'; fi
+say "Found: node $(node --version), npm $(npm --version), $(gh --version | head -n 1), $(git --version)."
+
+if [ "${HANDS_ON_STOP_AT:-}" = sign-in ]; then
+  say ''
+  say 'Stopped before signing in to GitHub, as asked.'
+  exit 0
+fi
+
+if ! { : </dev/tty; } 2>/dev/null; then
+  fail 'the next steps ask you questions, and this was not started from a terminal.' \
+    'Open a terminal, paste the command there, and press Enter.'
+fi
+
+# --- 6. Signing in to GitHub ----------------------------------------------------------------------------------
+next 'Signing in to GitHub'
+if gh auth status >/dev/null 2>&1; then
+  say 'You are already signed in to GitHub.'
+else
+  say 'gh shows a one-time code. Press Enter to open GitHub in your browser, sign in (or make a free account),'
+  say 'type the code there, and press Authorize. Then come back here.'
+  gh auth login --hostname github.com --git-protocol https --web </dev/tty ||
+    fail 'signing in to GitHub did not finish.' 'Run this again and finish the sign-in in the browser.'
+fi
+
+# --- 7. Your own copy -----------------------------------------------------------------------------------------
+next 'Making your own copy of Hands-On'
+if [ -d "$COPY/.git" ]; then
+  say "Your copy is already in $COPY."
+else
+  account="$(gh api user --jq .login)" || fail 'your GitHub account could not be read.' 'Check the internet connection, then run this again.'
+  if gh repo view "$account/hands-on" >/dev/null 2>&1; then
+    say "Your account already has a hands-on repository: downloading it to $COPY."
+    gh repo clone "$account/hands-on" "$COPY" -- --quiet ||
+      fail 'your copy could not be downloaded.' 'Check the internet connection, then run this again.'
+  else
+    (cd "$HOME" && gh repo create hands-on --template "$TEMPLATE" --public --clone) ||
+      fail 'your copy could not be made on GitHub.' 'Check the internet connection, then run this again.'
+  fi
+fi
+
+# --- 8. Setting it up -----------------------------------------------------------------------------------------
+next 'Setting up your copy (it asks a few questions)'
+cd "$COPY"
+npm ci --no-audit --no-fund --loglevel=error || fail 'the parts Hands-On needs could not be installed.' 'Check the internet connection, then run this again.'
+npm run --silent setup </dev/tty || fail 'the setup did not finish.' 'Read the message just above, put that right, then run this again.'
+
+# --- 9. Done --------------------------------------------------------------------------------------------------
+next 'Finished'
+say "Hands-On is ready, in $COPY. Open a new terminal window so it finds Node and gh, then start your coding AI"
+say 'in your project: it asks how hands-on you want to be at the start of every session.'
