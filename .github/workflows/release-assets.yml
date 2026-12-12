@@ -1,26 +1,29 @@
-# Attaches the install scripts to each published release, so the one install command always fetches the latest
-# release's, never unreleased main (shyden-labs/hands-on#67):
+# Makes each release from its tag, with the install scripts attached, so the one install command always fetches the
+# latest release's, never unreleased main (shyden-labs/hands-on#67):
 #   https://github.com/shyden-labs/hands-on/releases/latest/download/install.sh (and install.ps1)
-name: release-assets
+# Releases here are immutable: once published, nothing can be attached (shyden-labs/hands-on#103). Given files,
+# `gh release create` makes a draft, attaches them and only then publishes, GitHub's documented order. The release
+# starts as a pre-release; pages.yml makes it the live one after Shyden's approval (docs/release-process.md, step 8).
+# Its notes are the tag's message, so a release is started by pushing an annotated tag `vX.Y.Z` as the project's App.
+name: release
 on:
-  release:
-    types: [published]
+  push:
+    tags: ['v*']
 
 permissions: {}
 
 jobs:
-  attach:
+  release:
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
-      contents: write # uploads the two files to the release
+      contents: write # creates the release with its two files
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          ref: refs/tags/${{ github.event.release.tag_name }}
           persist-credentials: false
-      - name: Attach install.sh and install.ps1
+      - name: Make the pre-release with install.sh and install.ps1 attached
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.release.tag_name }}
-        run: gh release upload "$TAG" install.sh install.ps1 --clobber --repo "$GITHUB_REPOSITORY"
+          TAG: ${{ github.ref_name }}
+        run: gh release create "$TAG" install.sh install.ps1 --prerelease --verify-tag --title "$TAG" --notes-from-tag --repo "$GITHUB_REPOSITORY"
