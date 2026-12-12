@@ -35,6 +35,8 @@ export const DAY_TARGET = 3;
 /** Right answers in a row add 2% XP each, up to 20%, counting from this moment. */
 const COMBO_FROM = '2026-12-11T15:30';
 export const dayNumber = (date: string): number => Date.parse(`${date.slice(0, 10)}T00:00Z`) / 86_400_000;
+/** The weekday of a day number, Sunday 0: day 0, 1 January 1970, was a Thursday. */
+const weekdayOf = (n: number): number => (((n + 4) % 7) + 7) % 7;
 
 /** Right answers on each day, and suspended days with why: both by day number. */
 export type Days = Record<number, number>;
@@ -112,6 +114,15 @@ function lockedGroups(): { steps: Medal[]; next: number }[] {
 }
 
 export function progress(log: Entry[], held: Held = {}) {
+  /** Each day's number, worked out once, as a log holds many answers a day. */
+  const dayNumbers = new Map<string, number>();
+  const dayNo = (day: string): number => {
+    const known = dayNumbers.get(day);
+    if (known !== undefined) return known;
+    const n = dayNumber(day);
+    dayNumbers.set(day, n);
+    return n;
+  };
   const m: Tally = {
     wins: 0,
     xp: 0,
@@ -290,9 +301,9 @@ export function progress(log: Entry[], held: Held = {}) {
     m.years = Math.max(m.years, Number(day.slice(0, 4)) - Number(firstDay.slice(0, 4)) - past);
     m.seasons.add(Math.floor(((date.getUTCMonth() + 1) % 12) / 3));
     if (lastDay) {
-      m.longestBreak = Math.max(m.longestBreak, dayNumber(day) - dayNumber(lastDay) - 1);
-      facts['gap'] = dayNumber(day) - dayNumber(lastDay);
-      facts['dayBefore'] = days[dayNumber(lastDay)];
+      m.longestBreak = Math.max(m.longestBreak, dayNo(day) - dayNo(lastDay) - 1);
+      facts['gap'] = dayNo(day) - dayNo(lastDay);
+      facts['dayBefore'] = days[dayNo(lastDay)];
     }
     today = 0;
     lastDay = day;
@@ -300,10 +311,9 @@ export function progress(log: Entry[], held: Held = {}) {
 
   /** Counts when one right answer came. */
   const countWhen = (e: Entry, day: string) => {
-    const date = new Date(`${day}T00:00Z`);
     const hour = Number(e.at.slice(11, 13));
-    const weekday = date.getUTCDay();
-    const n = dayNumber(day);
+    const n = dayNo(day);
+    const weekday = weekdayOf(n);
     m.bestDay = Math.max(m.bestDay, ++today);
     days[n] = today;
     langToday.add(e.language);
@@ -317,7 +327,7 @@ export function progress(log: Entry[], held: Held = {}) {
     m.times.add(e.at.slice(11, 16));
     for (const [id, , , within] of HOURS) if (within(hour)) m.hours.add(id);
     m.weekdays.add(weekday);
-    m.months.add(date.getUTCMonth());
+    m.months.add(Number(day.slice(5, 7)) - 1);
     m.dates.add(day.slice(5));
     m.friday13 ||= weekday === 5 && day.endsWith('-13');
     m.weekends += Number(today === 1 && weekday === 0 && Boolean(days[n - 1]));
@@ -325,7 +335,7 @@ export function progress(log: Entry[], held: Held = {}) {
 
   /** Gathers the facts of one right answer that the hidden medals may ask about. */
   const gather = (e: Entry, day: string, facts: Facts) => {
-    const minute = Date.parse(`${e.at.slice(0, 16)}Z`) / 60_000;
+    const minute = dayNo(day) * 1440 + Number(e.at.slice(11, 13)) * 60 + Number(e.at.slice(14, 16));
     const sameLines = add(lineCounts, String(e.lines));
     first ||= day;
     recent.push(e.language);
@@ -334,7 +344,7 @@ export function progress(log: Entry[], held: Held = {}) {
     Object.assign(facts, {
       clock: e.at.slice(11, 16),
       hour: Number(e.at.slice(11, 13)),
-      weekday: new Date(`${day}T00:00Z`).getUTCDay(),
+      weekday: weekdayOf(dayNo(day)),
       date: day.slice(5),
       today,
       missesToday,
@@ -362,7 +372,7 @@ export function progress(log: Entry[], held: Held = {}) {
   /** Counts a day whose target has just been met. */
   const meetTarget = (day: string) => {
     const date = new Date(`${day}T00:00Z`);
-    const n = dayNumber(day);
+    const n = dayNo(day);
     const dom = date.getUTCDate();
     const hit = (d: number) => (days[d] ?? 0) >= DAY_TARGET;
     const allHit = (length: number) => Array.from({ length }, (_, k) => n - k).every(hit);
@@ -453,8 +463,9 @@ export function progress(log: Entry[], held: Held = {}) {
       more = [];
       for (const group of locked)
         for (let next = group.steps[group.next]; next && next.read(m) >= next.goal; next = group.steps[++group.next]) more.push(next);
+      if (!more.length) break;
       for (const a of more) on.set(a.id, day);
-      if (more.length) locked = locked.filter((group) => group.next < group.steps.length);
+      locked = locked.filter((group) => group.next < group.steps.length);
       earned.push(...more);
       m.unlocked = on.size;
       facts['earned'] = earned.length;
@@ -469,7 +480,40 @@ export function progress(log: Entry[], held: Held = {}) {
     const coderBefore = m.coder;
     const day = e.at.slice(0, 10);
     const coded = e.kind !== 'action';
-    const facts: Facts = { right: coded ? e.ok : undefined, from: before };
+    // Every fact is set here, unknown until counted, so each answer's facts keep one shape: a fact left undefined holds
+    // nothing (holds in hidden.ts), as one never set would.
+    const facts: Facts = {
+      right: coded ? e.ok : undefined,
+      from: before,
+      gap: undefined,
+      dayBefore: undefined,
+      clock: undefined,
+      hour: undefined,
+      weekday: undefined,
+      date: undefined,
+      today: undefined,
+      missesToday: undefined,
+      missRun: undefined,
+      run: undefined,
+      wins: undefined,
+      lines: undefined,
+      sameLines: undefined,
+      blanks: undefined,
+      topics: undefined,
+      mix5: undefined,
+      mix10: undefined,
+      earliest: undefined,
+      latest: undefined,
+      sinceLast: undefined,
+      kept: undefined,
+      years: undefined,
+      to: undefined,
+      best: undefined,
+      xp: undefined,
+      xpTotal: undefined,
+      moves: undefined,
+      earned: undefined,
+    };
     if (day !== entryDay) {
       entryDay = day;
       moved = new Set();
@@ -480,7 +524,8 @@ export function progress(log: Entry[], held: Held = {}) {
     }
     const xp = earn(e);
     m.xp += xp;
-    m.coder = coderAt(m.xp).n;
+    // XP never drops, so the coder level only climbs from where it is.
+    while (coderStart(m.coder + 1) <= m.xp) m.coder++;
     const streakDay = coded && e.ok && win(e, day, facts);
     if (coded && !e.ok) miss(day);
     if (!coded && e.ok) m.actions++;
