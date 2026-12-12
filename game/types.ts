@@ -69,6 +69,14 @@ export interface Tally {
   actions: number;
   languages: number;
   projects: number;
+  /** The most right in one day with no miss that day. */
+  perfectDay: number;
+  /** Right answers at difficulty 26 or higher that were neither a second try nor shown. */
+  firstHigh: number;
+  /** How many of the 10 stages have been cleared. */
+  cleared: number;
+  /** The one-off mastery medals won, by id. */
+  mastered: Set<string>;
   language: Record<string, number>;
   topic: Record<string, number>;
   /** Days of coding in each month of the year, and on each day of the week. */

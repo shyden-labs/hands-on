@@ -1,5 +1,6 @@
 import { HIDDEN } from './hidden.ts';
 import { pick } from './pick.ts';
+import { STAGES } from './stages.ts';
 import type { Count, Grade, Medal, Tally } from './types.ts';
 
 // Every medal. All cards are alike: fifteen medals, ten bronze, four silver and one gold, easiest first.
@@ -548,6 +549,8 @@ const GOALS = {
   kind: [1, 2, 3, 5, 7, 10, 12, 15, 20, 25, 30, 40, 50, 75, 100, 125, 150, 200, 250, 300, 400, 500, 600, 750, 1000],
   mix: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
   langday: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
+  perfect: [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 18, 20, 25, 30, 35, 40, 45, 50, 60, 70, 80, 90, 100],
+  first: [1, 2, 3, 5, 10, 15, 20, 25, 30, 40, 50, 60, 75, 100, 125, 150, 200, 250, 300, 400, 500, 600, 750, 900, 1000],
   morning: [1, 2, 3, 5, 10, 15, 20, 25, 30, 40, 50, 60, 75, 90, 100, 125, 150, 175, 200, 250, 300, 400, 500, 750, 1000],
 };
 const RANKS = [
@@ -711,6 +714,35 @@ const once = (id: string, name: string, what: string, label: string, read: (m: T
 
 ladder('Progress', 'Milestones', 'wins', 'Right answers', 'wins', (n) => `Get ${plural(n, 'piece')} of code right`, 'Answer');
 ladder('Progress', 'Difficulty', 'level', 'Difficulty', 'bestLevel', (n) => `Reach difficulty ${n}`, 'Climb');
+// Doing it well, not only often (shyden-labs/hands-on#38): every stage cleared, and five feats on the same card.
+const stageOf = ([stage]: (typeof STAGES)[number], s: number) =>
+  once(
+    `stage-${s + 1}`,
+    `${stage} Graduate`,
+    `Clear stage ${s + 1}, ${stage}: difficulties ${s * 5 + 1} to ${s * 5 + 5}`,
+    `Stage ${s + 1}`,
+    (m) => m.cleared > s,
+  );
+const feat = (id: string, name: string, what: string, label: string) =>
+  once(`mastery-${id}`, name, what, label, (m) => m.mastered.has(`mastery-${id}`));
+card('Progress', 'Mastery', 'mastery', 'Mastery', [
+  ...STAGES.map((stage, s) => stageOf(stage, s)),
+  feat('clean', 'Clean Climb', 'Climb a whole stage, from its first difficulty to past its last, without a miss', 'Clean'),
+  feat('back', 'Won Back', 'Win back a lost difficulty the same day', 'Same day'),
+  feat('reclaim', 'Reclaimed', 'Drop out of a stage, then climb back into it', 'Back in'),
+  feat('sprint', 'Stage in a Day', 'Enter a stage at its first difficulty and clear it the same day', '1 day'),
+  feat('unshaken', 'Unshaken', 'Get 10 right in a row at difficulty 26 or higher', '10 ×'),
+]);
+ladder('Progress', 'Mastery', 'perfect', 'Perfect days', 'perfectDay', (n) => `Get ${n} right in one day without a miss`, 'Spotless');
+ladder(
+  'Progress',
+  'Mastery',
+  'first',
+  'Right first time',
+  'firstHigh',
+  (n) => `Get ${plural(n, 'piece')} right first time at difficulty 26 or higher`,
+  'Sharpshooter',
+);
 ladder('Progress', 'Coder level', 'coder', 'Coder level', 'coder', (n) => `Reach coder level ${n}`, 'Coder');
 ladder('Progress', 'XP', 'xp', 'XP earned', 'xp', (n) => `Earn ${n.toLocaleString('en-GB')} XP`, 'XP');
 ladder('Progress', 'Collections', 'collector', 'Medals won', 'unlocked', (n) => `Win ${n.toLocaleString('en-GB')} medals`, 'Medal');
