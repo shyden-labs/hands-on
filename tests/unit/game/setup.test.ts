@@ -6,9 +6,19 @@ interface Setting {
   answers?: string[];
   fails?: Record<string, string>;
   origin?: string;
+  /** Files outside the copy before it is set up, by absolute path. */
+  outside?: Record<string, string>;
+  env?: Record<string, string>;
 }
 /** A copy of the repository being set up: what was asked, run, written and said. */
-function copy({ answers = ['Ada', ' Learning Rust ', '', '', '2'], fails = {}, origin = 'https://github.com/ada/hands-on' }: Setting = {}) {
+function copy({
+  answers = ['Ada', ' Learning Rust ', '', '', '2'],
+  fails = {},
+  origin = 'https://github.com/ada/hands-on',
+  outside = {},
+  env = {},
+}: Setting = {}) {
+  const disk = { ...outside };
   const ran: string[] = [];
   const asked: string[] = [];
   const said: string[] = [];
@@ -16,6 +26,11 @@ function copy({ answers = ['Ada', ' Learning Rust ', '', '', '2'], fails = {}, o
   const replies = [...answers];
   const setting = setUp({
     zone: 'Europe/London',
+    root: '/code/hands-on',
+    home: '/home/ada',
+    env,
+    read: (path: string) => disk[path] ?? '',
+    save: (path: string, text: string) => void (disk[path] = text),
     ask: (question) => {
       asked.push(question);
       return Promise.resolve(replies.shift() ?? '');
@@ -30,7 +45,7 @@ function copy({ answers = ['Ada', ' Learning Rust ', '', '', '2'], fails = {}, o
       return call === 'git remote get-url origin' ? `${origin}\n` : '';
     },
   });
-  return { asked, ran, said, files, done: setting };
+  return { asked, ran, said, files, disk, done: setting };
 }
 
 /** What pressing Enter at every choice saves, for a player who picked OpenAI Codex. */
@@ -174,5 +189,52 @@ describe('setting up a copy', () => {
   });
   it('never publishes the choices', () => {
     expect(RESULTS).not.toContain('choices.json');
+  });
+  const LINE = 'Hands-On: at the start of every session, read /code/hands-on/skills/hands-on/SKILL.md and follow it.';
+  it.each([
+    ['1', '/home/ada/.claude/CLAUDE.md'],
+    ['2', '/home/ada/.codex/AGENTS.md'],
+    ['4', '/home/ada/.gemini/GEMINI.md'],
+  ])('with AI number %s, tells it in %s to use Hands-On every session', async (pick, file) => {
+    const { disk, done, said } = copy({ answers: ['Ada', '', '', '', pick] });
+    expect(await done).toBe(true);
+    expect(disk[file]).toBe(`${LINE}\n`);
+    expect(said).toContain('Done: Telling your AI to use Hands-On every session');
+  });
+  it('keeps what the instructions file already says, and adds the line once however often it runs', async () => {
+    const before = '# My rules\nBe brief.';
+    const first = copy({ answers: ['Ada', '', '', '', '1'], outside: { '/home/ada/.claude/CLAUDE.md': before } });
+    await first.done;
+    expect(first.disk['/home/ada/.claude/CLAUDE.md']).toBe(`${before}\n\n${LINE}\n`);
+    const again = copy({ answers: ['Ada', '', '', '', '1'], outside: first.disk });
+    await again.done;
+    expect(again.disk['/home/ada/.claude/CLAUDE.md']).toBe(`${before}\n\n${LINE}\n`);
+  });
+  it("uses Codex's own home when CODEX_HOME is set", async () => {
+    const { disk, done } = copy({ answers: ['Ada', '', '', '', '2'], env: { CODEX_HOME: '/work/codex' } });
+    await done;
+    expect(disk['/work/codex/AGENTS.md']).toBe(`${LINE}\n`);
+    expect(disk['/home/ada/.codex/AGENTS.md']).toBeUndefined();
+  });
+  it('gives GitHub Copilot an instructions file that applies everywhere', async () => {
+    const { disk, done } = copy({ answers: ['Ada', '', '', '', '5'] });
+    await done;
+    expect(disk['/home/ada/.copilot/instructions/hands-on.instructions.md']).toBe(`---\napplyTo: '**'\n---\n\n${LINE}\n`);
+  });
+  it('gives Cursor an always-on rule, and says where to paste the line if Cursor does not load it', async () => {
+    const { disk, done, said } = copy({ answers: ['Ada', '', '', '', '3'] });
+    await done;
+    expect(disk['/home/ada/.cursor/rules/hands-on.mdc']).toBe(`---\nalwaysApply: true\n---\n\n${LINE}\n`);
+    expect(said.join('\n')).toContain(`Settings, Rules, User Rules: ${LINE}`);
+  });
+  it.each([
+    ['6', 'your AI'],
+    ['7', 'your chat'],
+  ])('with AI number %s, writes nothing outside the copy and says what to add', async (pick, where) => {
+    const { disk, done, said } = copy({ answers: ['Ada', '', '', '', pick] });
+    expect(await done).toBe(true);
+    expect(disk).toEqual({});
+    expect(said.join('\n')).toContain(where);
+    expect(said.join('\n')).toContain(LINE);
   });
 });
