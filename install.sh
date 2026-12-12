@@ -18,6 +18,7 @@ COPY="$HOME/hands-on"
 STEPS=9
 step=0
 work=''
+AGAIN='Check the internet connection, then run this again.'
 
 say() { printf '%s\n' "$*"; }
 
@@ -29,9 +30,11 @@ next() {
 
 # Every failure says what went wrong and what to do next, then stops.
 fail() {
+  reason="$1"
+  then_do="$2"
   say ''
-  say "That did not work: $1"
-  say "$2"
+  say "That did not work: $reason"
+  say "$then_do"
   exit 1
 }
 
@@ -39,10 +42,12 @@ cleanup() { if [ -n "$work" ]; then rm -rf "$work"; fi; }
 trap cleanup EXIT
 
 download() {
+  url="$1"
+  into="$2"
   if command -v curl >/dev/null 2>&1; then
-    curl --fail --silent --show-error --location --output "$2" "$1"
+    curl --fail --silent --show-error --location --output "$into" "$url"
   elif command -v wget >/dev/null 2>&1; then
-    wget --quiet --output-document="$2" "$1"
+    wget --quiet --output-document="$into" "$url"
   else
     fail 'this computer has neither curl nor wget, the programs that download files.' \
       'Install curl with your system'"'"'s software centre, then run this again.'
@@ -50,20 +55,24 @@ download() {
 }
 
 sha256() {
+  hashed="$1"
   if command -v sha256sum >/dev/null 2>&1; then
-    sha256sum "$1" | cut -d ' ' -f 1
+    sha256sum "$hashed" | cut -d ' ' -f 1
   else
-    shasum -a 256 "$1" | cut -d ' ' -f 1
+    shasum -a 256 "$hashed" | cut -d ' ' -f 1
   fi
 }
 
 # Checks a download against the line for it in a published checksum list; a mismatch is deleted, never used.
 check() {
-  expected="$(grep " \*\{0,1\}$2\$" "$3" | cut -d ' ' -f 1 | head -n 1)"
-  if [ -z "$expected" ] || [ "$(sha256 "$1")" != "$expected" ]; then
-    rm -f "$1"
-    fail "the download of $2 did not match its published checksum, so it was not used." \
-      'Check the internet connection, then run this again. If it happens again, the download site may be having trouble: try again later.'
+  downloaded="$1"
+  name="$2"
+  sums="$3"
+  expected="$(grep " \*\{0,1\}$name\$" "$sums" | cut -d ' ' -f 1 | head -n 1)"
+  if [ -z "$expected" ] || [ "$(sha256 "$downloaded")" != "$expected" ]; then
+    rm -f "$downloaded"
+    fail "the download of $name did not match its published checksum, so it was not used." \
+      "$AGAIN If it happens again, the download site may be having trouble: try again later."
   fi
 }
 
@@ -118,9 +127,9 @@ else
     dist="${HANDS_ON_NODE_DIST:-https://unofficial-builds.nodejs.org/download/release}"
   fi
   download "$dist/v$NODE_VERSION/SHASUMS256.txt" "$work/node-sums.txt" ||
-    fail "Node's checksum list could not be downloaded from $dist." 'Check the internet connection, then run this again.'
+    fail "Node's checksum list could not be downloaded from $dist." "$AGAIN"
   download "$dist/v$NODE_VERSION/$file.tar.gz" "$work/$file.tar.gz" ||
-    fail "Node could not be downloaded from $dist." 'Check the internet connection, then run this again.'
+    fail "Node could not be downloaded from $dist." "$AGAIN"
   check "$work/$file.tar.gz" "$file.tar.gz" "$work/node-sums.txt"
   tar -xzf "$work/$file.tar.gz" -C "$work"
   mkdir -p "$TOOLS"
@@ -144,16 +153,16 @@ else
   version="${latest##*/v}"
   case "$version" in
     [0-9]*.[0-9]*.[0-9]*) ;;
-    *) fail 'the newest version of gh could not be found on GitHub.' 'Check the internet connection, then run this again.' ;;
+    *) fail 'the newest version of gh could not be found on GitHub.' "$AGAIN" ;;
   esac
   case "$system" in
     darwin) file="gh_${version}_macOS_$(if [ "$arch" = x64 ]; then echo amd64; else echo arm64; fi).zip" ;;
-    linux) file="gh_${version}_linux_$(if [ "$arch" = x64 ]; then echo amd64; else echo arm64; fi).tar.gz" ;;
+    *) file="gh_${version}_linux_$(if [ "$arch" = x64 ]; then echo amd64; else echo arm64; fi).tar.gz" ;;
   esac
   base="https://github.com/cli/cli/releases/download/v$version"
   download "$base/gh_${version}_checksums.txt" "$work/gh-sums.txt" ||
-    fail "gh's checksum list could not be downloaded." 'Check the internet connection, then run this again.'
-  download "$base/$file" "$work/$file" || fail 'gh could not be downloaded.' 'Check the internet connection, then run this again.'
+    fail "gh's checksum list could not be downloaded." "$AGAIN"
+  download "$base/$file" "$work/$file" || fail 'gh could not be downloaded.' "$AGAIN"
   check "$work/$file" "$file" "$work/gh-sums.txt"
   case "$file" in
     *.zip)
@@ -230,7 +239,7 @@ else
         dnf | yum) as_admin "$manager" install -y -q "$package" ;;
         pacman) as_admin pacman -S --needed --noconfirm --quiet "$package" ;;
         apk) as_admin apk add -q "$package" ;;
-        zypper) as_admin zypper --non-interactive --quiet install "$package" ;;
+        *) as_admin zypper --non-interactive --quiet install "$package" ;;
       esac
     done
     command -v git >/dev/null 2>&1 || fail 'git did not install.' 'Install git with your system'"'"'s software centre, then run this again.'
@@ -287,21 +296,21 @@ next 'Making your own copy of Hands-On'
 if [ -d "$COPY/.git" ]; then
   say "Your copy is already in $COPY."
 else
-  account="$(gh api user --jq .login)" || fail 'your GitHub account could not be read.' 'Check the internet connection, then run this again.'
+  account="$(gh api user --jq .login)" || fail 'your GitHub account could not be read.' "$AGAIN"
   if gh repo view "$account/hands-on" >/dev/null 2>&1; then
     say "Your account already has a hands-on repository: downloading it to $COPY."
     gh repo clone "$account/hands-on" "$COPY" -- --quiet ||
-      fail 'your copy could not be downloaded.' 'Check the internet connection, then run this again.'
+      fail 'your copy could not be downloaded.' "$AGAIN"
   else
     (cd "$HOME" && gh repo create hands-on --template "$TEMPLATE" --public --clone) ||
-      fail 'your copy could not be made on GitHub.' 'Check the internet connection, then run this again.'
+      fail 'your copy could not be made on GitHub.' "$AGAIN"
   fi
 fi
 
 # --- 8. Setting it up -----------------------------------------------------------------------------------------
 next 'Setting up your copy (it asks a few questions)'
 cd "$COPY"
-npm ci --no-audit --no-fund --loglevel=error || fail 'the parts Hands-On needs could not be installed.' 'Check the internet connection, then run this again.'
+npm ci --ignore-scripts --no-audit --no-fund --loglevel=error || fail 'the parts Hands-On needs could not be installed.' "$AGAIN"
 npm run --silent setup </dev/tty || fail 'the setup did not finish.' 'Read the message just above, put that right, then run this again.'
 
 # --- 9. Done --------------------------------------------------------------------------------------------------
