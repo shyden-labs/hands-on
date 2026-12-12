@@ -99,5 +99,7 @@ export interface Medal {
   grade: Grade;
   label?: string;
   hidden?: boolean;
+  /** On a card whose steps all count one thing, in rising goals: a step can only be won after the one before it. */
+  rising?: boolean;
   read: (m: Tally) => number;
 }
