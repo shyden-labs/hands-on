@@ -14,6 +14,19 @@ export function isOriginal(run: Tools['run']): boolean {
   return /[/:]shyden-labs\/hands-on(\.git)?\s*$/.test(run('git', ['remote', 'get-url', 'origin']));
 }
 
+/** The original's live release, which has been tested and approved; never a tag still waiting for that. */
+export function liveVersion(run: Tools['run']): string {
+  const version = run('gh', ['release', 'view', '--repo', 'shyden-labs/hands-on', '--json', 'tagName', '--jq', '.tagName']).trim();
+  if (!/^v\d+\.\d+\.\d+$/.test(version)) throw new Error(`The newest release, ${version}, is not a version.`);
+  return version;
+}
+
+/** Replaces the code with that release's, whole, ready to commit. Files git ignores are left as they are. */
+export function takeVersion(run: Tools['run'], version: string): void {
+  run('git', ['fetch', '--depth', '1', ORIGINAL, `refs/tags/${version}`]);
+  run('git', ['read-tree', '--reset', '-u', 'FETCH_HEAD']);
+}
+
 /** Why this copy cannot be updated, if it cannot. */
 function refusal(run: Tools['run']): string | undefined {
   if (isOriginal(run)) return 'This is the original, not a copy of it.';
@@ -33,11 +46,8 @@ function unchanged(run: Tools['run']): boolean {
 function replaceCode({ say, run }: Tools): void {
   const no = refusal(run);
   if (no) throw new Error(no);
-  // The original's live release, which has been tested and approved; never a tag still waiting for that.
-  const version = run('gh', ['release', 'view', '--repo', 'shyden-labs/hands-on', '--json', 'tagName', '--jq', '.tagName']).trim();
-  if (!/^v\d+\.\d+\.\d+$/.test(version)) throw new Error(`The newest release, ${version}, is not a version.`);
-  run('git', ['fetch', '--depth', '1', ORIGINAL, `refs/tags/${version}`]);
-  run('git', ['read-tree', '--reset', '-u', 'FETCH_HEAD']);
+  const version = liveVersion(run);
+  takeVersion(run, version);
   if (unchanged(run)) {
     say(`Already at ${version}, the newest version.`);
     return;

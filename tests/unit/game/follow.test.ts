@@ -7,7 +7,7 @@ const BODY = 'The newest Hands-On release. It merges by itself once the checks p
 function day(replies: Record<string, string | Error> = {}, env: Record<string, string | undefined> = { HANDS_ON_UPDATE_TOKEN: 'secret' }) {
   const ran: string[] = [];
   const said: string[] = [];
-  const answers = {
+  const answers: Record<string, string | Error> = {
     'git remote': 'https://github.com/ada/hands-on.git\n',
     'gh release view --repo': 'v0.11.0\n',
     'gh release view --json': 'v0.10.0\n',
