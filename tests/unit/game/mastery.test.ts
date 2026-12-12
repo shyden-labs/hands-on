@@ -44,8 +44,9 @@ describe('clearing a stage', () => {
     expect(won(times(14), 'stage-1')).toBe(false);
     expect(won(times(15), 'stage-1')).toBe(true);
     expect(won(times(15), 'stage-2')).toBe(false);
-    expect(won(times(144), 'stage-9')).toBe(false);
-    expect(won(times(147), 'stage-9')).toBe(true);
+    // Stage 9 is difficulties 41 to 45: reaching 46 takes 135 right.
+    expect(won(times(134), 'stage-9')).toBe(false);
+    expect(won(times(135), 'stage-9')).toBe(true);
   });
   it('takes three right in a row at difficulty 50 for the last stage', () => {
     expect(won(times(149), 'stage-10')).toBe(false);
@@ -80,6 +81,8 @@ describe('the one-off mastery medals', () => {
     expect(won(times(15, DAY1), 'mastery-sprint')).toBe(true);
     expect(won([...times(10, DAY1), ...times(5, DAY2)], 'mastery-sprint')).toBe(false);
     expect(won([...times(10, DAY1), ...times(20, DAY2)], 'mastery-sprint')).toBe(true);
+    // Dropping out of stage 2 and climbing back in is not clearing stage 1 in a day.
+    expect(won([...times(10, DAY1), ...times(5, DAY2), miss(DAY2), ...times(3, DAY2)], 'mastery-sprint')).toBe(false);
   });
   it('Unshaken: 10 right in a row at difficulty 26 or higher', () => {
     // 75 right reach difficulty 26.
