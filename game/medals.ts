@@ -595,6 +595,21 @@ Object.assign(ART, {
   ],
   'date-12-09': skills.bugfix,
 });
+// The Mastery card and its ladders (shyden-labs/hands-on#38). The stage medals share one picture with the stage's number on it.
+Object.assign(ART, {
+  stage: ['#9fc3ff', '#1e3a8a', line('M24 76H76', S, 4) + tile('T', '#2f54c8', W, 26)],
+  'mastery-clean': ['#b8f5d8', '#0f5a3e', fill('M20 72L43 33L53 50L61 40L80 72Z', W) + starAt(68, 30, 9)],
+  'mastery-back': ['#ffd6a8', '#8a3a10', line('M50 74V38', W, 8) + fill('M34 44L50 24L66 44z', W) + line('M30 76H70', Y, 4)],
+  'mastery-reclaim': ['#ffc8c8', '#7a1424', line('M36 78V24', W, 5) + fill('M38 26H70L62 38L70 50H38z', R)],
+  'mastery-sprint': ['#ffe8a8', '#6b4a0a', cal(fill('M54 44L42 60H50L46 72L60 54H52Z', O))],
+  'mastery-unshaken': [
+    '#c8dcff',
+    '#1a2f6b',
+    fill('M50 22L74 30V50Q74 68 50 80Q26 68 26 50V30Z', W) + fill('M50 29L68 35V50Q68 63 50 73Q32 63 32 50V35Z', B) + text('10', 18, W, 57),
+  ],
+  perfect: ['#d0f8ff', '#0b4a5e', dot(50, 52, 24, W) + line('M38 52l8 8 16-17', N, 7) + starAt(72, 28, 8)],
+  first: ['#e0d0ff', '#3a1a7a', tile('1st', '#7048e8', W, 20)],
+} satisfies Record<string, Picture>);
 /** A day of the week by its letter, all or part of the week by how many days, and every day so many times by that number. */
 function dayWord(tail: string): string {
   if (tail === 'all') return '7';
@@ -609,6 +624,7 @@ export function artOf(id: string): { key: string; word?: string } {
   const tail = id.slice(key.length + 1);
   if (key === 'hour') return { key: 'hour-exact', word: `${tail.slice(0, 2)}:${tail.slice(2)}` };
   if (key === 'day') return { key: 'day', word: dayWord(tail) };
+  if (key === 'stage') return { key, word: tail };
   if (key === 'month') return { key: 'month-all' };
   return { key };
 }

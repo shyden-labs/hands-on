@@ -6,68 +6,10 @@
 import { BADGES } from './badges.ts';
 import { HIDDEN, holds, type Facts } from './hidden.ts';
 import { ACHIEVEMENTS, HOURS } from './list.ts';
+import { STAGES } from './stages.ts';
 import type { Entry, Medal, Scored, Tally } from './types.ts';
 
-export const STAGES: [stage: string, about: string, steps: string[]][] = [
-  ['Copyist', 'Type the code exactly as shown.', ['up to 3 lines', 'up to 5 lines', 'up to 8 lines', 'up to 12 lines', 'up to 20 lines']],
-  [
-    'Gap filler',
-    'Find the missing words inside a line.',
-    ['one blank, with a hint', 'one blank, no hint', 'two blanks', 'three blanks', 'four blanks'],
-  ],
-  [
-    'Line writer',
-    'Write whole lines that have been taken out.',
-    ['one line, with a hint', 'one line, no hint', 'two lines', 'three lines', 'four lines'],
-  ],
-  [
-    'Block builder',
-    'Write a run of missing lines.',
-    ['a block of 5 lines', 'a block of 7 lines', 'a block of 9 lines', 'a block of 12 lines', 'two separate blocks'],
-  ],
-  [
-    'Decision maker',
-    'Work out what the code should check.',
-    [
-      'one condition',
-      'both sides of a decision',
-      'every condition in a function',
-      'the error handling',
-      'every condition and the error handling',
-    ],
-  ],
-  [
-    'Function writer',
-    'Write a function from its first line and a description.',
-    ['up to 8 lines', 'up to 12 lines', 'up to 18 lines', 'up to 25 lines', 'up to 35 lines'],
-  ],
-  [
-    'Test reader',
-    'Write a function with only its failing tests as a guide.',
-    ['one test', 'two tests', 'three tests', 'five tests', 'a full set of tests'],
-  ],
-  [
-    'Module maker',
-    'Write a whole file from its failing tests.',
-    ['two functions', 'three functions', 'four functions', 'functions that share data', 'a file other code relies on'],
-  ],
-  [
-    'Engineer',
-    'Write the tests as well as the code.',
-    [
-      'one test and its code',
-      'a function and its tests',
-      'a function, its tests and its edge cases',
-      'a file and its tests',
-      'a fix, starting from a bug report',
-    ],
-  ],
-  [
-    'Architect',
-    'Start from the requirement alone.',
-    ['a small change', 'a new function', 'a new file', 'a change across several files', 'a whole feature, start to finish'],
-  ],
-];
+export { STAGES };
 export const LEVELS = STAGES.flatMap(([stage, about, steps], s) =>
   steps.map((step, i) => ({ n: s * 5 + i + 1, stage, about, what: `${stage}: ${step}`, step })),
 );
@@ -75,6 +17,9 @@ export const TOP = LEVELS.length;
 
 /** Right answers needed at a difficulty before moving up. */
 export const TO_MOVE_UP = 3;
+const STEPS_PER_STAGE = 5;
+/** From difficulty 26 only a function's first line and a description are shown. */
+const HIGH = 26;
 
 const TITLES = ['Spark', 'Ember', 'Lantern', 'Beacon', 'Comet', 'Moon', 'Planet', 'Star', 'Nova', 'Constellation', 'Galaxy', 'Universe'];
 const coderStart = (n: number) => (25 * (n - 1) * n * (n + 1)) / 3;
@@ -204,6 +149,10 @@ export function progress(log: Entry[], held: Held = {}) {
     actions: 0,
     languages: 0,
     projects: 0,
+    perfectDay: 0,
+    firstHigh: 0,
+    cleared: 0,
+    mastered: new Set(),
     language: {},
     topic: {},
     perMonth: {},
@@ -242,15 +191,52 @@ export function progress(log: Entry[], held: Held = {}) {
   let hoursToday: number[] = [];
   let missesToday = 0;
   const recent: (string | undefined)[] = [];
+  // For the mastery medals: whether the stage in hand was entered at its first difficulty and on which day ('' if not),
+  // whether it has gone without a miss since, which difficulties a miss took today and which stage starts one ever took.
+  let enteredDay: string | undefined;
+  let clean = true;
+  let lostToday = new Set<number>();
+  const lostStages = new Set<number>();
+  let topRun = 0;
+  let highRun = 0;
   const lineCounts: Record<string, number> = {};
 
   /** Moves the difficulty up after enough right answers at it. `up` marks a piece from the first rules, when one was enough. */
-  const climb = (e: Entry) => {
+  const climb = (e: Entry, day: string) => {
+    const from = level;
     if (level < TOP && (++here === TO_MOVE_UP || e.up)) {
       level++;
       here = 0;
     }
     m.bestLevel = Math.max(m.bestLevel, level);
+    if (level > from) arrive(day);
+    // The last stage has no difficulty past it: three right in a row at the top clear it.
+    topRun = from === TOP ? topRun + 1 : 0;
+    if (topRun === TO_MOVE_UP) clearStage(STAGES.length, day);
+  };
+
+  /** Counts reaching a difficulty by climbing to it. */
+  const arrive = (day: string) => {
+    if (lostToday.has(level)) m.mastered.add('mastery-back');
+    if (level % STEPS_PER_STAGE !== 1) return;
+    if (lostStages.has(level)) m.mastered.add('mastery-reclaim');
+    clearStage((level - 1) / STEPS_PER_STAGE, day);
+    enteredDay = day;
+    clean = true;
+  };
+
+  /** Counts a stage cleared, and how well it went. */
+  const clearStage = (stage: number, day: string) => {
+    m.cleared = Math.max(m.cleared, stage);
+    if (clean) m.mastered.add('mastery-clean');
+    if (enteredDay === day) m.mastered.add('mastery-sprint');
+  };
+
+  /** Counts how well one right answer went, at the difficulty it was set at. */
+  const countMastery = (e: Entry) => {
+    if (level < HIGH) return;
+    m.firstHigh += Number(!missed && !e.given);
+    if (++highRun === 10) m.mastered.add('mastery-unshaken');
   };
 
   /** Counts what one right answer was made of. */
@@ -376,10 +362,12 @@ export function progress(log: Entry[], held: Held = {}) {
 
   /** Counts a right answer. Returns whether it is the one that makes the day count. */
   const win = (e: Entry, day: string, facts: Facts): boolean => {
-    climb(e);
+    countMastery(e);
+    climb(e, day);
     countAnswer(e);
     startDay(day, facts);
     countWhen(e, day);
+    m.perfectDay = Math.max(m.perfectDay, missesToday ? 0 : today);
     gather(e, day, facts);
     m.doubles += Number(today === DAY_TARGET * 2);
     if (today === DAY_TARGET) meetTarget(day);
@@ -388,7 +376,16 @@ export function progress(log: Entry[], held: Held = {}) {
 
   /** Counts a wrong answer. */
   const miss = (day: string) => {
+    const from = level;
     level = Math.max(1, level - 1);
+    if (level < from) lostToday.add(from);
+    if (level < from && from % STEPS_PER_STAGE === 1) {
+      lostStages.add(from);
+      enteredDay = '';
+    }
+    clean = false;
+    topRun = 0;
+    highRun = 0;
     here = 0;
     m.misses++;
     m.run = 0;
@@ -443,6 +440,8 @@ export function progress(log: Entry[], held: Held = {}) {
       moved = new Set();
       hoursToday = [];
       missesToday = 0;
+      lostToday = new Set();
+      enteredDay ??= day;
     }
     const xp = earn(e);
     m.xp += xp;
