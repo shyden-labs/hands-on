@@ -16,7 +16,7 @@ const daily = (from: string, n: number, skip: number[] = []) =>
   Array.from({ length: n }, (_, i) => i)
     .filter((i) => !skip.includes(i))
     .flatMap((i) => times(3, { at: `${plus(from, i)}T10:00` }));
-const SEASONS = ['season-winter', 'season-spring', 'season-summer', 'season-autumn', 'season-all'];
+const SEASONS = ['season-dec', 'season-mar', 'season-jun', 'season-sep', 'season-all'];
 const BREAKS = [7, 14, 21, 30, 45, 60, 90, 180, 270, 365];
 const NEW_CARDS = ['weekrun', 'monthrun', 'nofreeze', 'anniversary', 'seasons'];
 
@@ -79,9 +79,9 @@ describe('the Seasons and breaks card', () => {
   });
   it('names the seasons by their months, so they hold anywhere in the world', () => {
     expect(steps('seasons')[0]?.what).toBe('Get one right in December, January or February');
-    expect(won([code({ at: '2027-01-10T10:00' })], 'season-winter')).toBe(true);
-    expect(won([code({ at: '2027-03-10T10:00' })], 'season-winter')).toBe(false);
-    expect(won([code({ at: '2026-12-01T10:00' })], 'season-winter')).toBe(true);
+    expect(won([code({ at: '2027-01-10T10:00' })], 'season-dec')).toBe(true);
+    expect(won([code({ at: '2027-03-10T10:00' })], 'season-dec')).toBe(false);
+    expect(won([code({ at: '2026-12-01T10:00' })], 'season-dec')).toBe(true);
   });
   it('gives all four for one right answer in each', () => {
     const four = ['2027-01-10', '2027-04-10', '2027-07-10'].map((d) => code({ at: `${d}T10:00` }));

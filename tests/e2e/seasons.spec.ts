@@ -11,7 +11,7 @@ test('the season, break, anniversary and in-a-row cards show, readable in light 
   const seasons = trackOf(player, 'Seasons and breaks');
   await expect(seasons.locator('header span')).toHaveText(/ of 15$/);
   for (const [id, name, what] of [
-    ['season-winter', 'Frost Coder', 'Get one right in December, January or February'],
+    ['season-dec', 'December to February', 'Get one right in December, January or February'],
     ['break-365', 'A Year Away', 'Come back to coding after 365 days or more away'],
   ] as const)
     await test.step(name, async () => {
