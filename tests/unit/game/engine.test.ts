@@ -148,6 +148,12 @@ describe('the streak', () => {
   it('counts a suspended day with three right answers found on it like any other', () => {
     expect(streakOf(met(1, 2, 3), 3, 3, { 2: 'limit' })).toMatchObject({ run: 3, held: [] });
   });
+  it('carries on from where an earlier day left it, without walking those days again', () => {
+    const week = met(1, 2, 3, 4, 5, 6, 7);
+    const before = streakOf(week, 7);
+    const later: Record<number, number> = { 9: 3 };
+    expect(streakOf(later, 9, 3, {}, { s: before, from: 8 })).toMatchObject({ run: 8, freezes: 0, used: 1, frozen: [8] });
+  });
   it('still has to be earned on the days after a suspension', () => {
     expect(streakOf(met(1), 5, 3, { 2: 'limit' }).run).toBe(0);
   });
@@ -168,11 +174,15 @@ describe('medals', () => {
     const p = progress([code(), code({ ok: false, at: '2026-12-15T10:00' })]);
     expect(p.achievements.find((a) => a.id === 'wins-1')?.on).toBe('2026-12-14');
   });
-  it('come fifteen to a card: ten bronze, four silver, one gold; and there is one platinum', () => {
+  it('come 15 or 25 to a card: ten bronze, four silver, the rest gold; and there is one platinum', () => {
     const cards = new Map<string, string[]>();
     for (const a of ACHIEVEMENTS) if (a.grade !== 'platinum') cards.set(a.card, [...(cards.get(a.card) ?? []), a.grade]);
-    const want = [...Array.from({ length: 10 }, () => 'bronze'), ...Array.from({ length: 4 }, () => 'silver'), 'gold'];
-    for (const [card, grades] of cards) expect(grades, card).toEqual(want);
+    const want = (n: number) => [
+      ...Array.from({ length: 10 }, () => 'bronze'),
+      ...Array.from({ length: 4 }, () => 'silver'),
+      ...Array.from({ length: n - 14 }, () => 'gold'),
+    ];
+    for (const [card, grades] of cards) expect(grades, card).toEqual(want(grades.length === 25 ? 25 : 15));
     expect(ACHIEVEMENTS.filter((a) => a.grade === 'platinum')).toHaveLength(1);
   });
   it('name nobody, as every copy has the same ones', () => {
@@ -182,32 +192,34 @@ describe('medals', () => {
     expect(progress(times(3)).achievements.find((a) => a.grade === 'platinum')).toMatchObject({ on: '', goal: ACHIEVEMENTS.length - 1 });
   });
   it('can every one be earned', () => {
+    const DAYS = 3400;
     const log: Entry[] = [];
     const right = (day: string, time: string, over: Partial<Entry> = {}) =>
       log.push(code({ at: `${day}T${time}`, lines: 12, blanks: 4, ...over }));
     const pick = <T>(list: readonly T[], i: number): T[] => list.slice(i % list.length, (i % list.length) + 1);
     const kept = (d: number): Partial<Entry> => (d % 3 ? { alternative: d % 3 === 1 ? 'mine' : 'claude' } : {});
-    for (let d = 0; d < 1600; d++) {
+    for (let d = 0; d < DAYS; d++) {
       const day = new Date(Date.UTC(2027, 0, 1 + d)).toISOString().slice(0, 10);
-      if (d > 480 && (d % 60 < 3 || d % 60 === 30)) continue;
-      const n = d === 500 ? 2 : d % 100 === 0 ? 25 : d % 8 === 0 ? 7 : 3;
+      if (((d > 480 && d <= 1600) || d > 2650) && (d % 60 < 3 || d % 60 === 30)) continue;
+      const n = d === 500 ? 2 : d % 100 === 0 ? 100 : d % 8 === 0 ? 7 : d % 3 === 0 ? 6 : 3;
       for (const [on, time, over, count] of HIDDEN_PROOF) if (on === d) for (let i = 0; i < count; i++) right(day, time, over);
       for (let i = 0; i < n; i++)
         for (const language of pick(LANGUAGES, d))
           right(day, `${String((d * 7 + i) % 24).padStart(2, '0')}:10`, {
-            project: `p${d % 16}`,
+            project: `p${d % 110}`,
             language,
             topics: pick(TOPICS, d).map(([id]) => id),
             ...kept(d),
-            lines: d === 911 ? 120 : 12,
+            lines: d === 911 ? 1000 : 12,
           });
       if (d === 5) for (const t of ['00:00', '04:04', '10:10', '11:11', '12:34', '13:37', '15:15', '20:20', '22:22']) right(day, t);
       if (d === 34) for (const language of LANGUAGES) right(day, '08:25', { language });
       if (d === 6) for (const [t] of TOPICS) right(day, '09:00', { topics: [t] });
-      if (d % 3 === 0) log.push(code({ at: `${day}T12:30`, kind: 'action' }), code({ at: `${day}T12:31`, kind: 'action' }));
-      if (d > 400 && d % 5 === 0) log.push(code({ at: `${day}T13:00`, ok: false }));
+      log.push(code({ at: `${day}T12:30`, kind: 'action' }), code({ at: `${day}T12:31`, kind: 'action' }));
+      if (d > 400 && d % 2 === 0) log.push(code({ at: `${day}T13:00`, ok: false }));
     }
-    right('2031-09-01', '10:00');
+    // A return after a long break, as the first 1,600 days used to end four months before it.
+    right(new Date(Date.UTC(2027, 0, 1 + DAYS + 120)).toISOString().slice(0, 10), '10:00');
     const unearned = progress(log).achievements.filter((a) => !a.on);
     expect(unearned.map((a) => a.id)).toEqual([]);
   });
