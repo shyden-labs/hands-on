@@ -610,6 +610,23 @@ Object.assign(ART, {
   perfect: ['#d0f8ff', '#0b4a5e', dot(50, 52, 24, W) + line('M38 52l8 8 16-17', N, 7) + starAt(72, 28, 8)],
   first: ['#e0d0ff', '#3a1a7a', tile('1st', '#7048e8', W, 20)],
 } satisfies Record<string, Picture>);
+// Time and season medals (shyden-labs/hands-on#39). The break medals share one picture with the days away on it.
+Object.assign(ART, {
+  weekrun: ['#ffd0a0', '#8a3a0a', cal(line('M33 56h34M33 64h34', N, 4) + line('M60 48l7 4-7 4', N, 3))],
+  monthrun: ['#c8c8ff', '#2a2a7a', moon + starAt(26, 30, 6, W) + starAt(74, 28, 5, W)],
+  nofreeze: ['#ffc890', '#8a2a0a', flame + dot(72, 30, 10, '#a8ecff') + line('M65 23l14 14', R, 4)],
+  anniversary: [
+    '#ffd8e8',
+    '#7a1a4a',
+    box(30, 50, 40, 24, 4, W) + box(36, 38, 28, 12, 3, '#ffb0d0') + line('M50 26v10', O, 3) + dot(50, 25, 3, Y),
+  ],
+  'season-dec': ['#d8ecff', '#1a3a6b', snow()],
+  'season-mar': ['#d8ffd8', '#1a5a2a', flower('#ff9ad5')],
+  'season-jun': ['#fff0a8', '#8a5a0a', sun()],
+  'season-sep': ['#ffd8b0', '#7a3a0a', fill('M50 22Q74 40 64 66Q50 76 36 66Q26 40 50 22z', O) + line('M50 30V80', '#7a3a0a', 3)],
+  'season-all': ['#e8e0ff', '#3a2a7a', many(4, (i) => turn(i * 90, dot(50, 30, 9, pick([B, N, Y, O], i)))) + dot(50, 50, 7, W)],
+  break: ['#c8f0ff', '#14506b', line('M24 76H76', S, 4) + tile('T', '#1f7aa8', W, 22)],
+} satisfies Record<string, Picture>);
 /** A day of the week by its letter, all or part of the week by how many days, and every day so many times by that number. */
 function dayWord(tail: string): string {
   if (tail === 'all') return '7';
@@ -625,6 +642,7 @@ export function artOf(id: string): { key: string; word?: string } {
   if (key === 'hour') return { key: 'hour-exact', word: `${tail.slice(0, 2)}:${tail.slice(2)}` };
   if (key === 'day') return { key: 'day', word: dayWord(tail) };
   if (key === 'stage') return { key, word: tail };
+  if (key === 'break') return { key, word: `${tail}d` };
   if (key === 'month') return { key: 'month-all' };
   return { key };
 }

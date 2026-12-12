@@ -551,6 +551,9 @@ const GOALS = {
   langday: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
   perfect: [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 18, 20, 25, 30, 35, 40, 45, 50, 60, 70, 80, 90, 100],
   first: [1, 2, 3, 5, 10, 15, 20, 25, 30, 40, 50, 60, 75, 100, 125, 150, 200, 250, 300, 400, 500, 600, 750, 900, 1000],
+  weekrun: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 16, 18, 20, 22, 26, 30, 35, 40, 52, 78, 104, 156],
+  monthrun: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 20, 24, 30, 36, 48, 60, 72, 96, 120],
+  nofreeze: [3, 5, 7, 10, 14, 21, 30, 45, 60, 75, 90, 100, 120, 150, 180, 200, 250, 300, 365, 450, 500, 600, 730, 900, 1000],
   morning: [1, 2, 3, 5, 10, 15, 20, 25, 30, 40, 50, 60, 75, 90, 100, 125, 150, 175, 200, 250, 300, 400, 500, 750, 1000],
 };
 const RANKS = [
@@ -789,6 +792,34 @@ ladder(
 ladder('Streaks', 'Streaks', 'freeze', 'Freezes earned', 'freezesEarned', (n) => `Earn ${plural(n, 'streak freeze')}`, 'Freeze');
 ladder('Streaks', 'Streaks', 'frozen', 'Saved by a freeze', 'freezesUsed', (n) => `Have a streak saved by a freeze${again(n)}`, 'Ice');
 ladder('Streaks', 'Streaks', 'again', 'Fresh starts', 'again', (n) => `Reach a 7-day streak after losing one${again(n)}`, 'Relight');
+// Weeks and months one after another, and streaks kept without a freeze (shyden-labs/hands-on#39).
+ladder(
+  'Streaks',
+  'Streaks',
+  'weekrun',
+  'Weeks in a row',
+  'weekRun',
+  (n) => `Hit the daily target every day for ${n} weeks in a row, Monday to Sunday`,
+  'Week-on-Week',
+);
+ladder(
+  'Streaks',
+  'Streaks',
+  'monthrun',
+  'Months in a row',
+  'monthRun',
+  (n) => `Hit the daily target every day for ${n} months in a row`,
+  'Month-on-Month',
+);
+ladder(
+  'Streaks',
+  'Streaks',
+  'nofreeze',
+  'No freeze needed',
+  'noFreeze',
+  (n) => `Reach a ${n}-day streak without using a freeze`,
+  'Steadfast',
+);
 ladder('Streaks', 'Runs', 'run', 'Right in a row', 'bestRun', (n) => `Get ${n} right in a row`, 'Run');
 ladder('Streaks', 'Habits', 'days', 'Days of coding', 'days', (n) => `Write code on ${n} different days`, 'Daily');
 ladder('Streaks', 'Habits', 'burst', 'Right in one day', 'bestDay', (n) => `Get ${n} right in one day`, 'Sprint');
@@ -947,6 +978,48 @@ const dateOf = ([d, when, name = '']: (typeof FESTIVE)[number]) =>
         `${Number(d.slice(3))} ${pick(MONTHS, Number(d.slice(0, 2)) - 1).slice(0, 3)}`,
         (m) => m.dates.has(d),
       );
+// Seasons by their months, so they hold in either hemisphere, and coming back after time away (shyden-labs/hands-on#39).
+const SEASONS: [id: string, name: string, months: string, label: string][] = [
+  ['dec', 'December to February', 'December, January or February', 'Dec–Feb'],
+  ['mar', 'March to May', 'March, April or May', 'Mar–May'],
+  ['jun', 'June to August', 'June, July or August', 'Jun–Aug'],
+  ['sep', 'September to November', 'September, October or November', 'Sep–Nov'],
+];
+const BREAKS: [days: number, name: string][] = [
+  [7, 'Week Off'],
+  [14, 'Fortnight Away'],
+  [21, 'Three Weeks Out'],
+  [30, 'Month Away'],
+  [45, 'Long Holiday'],
+  [60, 'Two Months Out'],
+  [90, 'Season Away'],
+  [180, 'Half a Year Away'],
+  [270, 'Nine Months Out'],
+  [365, 'A Year Away'],
+];
+card('Calendar', 'Calendar', 'seasons', 'Seasons and breaks', [
+  ...SEASONS.map(([id, name, months, label], i) =>
+    once(`season-${id}`, name, `Get one right in ${months}`, label, (m) => m.seasons.has(i)),
+  ),
+  once('season-all', 'All Year Round', 'Get one right in all four seasons', '4', (m) => m.seasons.size === 4),
+  ...BREAKS.map(([days, name]) =>
+    once(`break-${days}`, name, `Come back to coding after ${days} days or more away`, `${days} d`, (m) => m.longestBreak >= days),
+  ),
+]);
+card(
+  'Calendar',
+  'Calendar',
+  'anniversary',
+  'Anniversaries',
+  Array.from({ length: 25 }, (_, i) => ({
+    id: `anniversary-${i + 1}`,
+    name: i ? `${i + 1} Years In` : 'One Year In',
+    goal: i + 1,
+    what: i ? `Get one right ${i + 1} years after your first` : 'Get one right a year after your first',
+    read: (m: Tally) => m.years,
+  })),
+  true,
+);
 card('Calendar', 'Calendar', 'date', 'Celebrations', FESTIVE.map(dateOf));
 card('Calendar', 'Calendar', 'fun', 'Odd and wonderful days', QUIRKY.map(dateOf));
 

@@ -220,6 +220,11 @@ describe('medals', () => {
     }
     // A return after a long break, as the first 1,600 days used to end four months before it.
     right(new Date(Date.UTC(2027, 0, 1 + DAYS + 120)).toISOString().slice(0, 10), '10:00');
+    // Ten years and more of the daily target met every day, for the longest runs of weeks, months and freeze-free days,
+    // then one right answer 25 years after the first, for the last anniversary (shyden-labs/hands-on#39).
+    for (let d = 1; d <= 3800; d++)
+      for (let i = 0; i < 3; i++) right(new Date(Date.UTC(2027, 0, 1 + DAYS + 120 + d)).toISOString().slice(0, 10), '10:00');
+    right('2052-01-01', '10:00');
     const unearned = progress(log).achievements.filter((a) => !a.on);
     expect(unearned.map((a) => a.id)).toEqual([]);
   });
