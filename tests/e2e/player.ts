@@ -88,9 +88,12 @@ export const test = base.extend<{ rightToday: number; owner: boolean; story: Sto
 });
 export const { expect } = test;
 
-/** How strongly some text stands out from what is behind it, as WCAG measures it. */
-export async function contrast(text: Locator): Promise<number> {
-  const colours = await text.evaluate((el) => {
+/**
+ * How strongly some text stands out from what is behind it, as WCAG measures it; with `edge`, how strongly an
+ * element's top border stands out from what is around the element (WCAG 1.4.11).
+ */
+export async function contrast(text: Locator, edge = false): Promise<number> {
+  const colours = await text.evaluate((el, edge) => {
     const read = (colour: string) => {
       const canvas = Object.assign(document.createElement('canvas'), { width: 1, height: 1 });
       const paint = canvas.getContext('2d');
@@ -99,10 +102,12 @@ export async function contrast(text: Locator): Promise<number> {
       paint.fillRect(0, 0, 1, 1);
       return [...paint.getImageData(0, 0, 1, 1).data];
     };
-    let behind = read(getComputedStyle(el).backgroundColor);
-    for (let up = el.parentElement; up && !behind[3]; up = up.parentElement) behind = read(getComputedStyle(up).backgroundColor);
-    return [read(getComputedStyle(el).color), behind];
-  });
+    const from = edge ? el.parentElement : el;
+    let behind = from ? read(getComputedStyle(from).backgroundColor) : [0, 0, 0, 0];
+    for (let up = from?.parentElement; up && !behind[3]; up = up.parentElement) behind = read(getComputedStyle(up).backgroundColor);
+    const style = getComputedStyle(el);
+    return [read(edge ? style.borderTopColor : style.color), behind];
+  }, edge);
   const light = colours.map((rgba) => {
     const [r = 0, g = 0, b = 0] = rgba.slice(0, 3).map((v) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
     return 0.2126 * r + 0.7152 * g + 0.0722 * b;
