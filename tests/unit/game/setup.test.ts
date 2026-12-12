@@ -210,6 +210,20 @@ describe('setting up a copy', () => {
     await again.done;
     expect(again.disk['/home/ada/.claude/CLAUDE.md']).toBe(`${before}\n\n${LINE}\n`);
   });
+  it('installs the Hands-On hooks into Claude Code for every project, and says it turned off Claude Code’s own alerts', async () => {
+    const { disk, said, done } = copy({ answers: ['Ada', '', '', '', '1'] });
+    expect(await done).toBe(true);
+    const settings = JSON.parse(disk['/home/ada/.claude/settings.json'] ?? '{}') as { hooks?: Record<string, unknown> };
+    expect(Object.keys(settings.hooks ?? {})).toEqual(['SessionStart', 'Notification']);
+    expect(said).toContain('Done: Installing the Hands-On hooks');
+    expect(said.join('\n')).toContain("Claude Code's own alerts are off: Hands-On alerts you when your choices allow it.");
+  });
+  it('installs no hooks for an AI they are not made for yet', async () => {
+    const { disk, said, done } = copy();
+    expect(await done).toBe(true);
+    expect(disk['/home/ada/.claude/settings.json']).toBeUndefined();
+    expect(said).not.toContain('Done: Installing the Hands-On hooks');
+  });
   it("uses Codex's own home when CODEX_HOME is set", async () => {
     const { disk, done } = copy({ answers: ['Ada', '', '', '', '2'], env: { CODEX_HOME: '/work/codex' } });
     await done;
