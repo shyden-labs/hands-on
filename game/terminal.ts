@@ -11,7 +11,11 @@ export interface Asker {
   close: () => void;
 }
 
-/** Asks questions on a terminal, echoing what is typed except while a secret is pasted. */
+/**
+ * Asks questions on a terminal, echoing what is typed except while a secret is pasted. The terminal is taken for one
+ * question at a time: a readline left open keeps it in raw mode, where Ctrl-C is only a key, and nothing reads keys
+ * while the wizard's commands run, so Ctrl-C could not stop them (shyden-labs/hands-on#87).
+ */
 export function terminalAsker(input: Readable & { isTTY?: boolean }, output: NodeJS.WritableStream): Asker {
   let hiding = false;
   const echo = new Writable({
@@ -20,21 +24,28 @@ export function terminalAsker(input: Readable & { isTTY?: boolean }, output: Nod
       done();
     },
   });
-  const terminal = createInterface({ input, output: echo, terminal: input.isTTY === true });
+  const once = async (question: string): Promise<string> => {
+    const terminal = createInterface({ input, output: echo, terminal: input.isTTY === true });
+    try {
+      return await terminal.question(question);
+    } finally {
+      terminal.close();
+    }
+  };
   return {
-    ask: (question) => terminal.question(question),
+    ask: once,
     askHidden: async (question) => {
       output.write(question);
       hiding = true;
       try {
-        return await terminal.question('');
+        return await once('');
       } finally {
         hiding = false;
         output.write('\n');
       }
     },
     close: () => {
-      terminal.close();
+      input.pause();
     },
   };
 }
