@@ -47,6 +47,87 @@
       }
       html {
         scroll-padding-top: 16px;
+        scroll-behavior: smooth;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        html {
+          scroll-behavior: auto;
+        }
+      }
+      /* The page's sections, and the way back to the top (shyden-labs/hands-on#65): a sidebar where it fits beside the
+         centred content, from about 1,700 pixels wide; narrower, a Sections button opens the same list. */
+      .toc-open,
+      .to-top {
+        position: fixed;
+        bottom: 16px;
+        z-index: 20;
+        font: inherit;
+        min-height: 44px;
+        padding: 0 18px;
+        border-radius: 99px;
+        border: 1px solid var(--soft);
+        background: var(--surface);
+        color: var(--ink);
+        cursor: pointer;
+      }
+      .toc-open {
+        left: 16px;
+      }
+      .to-top {
+        right: 16px;
+      }
+      .to-top[hidden] {
+        display: none;
+      }
+      .toc {
+        display: none;
+        position: fixed;
+        z-index: 20;
+        left: 16px;
+        bottom: 72px;
+        max-height: calc(100vh - 96px);
+        overflow: auto;
+        padding: 10px 14px;
+        background: var(--surface);
+        border: 1px solid var(--soft);
+        border-radius: 14px;
+      }
+      .toc.open {
+        display: block;
+      }
+      .toc ul {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+      .toc a {
+        display: block;
+        padding: 8px 10px;
+        border-left: 3px solid transparent;
+        color: var(--ink);
+        text-decoration: none;
+      }
+      .toc a:hover {
+        text-decoration: underline;
+      }
+      .toc a[aria-current] {
+        border-left-color: var(--accent);
+        font-weight: 650;
+      }
+      @media (min-width: 1700px) {
+        .toc-open {
+          display: none;
+        }
+        .toc {
+          display: block;
+          top: 50%;
+          bottom: auto;
+          left: 24px;
+          width: 190px;
+          transform: translateY(-50%);
+          background: none;
+          border: 0;
+        }
       }
       body {
         margin: 0;
@@ -1762,7 +1843,7 @@
             <img id="worn" alt="" hidden />
           </div>
           <div>
-            <h1>__NAME__</h1>
+            <h1 tabindex="-1">__NAME__</h1>
             <p class="wearing" id="wearing" hidden></p>
             __ABOUT__
           </div>
@@ -1779,6 +1860,18 @@
       </div>
       <div class="fig"><svg id="climb" role="img" aria-label="The climb through the difficulties"></svg></div>
     </header>
+    <button type="button" class="toc-open" id="tocOpen" aria-expanded="false" aria-controls="toc">Sections</button>
+    <nav class="toc" id="toc" aria-label="On this page">
+      <ul>
+        <li><a href="#streak">Streak</a></li>
+        <li><a href="#achievements">Medals</a></li>
+        <li><a href="#badges">Badges</a></li>
+        <li><a href="#levels">How the levels work</a></li>
+        <li><a href="#recent">Recent work</a></li>
+        <li><a href="#make">Make your own</a></li>
+      </ul>
+    </nav>
+    <button type="button" class="to-top" id="toTop" hidden>Back to top</button>
     <main>
       <section class="band" id="streak">
         <h2>Streak</h2>
@@ -2811,6 +2904,41 @@
             ].join('')
           : '<p class="empty">Nothing yet. The climb starts at difficulty 1, with the next piece of code.</p>';
         $('updated').textContent = D.updated;
+        // The section menu and Back to top (shyden-labs/hands-on#65).
+        const toc = $('toc'),
+          tocOpen = $('tocOpen'),
+          toTop = $('toTop'),
+          links = [...toc.querySelectorAll('a')],
+          showList = (open) => {
+            toc.classList.toggle('open', open);
+            tocOpen.setAttribute('aria-expanded', String(open));
+          };
+        tocOpen.addEventListener('click', () => showList(!toc.classList.contains('open')));
+        toc.addEventListener('click', (event) => {
+          if (event.target.closest('a')) showList(false);
+        });
+        document.addEventListener('keydown', (event) => {
+          if (event.key !== 'Escape' || !toc.classList.contains('open')) return;
+          showList(false);
+          tocOpen.focus();
+        });
+        toTop.addEventListener('click', () => {
+          scrollTo({ top: 0 });
+          document.querySelector('h1').focus({ preventScroll: true });
+        });
+        // The section in view is the last whose top has passed the upper third of the screen; at the top, the first.
+        const whereAmI = () => {
+          const passed = links.filter((a) => document.querySelector(a.hash).getBoundingClientRect().top <= innerHeight * 0.3);
+          const here = passed.at(-1) ?? links[0];
+          for (const a of links) {
+            if (a === here) a.setAttribute('aria-current', 'true');
+            else a.removeAttribute('aria-current');
+          }
+          toTop.hidden = scrollY <= innerHeight;
+        };
+        addEventListener('scroll', whereAmI, { passive: true });
+        addEventListener('resize', whereAmI);
+        whereAmI();
         // Only the owner can save, so only the owner, who opens the page at #edit, is offered the controls.
         const photo = (url) => {
           if (!/^(https:\/\/raw\.githubusercontent\.com\/|data:image\/|blob:)/.test(url)) return;
