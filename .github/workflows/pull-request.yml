@@ -41,6 +41,12 @@ jobs:
       contents: read
     uses: $/.github/workflows/browser.yml
 
+  # The one install command, from scratch on Windows, macOS and five Linux systems.
+  install:
+    permissions:
+      contents: read
+    uses: $/.github/workflows/install.yml
+
   # GitHub's checker and shellcheck, zizmor and the lockfile check, on every workflow and action.
   workflow-lint:
     permissions:
