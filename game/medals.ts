@@ -543,6 +543,43 @@ const skills: Record<string, Picture> = {
     '#1f5a4a',
     turn(-20, fill('M28 36H60L74 50L60 64H28z', W) + dot(62, 50, 4, '#1f5a4a') + line('M36 45h14M36 54h10', N, 4)),
   ],
+  performance: ['#ffe0b0', '#6a3a00', fill('M56 22L32 54h16l-6 24 26-34H52z', Y)],
+  concurrency: ['#d8c8ff', '#3a2a6a', many(3, (i) => line(`M28 ${36 + i * 14}h36`, W, 6) + fill(`M64 ${30 + i * 14}l10 6-10 6z`, Y))],
+  recursion: [
+    '#c0f0ff',
+    '#104a5a',
+    many(
+      3,
+      (i) =>
+        `<rect x="${26 + i * 9}" y="${26 + i * 9}" width="${48 - i * 18}" height="${48 - i * 18}" rx="3" fill="none" stroke="${W}" stroke-width="5"/>`,
+    ),
+  ],
+  parsing: ['#f0e0c0', '#5a4010', text('{ }', 40, W, 64)],
+  validation: ['#c8ffc8', '#1a5a1a', box(28, 28, 44, 44, 8, W) + line('M37 51l9 9 17-20', N, 7)],
+  auth: ['#ffe8c0', '#5a3a1a', dot(38, 50, 13, Y) + dot(38, 50, 5, '#5a3a1a') + line('M50 50h24M66 50v9M74 50v7', Y, 6)],
+  i18n: [
+    '#b8e8ff',
+    '#0f3f6a',
+    `<circle cx="50" cy="50" r="22" fill="none" stroke="${W}" stroke-width="5"/>` +
+      line('M28 50h44M50 28c-12 12-12 32 0 44M50 28c12 12 12 32 0 44', W, 4),
+  ],
+  logging: ['#e0e0d0', '#3a3a2a', box(30, 24, 40, 52, 4, W) + many(4, (i) => line(`M38 ${36 + i * 9}h${i % 2 ? 16 : 24}`, K, 4))],
+  git: ['#ffd0c0', '#6a2a10', line('M38 28v44M38 60c0-12 24-8 24-22', W, 5) + dot(38, 28, 6, O) + dot(38, 72, 6, O) + dot(62, 38, 6, O)],
+  caching: ['#fff0b0', '#5a4a00', box(28, 44, 44, 30, 5, W) + fill('M54 22L42 44h9l-4 14 14-20h-9z', Y)],
+  config: ['#d8e0e8', '#2a3442', many(3, (i) => line(`M28 ${34 + i * 16}h44`, S, 4) + dot([40, 60, 48][i] ?? 50, 34 + i * 16, 6, W))],
+  files: ['#ffe8a8', '#5a4410', fill('M26 34h16l5 6h27v32H26z', Y)],
+  dates: [
+    '#ffd8d8',
+    '#5a1a1a',
+    box(28, 30, 44, 42, 5, W) + box(28, 30, 44, 11, 5, R) + many(6, (i) => dot(37 + (i % 3) * 13, 52 + Math.floor(i / 3) * 11, 3, K)),
+  ],
+  state: ['#c8f8e0', '#14503a', box(26, 38, 48, 24, 12, W) + dot(62, 50, 9, N)],
+  algorithms: [
+    '#e0d0ff',
+    '#3a1f6a',
+    box(40, 22, 20, 14, 3, W) + line('M50 36v10M50 46l-14 10M50 46l14 10', W, 4) + dot(36, 64, 8, Y) + dot(64, 64, 8, B),
+  ],
+  docs: ['#d0e8ff', '#1a3a6a', fill('M50 32c-8-6-18-6-24-4v40c6-2 16-2 24 4z', W) + fill('M50 32c8-6 18-6 24-4v40c-6-2-16-2-24 4z', S)],
 };
 
 /** The picture for each kind of medal, as [light colour, dark colour, drawing]. */
