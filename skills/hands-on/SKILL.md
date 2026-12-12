@@ -145,7 +145,9 @@ Then carry on to the next failing test.
 - `language`: TypeScript, JavaScript, YAML, Shell, CSS, HTML, SQL, Kotlin, Swift, Python, JSON, Go, Rust, Java, Markdown
   or Ruby.
 - `topics`: any of `bugfix`, `security`, `tests`, `refactor`, `conditions`, `loops`, `functions`, `errors`, `regex`,
-  `api`, `async`, `database`, `styling`, `accessibility`, `ci`, `types`.
+  `api`, `async`, `database`, `styling`, `accessibility`, `ci`, `types`, `performance`, `concurrency`, `recursion`,
+  `parsing`, `validation`, `auth`, `i18n`, `logging`, `git`, `caching`, `config`, `files`, `dates`, `state`,
+  `algorithms`, `docs`.
 - `"given":true` only when the answer had to be shown after a miss: a tenth of the XP.
 - A step the player ran by hand in a fully hands-on session, such as a commit or a push: `"kind":"action"`, worth 5 XP
   with no change to the difficulty, and no language, topics, lines or blanks.
