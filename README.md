@@ -24,6 +24,7 @@ The page above is a real, live player: Shyden.
 | `game/card.ts` | Draws the player card, `card.svg`, for READMEs. |
 | `game/setup.ts`, `setup.mjs` | Makes a fresh copy belong to its new owner. |
 | `game/update.ts`, `update.mjs` | Updates a copy to the newest version. |
+| `game/follow.ts`, `follow.mjs`, `.github/workflows/follow-releases.yml` | Brings each new release to a copy by itself. |
 | `game/store.ts` | Saves the picture and badge from the page, with the owner's GitHub key. |
 | `game/publish.ts` | Sends results to the `results` branch and has the page rebuilt. |
 | `page.html` | The progress page's template. |
@@ -69,7 +70,11 @@ To change the picture or the badge worn, open the page with `#edit` at the end o
 [GitHub key](https://github.com/settings/personal-access-tokens/new?name=hands-on&contents=write): give it this repository
 only, with Contents set to read and write. The browser keeps it, and the change shows at once.
 
-To move the copy to the newest version later, run `npm run update`. It keeps the results, picture and settings, and
+New versions arrive by themselves: once a day the copy looks for a newer approved release and opens a pull request
+for it, which merges itself once the copy's checks pass. The setup makes the token that needs (one repository;
+Contents, Pull requests and Workflows) and the rule on `main` that waits for the one `ready` check.
+
+To move the copy to the newest version by hand, run `npm run update`. It keeps the results, picture and settings, and
 replaces any other change made to the code; git keeps what was there before.
 
 ## Using it with an AI assistant
