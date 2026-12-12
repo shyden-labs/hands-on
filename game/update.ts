@@ -5,6 +5,10 @@ export interface Tools {
   say: (line: string) => void;
   /** Runs a command, and throws what it said if it fails. */
   run: (command: string, args: string[]) => string;
+  /** Reads a file in the copy, by its path there: empty when there is none. */
+  read: (path: string) => string;
+  /** Writes a file in the copy, by its path there. */
+  save: (path: string, text: string) => void;
 }
 
 const ORIGINAL = 'https://github.com/shyden-labs/hands-on';

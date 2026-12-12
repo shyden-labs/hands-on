@@ -83,6 +83,22 @@ describe('Dependabot keeps the pins from rotting', () => {
     expect(count(config, /\n {4}cooldown:\n {6}default-days: 7(?=\n|$)/)).toBe(count(config, /package-ecosystem:/));
   });
 
+  // The pr-title check wants a Conventional Commits type, and Dependabot's own titles have none: `prefix` makes them
+  // "chore: bump ..." (Dependabot's options reference, commit-message; shyden-labs/hands-on#98).
+  it("gives every updater's pull requests a chore: title", () => {
+    const config = configBody();
+
+    expect(count(config, /\n {4}commit-message:\n {6}prefix: 'chore'(?=\n|$)/)).toBe(count(config, /package-ecosystem:/));
+  });
+
+  // A copy turns version updates off by setting each updater's limit to 0 (shyden-labs/hands-on#98), so every
+  // updater names its limit, or one would be left on.
+  it('has every updater name its open pull request limit', () => {
+    const config = configBody();
+
+    expect(count(config, /\n {4}open-pull-requests-limit: \d+(?=\n|$)/)).toBe(count(config, /package-ecosystem:/));
+  });
+
   // `/` alone reads only .github/workflows and a root action.yml, so the SHA pins in .github/actions would rot.
   it('has the github-actions updater read the workflows and every local action', () => {
     expect(configBody()).toContain(["  - package-ecosystem: 'github-actions'", "    directories: ['/', '/.github/actions/*']"].join('\n'));
@@ -147,7 +163,10 @@ describe('the template runs one Node and one runner, pinned exactly', () => {
     ]);
   });
 
-  it('has Dependabot bump the Dockerfile within major 26', () => {
+  // install.sh and install.ps1 pin the same Node (tests/unit/install-scripts.test.ts), and Dependabot can bump only the
+  // Dockerfile, so its Node pull requests could never pass: a session moves every Node pin together instead
+  // (shyden-labs/hands-on#98).
+  it('leaves every Node bump of the Dockerfile to a session, which moves the install scripts with it', () => {
     expect(configBody()).toContain(
       [
         "  - package-ecosystem: 'docker'",
@@ -156,8 +175,7 @@ describe('the template runs one Node and one runner, pinned exactly', () => {
         "      interval: 'weekly'",
         '    ignore:',
         "      - dependency-name: 'node'",
-        '        update-types:',
-        "          - 'version-update:semver-major'",
+        '    cooldown:',
       ].join('\n'),
     );
   });

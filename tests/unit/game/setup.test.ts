@@ -14,6 +14,11 @@ interface Setting {
   /** What a command prints, by how it starts. */
   prints?: Record<string, string>;
 }
+/** The copy's Dependabot file as it comes from the original, with version updates on (shyden-labs/hands-on#98). */
+const DEPENDABOT_AT = '/code/hands-on/.github/dependabot.yml';
+const DEPENDABOT_ON = "  - package-ecosystem: 'npm'\n    open-pull-requests-limit: 10\n";
+const DEPENDABOT_OFF = "  - package-ecosystem: 'npm'\n    open-pull-requests-limit: 0\n";
+const CONTENTS = 'repos/{owner}/{repo}/contents/.github/dependabot.yml';
 /** A copy of the repository being set up: what was asked, run, written and said. */
 function copy({
   answers = ['Ada', '2'],
@@ -24,7 +29,7 @@ function copy({
   hidden = ['github_pat_secret'],
   prints = {},
 }: Setting = {}) {
-  const disk = { ...outside };
+  const disk: Record<string, string> = { [DEPENDABOT_AT]: DEPENDABOT_ON, ...outside };
   const ran: string[] = [];
   const asked: string[] = [];
   const said: string[] = [];
@@ -37,6 +42,7 @@ function copy({
     'git remote get-url origin': `${origin}\n`,
     'gh repo view': 'ada\n',
     'gh api repos/{owner}/{repo}/rulesets': '[]\n',
+    [`gh api ${CONTENTS} --jq .sha`]: 'abc123\n',
     ...prints,
   };
   const setting = setUp({
@@ -93,6 +99,9 @@ describe('setting up a copy', () => {
       'git remote get-url origin',
       'gh auth status',
       'gh api --method POST repos/{owner}/{repo}/pages -f build_type=workflow',
+      `gh api ${CONTENTS} --jq .sha`,
+      `gh api --method PUT ${CONTENTS} --input -`,
+      'git pull --ff-only',
       'gh release view --json tagName --jq .tagName',
       'gh secret list --json name --jq .[].name',
       'gh repo view --json owner --jq .owner.login',
@@ -254,7 +263,8 @@ describe('setting up a copy', () => {
   ])('with AI number %s, writes nothing outside the copy and says what to add', async (pick, where) => {
     const { disk, done, said } = copy({ answers: ['Ada', pick] });
     expect(await done).toBe(true);
-    expect(disk).toEqual({});
+    // Only the copy's own Dependabot file, as it was before the wizard ran.
+    expect(disk).toEqual({ [DEPENDABOT_AT]: DEPENDABOT_ON });
     expect(said.join('\n')).toContain(where);
     expect(said.join('\n')).toContain(LINE);
   });
@@ -332,6 +342,25 @@ describe('letting new releases reach the copy by themselves', () => {
     expect(await done).toBe(false);
     expect(ran.join('\n')).not.toContain('gh secret set');
     expect(said.at(-1)).toBe('Saving the update token did not work: no token was pasted. Put that right, then run this again.');
+  });
+
+  // GitHub documents open-pull-requests-limit: 0 as turning an updater's version updates off; security updates keep
+  // their own limit. The change goes through GitHub, so it needs no git name on the player's machine, and comes before
+  // main is protected.
+  it("turns off Dependabot's version updates in the copy, through GitHub", async () => {
+    const { done, given } = copy();
+    expect(await done).toBe(true);
+    expect(JSON.parse(given[`gh api --method PUT ${CONTENTS} --input -`] ?? '')).toEqual({
+      message: 'chore: no Dependabot version updates in a copy (Refs shyden-labs/hands-on#98)',
+      content: Buffer.from(DEPENDABOT_OFF).toString('base64'),
+      sha: 'abc123',
+    });
+  });
+
+  it("changes nothing when the copy's version updates are already off", async () => {
+    const { done, ran } = copy({ outside: { [DEPENDABOT_AT]: DEPENDABOT_OFF } });
+    expect(await done).toBe(true);
+    expect(ran.join('\n')).not.toContain(CONTENTS);
   });
 
   it('turns on auto-merge and protects main with one required check', async () => {
