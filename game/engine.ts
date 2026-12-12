@@ -153,6 +153,12 @@ export function progress(log: Entry[], held: Held = {}) {
     firstHigh: 0,
     cleared: 0,
     mastered: new Set(),
+    weekRun: 0,
+    monthRun: 0,
+    noFreeze: 0,
+    years: 0,
+    seasons: new Set(),
+    longestBreak: 0,
     language: {},
     topic: {},
     perMonth: {},
@@ -198,6 +204,15 @@ export function progress(log: Entry[], held: Held = {}) {
   let lostToday = new Set<number>();
   const lostStages = new Set<number>();
   let topRun = 0;
+  // For the time medals: the last perfect week's Sunday and month, how long each run of them is, and where the stretch
+  // of the streak with no freeze began.
+  let lastWeek = 0;
+  let weekRun = 0;
+  let lastMonth = 0;
+  let monthRun = 0;
+  let seen = { used: 0, broken: 0 };
+  let unfrozenFrom = 0;
+  let firstDay = '';
   let highRun = 0;
   const lineCounts: Record<string, number> = {};
 
@@ -270,7 +285,12 @@ export function progress(log: Entry[], held: Held = {}) {
     langToday = new Set();
     add(m.perMonth, date.getUTCMonth());
     add(m.perDay, date.getUTCDay());
+    firstDay ||= day;
+    const past = day.slice(5) < firstDay.slice(5) ? 1 : 0;
+    m.years = Math.max(m.years, Number(day.slice(0, 4)) - Number(firstDay.slice(0, 4)) - past);
+    m.seasons.add(Math.floor(((date.getUTCMonth() + 1) % 12) / 3));
     if (lastDay) {
+      m.longestBreak = Math.max(m.longestBreak, dayNumber(day) - dayNumber(lastDay) - 1);
       facts['gap'] = dayNumber(day) - dayNumber(lastDay);
       facts['dayBefore'] = days[dayNumber(lastDay)];
     }
@@ -349,12 +369,27 @@ export function progress(log: Entry[], held: Held = {}) {
     const tomorrow = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), dom + 1));
     m.active++;
     m.flawless += Number(missDay !== day);
-    m.weeks += Number(date.getUTCDay() === 0 && allHit(7));
-    m.fullMonths += Number(tomorrow.getUTCDate() === 1 && allHit(dom));
+    if (date.getUTCDay() === 0 && allHit(7)) {
+      m.weeks++;
+      weekRun = lastWeek === n - 7 ? weekRun + 1 : 1;
+      lastWeek = n;
+      m.weekRun = Math.max(m.weekRun, weekRun);
+    }
+    if (tomorrow.getUTCDate() === 1 && allHit(dom)) {
+      const month = date.getUTCFullYear() * 12 + date.getUTCMonth();
+      m.fullMonths++;
+      monthRun = lastMonth === month - 1 ? monthRun + 1 : 1;
+      lastMonth = month;
+      m.monthRun = Math.max(m.monthRun, monthRun);
+    }
     // Days are met in order, so each goes on from the last; a log out of order is worked out afresh.
     const st = streakOf(days, n, DAY_TARGET, held, carry && n >= carry.from ? carry : undefined);
     carry = { s: st, from: n + 1 };
     m.streak = Math.max(m.streak, st.run);
+    // A freeze used or a streak lost since the last day met starts the stretch with no freeze again, from today.
+    if (st.used > seen.used || st.broken > seen.broken) unfrozenFrom = st.run - 1;
+    seen = { used: st.used, broken: st.broken };
+    m.noFreeze = Math.max(m.noFreeze, st.run - unfrozenFrom);
     m.freezesEarned = st.earned;
     m.freezesUsed = st.used;
     m.again += Number(st.broken > 0 && st.run === 7);

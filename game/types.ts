@@ -77,6 +77,18 @@ export interface Tally {
   cleared: number;
   /** The one-off mastery medals won, by id. */
   mastered: Set<string>;
+  /** The most perfect weeks, Monday to Sunday, one after another. */
+  weekRun: number;
+  /** The most perfect months one after another. */
+  monthRun: number;
+  /** The longest stretch of a streak with no freeze used. */
+  noFreeze: number;
+  /** Whole years since the first right answer. */
+  years: number;
+  /** The seasons with a right answer: 0 is December to February, 3 is September to November. */
+  seasons: Set<number>;
+  /** The most days in a row with no right answer, between two that had one. */
+  longestBreak: number;
   language: Record<string, number>;
   topic: Record<string, number>;
   /** Days of coding in each month of the year, and on each day of the week. */

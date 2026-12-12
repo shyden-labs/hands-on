@@ -49,8 +49,8 @@ describe('the number ladders', () => {
 
 describe('every new medal', () => {
   const old = new Set(BEFORE.map((m) => m['id']));
-  // The Mastery card and its two ladders came later (shyden-labs/hands-on#38) and are checked in mastery.test.ts.
-  const later = new Set(['mastery', 'perfect', 'first']);
+  // Cards that came later are checked in their own tests: mastery.test.ts (shyden-labs/hands-on#38) and seasons.test.ts (shyden-labs/hands-on#39).
+  const later = new Set(['mastery', 'perfect', 'first', 'weekrun', 'monthrun', 'nofreeze', 'anniversary', 'seasons']);
   const added = ACHIEVEMENTS.filter((a) => !a.hidden && !old.has(a.id) && !later.has(a.card));
   it('is one of the 10 new steps of a number ladder', () => {
     expect(added).toHaveLength(LADDERS.length * 10);
