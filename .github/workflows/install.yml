@@ -91,4 +91,7 @@ jobs:
         shell: pwsh
         env:
           VIA: ${{ matrix.via }}
+          # install.ps1 reads git's newest release from GitHub's API: as the job, not anonymously, whose 60 calls an
+          # hour are shared with every other job on the runner's address (shyden-labs/hands-on#83).
+          GITHUB_TOKEN: ${{ github.token }}
         run: ./tests/install/windows.ps1 -Via $env:VIA
