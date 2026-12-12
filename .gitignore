@@ -12,3 +12,5 @@ scripts/workflow-lint/dist/
 /photo.jpg
 /seen.json
 /player.json
+# Kept on the player's machine only, never published: how the AI should treat them.
+/choices.json
