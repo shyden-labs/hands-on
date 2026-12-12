@@ -317,7 +317,7 @@ describe('letting new releases reach the copy by themselves', () => {
     const { done, said } = copy();
     await done;
     expect(said).toContain(
-      'Open https://github.com/settings/personal-access-tokens/new?name=Hands-On+updates&description=Brings+each+new+Hands-On+release+to+your+copy&target_name=ada&expires_in=366&contents=write&pull_requests=write&workflows=write',
+      'Open https://github.com/settings/personal-access-tokens/new?name=Hands-On+updates&target_name=ada&expires_in=366&contents=write&pull_requests=write&workflows=write',
     );
     expect(said).toContain(
       'Under "Repository access", pick "Only select repositories" and choose hands-on, then press "Generate token" and copy it.',
