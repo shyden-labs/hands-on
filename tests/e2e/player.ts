@@ -10,7 +10,7 @@ import type { Entry } from '../../game/types.ts';
 export const WIDTHS = [320, 375, 768, 1440];
 const NOW = new Date('2026-12-14T10:30:00Z');
 
-const answer = (project: string, title: string, over: Partial<Entry> = {}): Entry => ({
+export const answer = (project: string, title: string, over: Partial<Entry> = {}): Entry => ({
   at: '2026-12-14T09:00',
   kind: 'code',
   ok: true,
@@ -38,23 +38,33 @@ const LOG = [
   answer('other', 'Six', { language: 'CSS' }),
 ];
 
-/** Builds the real page for that player, as the recorder builds it. */
-function build(): string {
+/** Builds the real page for a player with this log, as the recorder builds it. */
+function build(log: Entry[]): string {
   const root = mkdtempSync(join(tmpdir(), 'hands-on-page-'));
   copyFileSync('page.html', join(root, 'page.html'));
-  writeFileSync(join(root, 'log.json'), JSON.stringify(LOG));
+  writeFileSync(join(root, 'log.json'), JSON.stringify(log));
   record({ root, args: [], now: NOW, logs: join(root, 'none'), search: () => '', repo: 'shyden-labs/hands-on' });
   return pathToFileURL(join(root, 'index.html')).href;
 }
 
-/** The page, open, at the moment it was built. Nothing outside this machine is fetched, and no script may fail. */
-export const test = base.extend<{ player: Page }>({
-  player: async ({ page }, use) => {
+/**
+ * The page, open, at the moment it was built. Nothing outside this machine is fetched, and no script may fail. `log` is
+ * the player's results (six right today unless a test says otherwise); `owner` puts the owner's saved key in the
+ * browser, as signing in on the page does.
+ */
+export const test = base.extend<{ log: Entry[]; owner: boolean; player: Page }>({
+  log: [LOG, { option: true }],
+  owner: [false, { option: true }],
+  player: async ({ page, log, owner }, use) => {
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
     await page.route(/^https?:/, (route) => route.abort());
+    if (owner)
+      await page.addInitScript(() => {
+        localStorage.setItem('hands-on-key', 'github_pat_owner');
+      });
     await page.clock.setFixedTime(NOW);
-    await page.goto(build());
+    await page.goto(build(log));
     await use(page);
     base.expect(errors).toEqual([]);
   },
