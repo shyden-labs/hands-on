@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { BADGES } from '../../../game/badges.ts';
 import { coderAt, dayNumber, heldUntilChecked, LEVELS, progress, streakOf } from '../../../game/engine.ts';
-import { HIDDEN_PROOF } from '../../../game/hidden.ts';
-import { ACHIEVEMENTS, LANGUAGES, TOPICS } from '../../../game/list.ts';
-import type { Entry } from '../../../game/types.ts';
+import { ACHIEVEMENTS } from '../../../game/list.ts';
+import type { Entry, Tally } from '../../../game/types.ts';
 import { code, times } from './answers.ts';
+import { BY_RULE, HISTORIES } from './histories.ts';
 
 const miss = code({ ok: false });
 const met = (...days: number[]) => Object.fromEntries(days.map((d) => [d, 3]));
@@ -191,42 +191,28 @@ describe('medals', () => {
   it('need every other one for platinum', () => {
     expect(progress(times(3)).achievements.find((a) => a.grade === 'platinum')).toMatchObject({ on: '', goal: ACHIEVEMENTS.length - 1 });
   });
-  it('can every one be earned', () => {
-    const DAYS = 3400;
-    const log: Entry[] = [];
-    const right = (day: string, time: string, over: Partial<Entry> = {}) =>
-      log.push(code({ at: `${day}T${time}`, lines: 12, blanks: 4, ...over }));
-    const pick = <T>(list: readonly T[], i: number): T[] => list.slice(i % list.length, (i % list.length) + 1);
-    const kept = (d: number): Partial<Entry> => (d % 3 ? { alternative: d % 3 === 1 ? 'mine' : 'claude' } : {});
-    for (let d = 0; d < DAYS; d++) {
-      const day = new Date(Date.UTC(2027, 0, 1 + d)).toISOString().slice(0, 10);
-      if (((d > 480 && d <= 1600) || d > 2650) && (d % 60 < 3 || d % 60 === 30)) continue;
-      const n = d === 500 ? 2 : d % 100 === 0 ? 100 : d % 8 === 0 ? 7 : d % 3 === 0 ? 6 : 3;
-      for (const [on, time, over, count] of HIDDEN_PROOF) if (on === d) for (let i = 0; i < count; i++) right(day, time, over);
-      for (let i = 0; i < n; i++)
-        for (const language of pick(LANGUAGES, d))
-          right(day, `${String((d * 7 + i) % 24).padStart(2, '0')}:10`, {
-            project: `p${d % 110}`,
-            language,
-            topics: pick(TOPICS, d).map(([id]) => id),
-            ...kept(d),
-            lines: d === 911 ? 1000 : 12,
-          });
-      if (d === 5) for (const t of ['00:00', '04:04', '10:10', '11:11', '12:34', '13:37', '15:15', '20:20', '22:22']) right(day, t);
-      if (d === 34) for (const language of LANGUAGES) right(day, '08:25', { language });
-      if (d === 6) for (const [t] of TOPICS) right(day, '09:00', { topics: [t] });
-      log.push(code({ at: `${day}T12:30`, kind: 'action' }), code({ at: `${day}T12:31`, kind: 'action' }));
-      if (d > 400 && d % 2 === 0) log.push(code({ at: `${day}T13:00`, ok: false }));
+  // Four small histories between them earn every medal but those proven by their rule (shyden-labs/hands-on#61).
+  for (const [name, { build, share }] of Object.entries(HISTORIES))
+    it(`are all earned that the ${name} history must earn`, () => {
+      const won = new Set(
+        progress(build())
+          .achievements.filter((a) => a.on)
+          .map((a) => a.id),
+      );
+      expect(ACHIEVEMENTS.filter((a) => share(a) && !won.has(a.id)).map((a) => a.id)).toEqual([]);
+    });
+  it('each fall to some history to earn, or to their rule', () => {
+    const shares = [...Object.values(HISTORIES).map((h) => h.share), BY_RULE];
+    expect(ACHIEVEMENTS.filter((a) => !shares.some((share) => share(a))).map((a) => a.id)).toEqual([]);
+  });
+  it('at the top of the medals-won ladder, and platinum, are won exactly at their goal', () => {
+    const top = ACHIEVEMENTS.filter(BY_RULE);
+    expect(top.map((a) => a.goal)).toEqual([1500, 1600, 1650, 1700, ACHIEVEMENTS.length - 1]);
+    const at = (unlocked: number) => ({ unlocked }) as unknown as Tally;
+    for (const medal of top) {
+      expect(medal.read(at(medal.goal)), medal.id).toBeGreaterThanOrEqual(medal.goal);
+      expect(medal.read(at(medal.goal - 1)), medal.id).toBeLessThan(medal.goal);
     }
-    // A return after a long break, as the first 1,600 days used to end four months before it.
-    right(new Date(Date.UTC(2027, 0, 1 + DAYS + 120)).toISOString().slice(0, 10), '10:00');
-    // Ten years and more of the daily target met every day, for the longest runs of weeks, months and freeze-free days,
-    // then one right answer 25 years after the first, for the last anniversary (shyden-labs/hands-on#39).
-    for (let d = 1; d <= 3800; d++)
-      for (let i = 0; i < 3; i++) right(new Date(Date.UTC(2027, 0, 1 + DAYS + 120 + d)).toISOString().slice(0, 10), '10:00');
-    right('2052-01-01', '10:00');
-    const unearned = progress(log).achievements.filter((a) => !a.on);
-    expect(unearned.map((a) => a.id)).toEqual([]);
   });
 });
 
