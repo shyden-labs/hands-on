@@ -52,5 +52,6 @@
 {"at":"2026-12-12T14:57","kind":"code","ok":true,"given":true,"project":"hands-on","title":"Test the unlit fire with nothing done yet","language":"TypeScript","topics":["tests","accessibility"],"lines":1,"blanks":0},
 {"at":"2026-12-12T15:04","kind":"code","ok":true,"project":"hands-on","title":"Test the lit fire and the time left","language":"TypeScript","topics":["tests","accessibility"],"lines":17,"blanks":0},
 {"at":"2026-12-12T15:05","kind":"code","ok":true,"project":"hands-on","title":"Pictures for 16 new skill medals","language":"TypeScript","topics":["styling"],"lines":16,"blanks":0},
-{"at":"2026-12-12T15:11","kind":"code","ok":true,"project":"hands-on","title":"List the new skills in the skill file","language":"Markdown","topics":["docs"],"lines":3,"blanks":1}
+{"at":"2026-12-12T15:11","kind":"code","ok":true,"project":"hands-on","title":"List the new skills in the skill file","language":"Markdown","topics":["docs"],"lines":3,"blanks":1},
+{"at":"2026-12-12T15:16","kind":"code","ok":true,"project":"hands-on","title":"Keep today's fire grey until it is lit","language":"CSS","topics":["styling"],"lines":12,"blanks":2}
 ]
