@@ -1,0 +1,136 @@
+// npm run settings: every setting the wizard no longer asks, changed at any time (shyden-labs/hands-on#90).
+import { describe, expect, it } from 'vitest';
+import { changeSettings } from '../../../game/settings.ts';
+
+const ROOT = '/code/hands-on';
+const PLAYER = { name: 'Ada', zone: 'Europe/London' };
+const CHOSEN = { call: 'Ada', ai: 'codex', mode: 'ask', fullyHandsOn: 'read-and-check', notify: 'fully-auto', sound: true };
+
+/** A set-up copy whose owner answers with `answers`: what was asked, run, written, saved and said. */
+function copy(answers: string[], player: object = PLAYER, chosen: object = CHOSEN) {
+  const disk: Record<string, string> = {
+    [`${ROOT}/player.json`]: `${JSON.stringify(player)}\n`,
+    [`${ROOT}/choices.json`]: `${JSON.stringify(chosen)}\n`,
+  };
+  const asked: string[] = [];
+  const said: string[] = [];
+  const ran: string[] = [];
+  const replies = [...answers];
+  const done = changeSettings({
+    root: ROOT,
+    home: '/home/ada',
+    env: {},
+    read: (path) => disk[path] ?? '',
+    save: (path, text) => void (disk[path] = text),
+    write: (name, text) => void (disk[`${ROOT}/${name}`] = text),
+    ask: (question) => {
+      asked.push(question);
+      const reply = replies.shift();
+      return reply === undefined ? Promise.reject(new Error(`no answer left for: ${question}`)) : Promise.resolve(reply);
+    },
+    say: (line) => void said.push(line),
+    run: (command, args) => {
+      ran.push([command, ...args].join(' '));
+      return '';
+    },
+  });
+  const json = (name: string) => JSON.parse(disk[`${ROOT}/${name}`] ?? '') as Record<string, unknown>;
+  return { done, asked, said, ran, disk, json };
+}
+
+describe('npm run settings', () => {
+  it('lists every setting with its value, and finishes at Enter changing nothing', async () => {
+    const { done, said, asked, ran, json } = copy(['']);
+    expect(await done).toBe(true);
+    expect(said.slice(0, 10)).toEqual([
+      'Your settings:',
+      '  1. Name: Ada',
+      '  2. A line about you: none',
+      '  3. What the AI calls you: Ada',
+      '  4. Pronouns: none, so the AI uses they/them',
+      '  5. Coding AI: OpenAI Codex',
+      '  6. Hands-on mode: Ask me at the start of every session',
+      '  7. In fully hands-on, the AI may: Read and run checks',
+      '  8. Notifications: Only in fully auto, when you may be away',
+      '  9. Sound: on',
+    ]);
+    expect(asked).toEqual(['Type a number to change it, or press Enter to finish: ']);
+    expect(said.at(-1)).toBe('Nothing changed.');
+    expect(ran).toEqual([]);
+    expect(json('player.json')).toEqual(PLAYER);
+    expect(json('choices.json')).toEqual(CHOSEN);
+  });
+
+  it('changes the name and the line about you, keeping the rest, and publishes the page again', async () => {
+    const { done, ran, said, json } = copy(['1', ' Grace ', '2', ' Learning Rust ', '']);
+    expect(await done).toBe(true);
+    expect(json('player.json')).toEqual({ name: 'Grace', zone: 'Europe/London', about: 'Learning Rust' });
+    expect(json('choices.json')).toEqual(CHOSEN);
+    expect(ran).toEqual(['node record.mjs --publish']);
+    expect(said.at(-1)).toBe('Saved. Your page is being built again with the change.');
+  });
+
+  it('keeps the name when nothing is typed, and takes the line away when a space is', async () => {
+    const { done, ran, json } = copy(['1', '  ', '2', ' ', ''], { ...PLAYER, about: 'Old line' });
+    expect(await done).toBe(true);
+    expect(json('player.json')).toEqual(PLAYER);
+    expect(ran).toEqual(['node record.mjs --publish']);
+  });
+
+  it('changes what the AI calls the player and their pronouns, and can take the pronouns away again', async () => {
+    const first = copy(['3', ' Addy ', '4', ' she/her ', '']);
+    expect(await first.done).toBe(true);
+    expect(first.json('choices.json')).toEqual({ ...CHOSEN, call: 'Addy', pronouns: 'she/her' });
+    expect(first.ran).toEqual([]);
+    expect(first.said.at(-1)).toBe('Saved.');
+    const again = copy(['3', '', '4', ' ', ''], PLAYER, { ...CHOSEN, call: 'Addy', pronouns: 'she/her' });
+    expect(await again.done).toBe(true);
+    expect(again.json('choices.json')).toEqual(CHOSEN);
+  });
+
+  it.each([
+    ['6', '2', { mode: 'auto' }],
+    ['6', '4', { mode: 'full' }],
+    ['6', '3', { mode: 'partial' }],
+    ['7', '2', { fullyHandsOn: 'read' }],
+    ['7', '3', { fullyHandsOn: 'checks-and-paperwork' }],
+    ['8', '2', { notify: 'always' }],
+    ['8', '3', { notify: 'never' }],
+    ['9', 'n', { sound: false }],
+    ['9', ' NO ', { sound: false }],
+  ])('setting %s, answer %j, saves %o', async (pick, answer, saved) => {
+    const { done, json } = copy([pick, answer, '']);
+    expect(await done).toBe(true);
+    expect(json('choices.json')).toEqual({ ...CHOSEN, ...saved });
+  });
+
+  it('takes Enter as the first choice of a menu, and yes for the sound', async () => {
+    const { done, json } = copy(['6', '', '9', 'yes', ''], PLAYER, { ...CHOSEN, mode: 'full', sound: false });
+    expect(await done).toBe(true);
+    expect(json('choices.json')).toEqual(CHOSEN);
+  });
+
+  it('asks again when an answer is not on the list', async () => {
+    const { done, asked, json } = copy(['12', 'x', '6', '9', ' 2 ', '9', 'maybe', 'n', '']);
+    expect(await done).toBe(true);
+    expect(asked.filter((q) => q.startsWith('Type a number to change it'))).toHaveLength(5);
+    expect(asked.filter((q) => q.startsWith('How hands-on by default?'))).toHaveLength(2);
+    expect(asked.filter((q) => q.startsWith('Play a sound'))).toHaveLength(2);
+    expect(json('choices.json')).toMatchObject({ mode: 'auto', sound: false });
+  });
+
+  it('changing the coding AI tells the new one to use Hands-On and installs its hooks', async () => {
+    const { done, disk, said, json } = copy(['5', '1', '']);
+    expect(await done).toBe(true);
+    expect(json('choices.json')).toEqual({ ...CHOSEN, ai: 'claude-code' });
+    expect(disk['/home/ada/.claude/CLAUDE.md']).toContain(`read ${ROOT}/skills/hands-on/SKILL.md`);
+    expect(disk['/home/ada/.claude/settings.json']).toContain('hands-on');
+    expect(said).toContain("Claude Code's own alerts are off: Hands-On alerts you when your choices allow it.");
+  });
+
+  it('says how to set the copy up first when it has not been', async () => {
+    const { done, said } = copy([''], {}, {});
+    expect(await done).toBe(false);
+    expect(said).toEqual(['This copy is not set up yet. Run npm run setup first.']);
+  });
+});
