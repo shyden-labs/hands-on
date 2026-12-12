@@ -16,7 +16,7 @@ interface Setting {
 }
 /** A copy of the repository being set up: what was asked, run, written and said. */
 function copy({
-  answers = ['Ada', ' Learning Rust ', '', '', '2'],
+  answers = ['Ada', '2'],
   fails = {},
   origin = 'https://github.com/ada/hands-on',
   outside = {},
@@ -49,7 +49,9 @@ function copy({
     save: (path: string, text: string) => void (disk[path] = text),
     ask: (question) => {
       asked.push(question);
-      return Promise.resolve(replies.shift() ?? '');
+      // A question the test gives no answer for fails by name, never loops on empty answers.
+      const reply = replies.shift();
+      return reply === undefined ? Promise.reject(new Error(`no answer left for: ${question}`)) : Promise.resolve(reply);
     },
     askHidden: (question) => {
       asked.push(question);
@@ -69,7 +71,7 @@ function copy({
   return { asked, ran, said, files, disk, given, done: setting };
 }
 
-/** What pressing Enter at every choice saves, for a player who picked OpenAI Codex. */
+/** What the wizard saves for everything it does not ask, for a player who picked OpenAI Codex (shyden-labs/hands-on#90). */
 const DEFAULTS = {
   call: 'Ada',
   ai: 'codex',
@@ -85,7 +87,7 @@ describe('setting up a copy', () => {
   it('makes the copy belong to its new owner, and publishes their page', async () => {
     const { done, files, ran, said } = copy();
     expect(await done).toBe(true);
-    expect(JSON.parse(files['player.json'] ?? '')).toEqual({ name: 'Ada', zone: 'Europe/London', about: 'Learning Rust' });
+    expect(JSON.parse(files['player.json'] ?? '')).toEqual({ name: 'Ada', zone: 'Europe/London' });
     expect(choices(files)).toEqual(DEFAULTS);
     expect(ran).toEqual([
       'git remote get-url origin',
@@ -101,7 +103,8 @@ describe('setting up a copy', () => {
       'git config hands-on.publish true',
       'node record.mjs --publish',
     ]);
-    expect(said.at(-1)).toContain('Ready, Ada');
+    expect(said.at(-2)).toContain('Ready, Ada');
+    expect(said.at(-1)).toBe('Change your name, coding AI, hands-on mode, notifications and more at any time: npm run settings');
   });
   it.each(['https://github.com/shyden-labs/hands-on.git', 'git@github.com:shyden-labs/hands-on.git'])(
     'changes nothing in the original, %s',
@@ -134,13 +137,8 @@ describe('setting up a copy', () => {
     expect(said.at(-1)).toContain('Making the first release');
     expect(said.at(-1)).toContain('release not found');
   });
-  it('needs no line about the player', async () => {
-    const { done, files } = copy({ answers: ['Ada', ' ', '', '', '2'] });
-    await done;
-    expect(JSON.parse(files['player.json'] ?? '')).toEqual({ name: 'Ada', zone: 'Europe/London' });
-  });
   it('asks again until it has a name', async () => {
-    const { done, files } = copy({ answers: ['', '   ', ' Grace ', '', '', '', '2'] });
+    const { done, files } = copy({ answers: ['', '   ', ' Grace ', '2'] });
     await done;
     expect(JSON.parse(files['player.json'] ?? '')).toEqual({ name: 'Grace', zone: 'Europe/London' });
     expect(choices(files)['call']).toBe('Grace');
@@ -164,34 +162,19 @@ describe('setting up a copy', () => {
     expect(said.at(-1)).toContain(why);
   });
 
-  it('asks every personal choice, in order, saying what Enter does', async () => {
+  it('asks only the name and the coding AI, then the token (shyden-labs/hands-on#90)', async () => {
     const { asked, done } = copy();
     await done;
     expect(asked).toEqual([
       'What name should your page show? ',
-      'A line about you, shown under your name (press Enter for none): ',
-      'What should the AI call you? (press Enter for Ada) ',
-      'Your pronouns, such as she/her, he/him or they/them (press Enter to skip; the AI then uses they/them): ',
       'Which coding AI do you use?\n  1. Claude Code\n  2. OpenAI Codex\n  3. Cursor\n  4. Gemini CLI\n  5. GitHub Copilot\n  6. Another coding AI\n  7. A chat AI that reads no files\nType its number: ',
-      'How hands-on by default?\n  1. Ask me at the start of every session (press Enter)\n  2. Always fully auto: the AI does the work\n  3. Always partially hands-on: I type the code that makes each test pass\n  4. Always fully hands-on: the AI only teaches and checks\nType its number: ',
-      'In fully hands-on, what may the AI still do itself?\n  1. Read and run checks (press Enter)\n  2. Only read\n  3. Run checks, and handle tickets, commits and pull requests\nType its number: ',
-      'When should the AI notify you that it needs you?\n  1. Only in fully auto, when you may be away (press Enter)\n  2. In every mode\n  3. Never\nType its number: ',
-      'Play a sound when the AI needs you? (Y/n) ',
       'Paste the token here (it stays hidden as you paste): ',
     ]);
   });
-  it('saves every choice the player makes', async () => {
-    const { done, files } = copy({ answers: ['Ada', '', ' Addy ', ' she/her ', '1', '3', '3', '2', 'n'] });
+  it('saves the defaults for everything it does not ask', async () => {
+    const { done, files } = copy({ answers: ['Ada', '1'] });
     expect(await done).toBe(true);
-    expect(choices(files)).toEqual({
-      call: 'Addy',
-      pronouns: 'she/her',
-      ai: 'claude-code',
-      mode: 'partial',
-      fullyHandsOn: 'checks-and-paperwork',
-      notify: 'always',
-      sound: false,
-    });
+    expect(choices(files)).toEqual({ ...DEFAULTS, ai: 'claude-code' });
   });
   it.each([
     ['3', 'cursor'],
@@ -200,40 +183,15 @@ describe('setting up a copy', () => {
     ['6', 'other'],
     ['7', 'chat'],
   ])('knows AI number %s as %s', async (pick, ai) => {
-    const { done, files } = copy({ answers: ['Ada', '', '', '', pick] });
+    const { done, files } = copy({ answers: ['Ada', pick] });
     await done;
     expect(choices(files)['ai']).toBe(ai);
   });
-  it.each([
-    ['2', 'auto'],
-    ['4', 'full'],
-  ])('knows mode number %s as %s', async (pick, mode) => {
-    const { done, files } = copy({ answers: ['Ada', '', '', '', '2', pick] });
-    await done;
-    expect(choices(files)['mode']).toBe(mode);
-  });
-  it('knows the read-only limit and never notifying', async () => {
-    const { done, files } = copy({ answers: ['Ada', '', '', '', '2', '', '2', '3', 'yes'] });
-    await done;
-    expect(choices(files)).toMatchObject({ fullyHandsOn: 'read', notify: 'never', sound: true });
-  });
   it('asks again until the AI is chosen, and when a number is not on the list', async () => {
-    const { asked, done, files } = copy({ answers: ['Ada', '', '', '', '', '9', 'two', ' 2 ', '0', ''] });
+    const { asked, done, files } = copy({ answers: ['Ada', '', '9', 'two', ' 2 '] });
     await done;
     expect(asked.filter((q) => q.startsWith('Which coding AI'))).toHaveLength(4);
-    expect(asked.filter((q) => q.startsWith('How hands-on'))).toHaveLength(2);
     expect(choices(files)).toMatchObject({ ai: 'codex', mode: 'ask' });
-  });
-  it.each(['no', ' NO ', 'n'])('takes %j as no sound', async (answer) => {
-    const { done, files } = copy({ answers: ['Ada', '', '', '', '2', '', '', '', answer] });
-    await done;
-    expect(choices(files)['sound']).toBe(false);
-  });
-  it('asks again when the sound answer is neither yes nor no', async () => {
-    const { asked, done, files } = copy({ answers: ['Ada', '', '', '', '2', '', '', '', 'maybe', 'N'] });
-    await done;
-    expect(asked.filter((q) => q.startsWith('Play a sound'))).toHaveLength(2);
-    expect(choices(files)['sound']).toBe(false);
   });
   it('never publishes the choices', () => {
     expect(RESULTS).not.toContain('choices.json');
@@ -244,22 +202,22 @@ describe('setting up a copy', () => {
     ['2', '/home/ada/.codex/AGENTS.md'],
     ['4', '/home/ada/.gemini/GEMINI.md'],
   ])('with AI number %s, tells it in %s to use Hands-On every session', async (pick, file) => {
-    const { disk, done, said } = copy({ answers: ['Ada', '', '', '', pick] });
+    const { disk, done, said } = copy({ answers: ['Ada', pick] });
     expect(await done).toBe(true);
     expect(disk[file]).toBe(`${LINE}\n`);
     expect(said).toContain('Done: Telling your AI to use Hands-On every session');
   });
   it('keeps what the instructions file already says, and adds the line once however often it runs', async () => {
     const before = '# My rules\nBe brief.';
-    const first = copy({ answers: ['Ada', '', '', '', '1'], outside: { '/home/ada/.claude/CLAUDE.md': before } });
+    const first = copy({ answers: ['Ada', '1'], outside: { '/home/ada/.claude/CLAUDE.md': before } });
     await first.done;
     expect(first.disk['/home/ada/.claude/CLAUDE.md']).toBe(`${before}\n\n${LINE}\n`);
-    const again = copy({ answers: ['Ada', '', '', '', '1'], outside: first.disk });
+    const again = copy({ answers: ['Ada', '1'], outside: first.disk });
     await again.done;
     expect(again.disk['/home/ada/.claude/CLAUDE.md']).toBe(`${before}\n\n${LINE}\n`);
   });
   it('installs the Hands-On hooks into Claude Code for every project, and says it turned off Claude Code’s own alerts', async () => {
-    const { disk, said, done } = copy({ answers: ['Ada', '', '', '', '1'] });
+    const { disk, said, done } = copy({ answers: ['Ada', '1'] });
     expect(await done).toBe(true);
     const settings = JSON.parse(disk['/home/ada/.claude/settings.json'] ?? '{}') as { hooks?: Record<string, unknown> };
     expect(Object.keys(settings.hooks ?? {})).toEqual(['SessionStart', 'Notification']);
@@ -273,18 +231,18 @@ describe('setting up a copy', () => {
     expect(said).not.toContain('Done: Installing the Hands-On hooks');
   });
   it("uses Codex's own home when CODEX_HOME is set", async () => {
-    const { disk, done } = copy({ answers: ['Ada', '', '', '', '2'], env: { CODEX_HOME: '/work/codex' } });
+    const { disk, done } = copy({ answers: ['Ada', '2'], env: { CODEX_HOME: '/work/codex' } });
     await done;
     expect(disk['/work/codex/AGENTS.md']).toBe(`${LINE}\n`);
     expect(disk['/home/ada/.codex/AGENTS.md']).toBeUndefined();
   });
   it('gives GitHub Copilot an instructions file that applies everywhere', async () => {
-    const { disk, done } = copy({ answers: ['Ada', '', '', '', '5'] });
+    const { disk, done } = copy({ answers: ['Ada', '5'] });
     await done;
     expect(disk['/home/ada/.copilot/instructions/hands-on.instructions.md']).toBe(`---\napplyTo: '**'\n---\n\n${LINE}\n`);
   });
   it('gives Cursor an always-on rule, and says where to paste the line if Cursor does not load it', async () => {
-    const { disk, done, said } = copy({ answers: ['Ada', '', '', '', '3'] });
+    const { disk, done, said } = copy({ answers: ['Ada', '3'] });
     await done;
     expect(disk['/home/ada/.cursor/rules/hands-on.mdc']).toBe(`---\nalwaysApply: true\n---\n\n${LINE}\n`);
     expect(said.join('\n')).toContain(`Settings, Rules, User Rules: ${LINE}`);
@@ -293,7 +251,7 @@ describe('setting up a copy', () => {
     ['6', 'your AI'],
     ['7', 'your chat'],
   ])('with AI number %s, writes nothing outside the copy and says what to add', async (pick, where) => {
-    const { disk, done, said } = copy({ answers: ['Ada', '', '', '', pick] });
+    const { disk, done, said } = copy({ answers: ['Ada', pick] });
     expect(await done).toBe(true);
     expect(disk).toEqual({});
     expect(said.join('\n')).toContain(where);
