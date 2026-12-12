@@ -24,7 +24,7 @@ already". Success: a player never runs anything, and their copy's page is on the
   results branch the page reads is never touched by the update.
 
 ## Constraints (ruled)
-- Shyden 2026-12-12 (comment on #66): the owner's fine-grained token for that one repository (Contents, Pull
+- Shyden 2026-12-12 (comment on shyden-labs/hands-on#66): the owner's fine-grained token for that one repository (Contents, Pull
   requests, Workflows: read and write), saved by the wizard as the secret `HANDS_ON_UPDATE_TOKEN`. Industry standard
   for template sync (actions-template-sync documents a token with workflow permission).
 - Original-only jobs are guarded with `if: github.repository == 'shyden-labs/hands-on'` (standard GitHub pattern).

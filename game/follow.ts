@@ -73,8 +73,23 @@ export function follow(tools: Tools & { env: Record<string, string | undefined> 
   }
 }
 
-/** After a commit lands on main: when it is an update, makes the copy's release and starts its page. Not written yet. */
-export function afterMerge(tools: Tools, message: string): boolean {
-  tools.say(`Not written yet: ${message}`);
-  return false;
+/** After a commit lands on main: when it is an update, makes the copy's release and starts its page. */
+export function afterMerge({ say, run }: Tools, message: string): boolean {
+  const version = /^Update to (v\d+\.\d+\.\d+)\b/.exec(message)?.[1];
+  if (!version) return true;
+  try {
+    try {
+      run('gh', ['release', 'view', version]);
+      return true;
+    } catch {
+      // No release yet: this run makes it.
+    }
+    run('gh', ['release', 'create', version, '--title', version, '--notes', 'Updated from shyden-labs/hands-on.']);
+    run('gh', ['workflow', 'run', 'pages.yml', '--field', `release=${version}`]);
+    say(`Released ${version}. The page goes live on it in a few minutes.`);
+    return true;
+  } catch (error) {
+    say((error as Error).message.trim());
+    return false;
+  }
 }
