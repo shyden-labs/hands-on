@@ -1111,9 +1111,72 @@
         flex: none;
         margin: -4px;
       }
-      .flame.out svg {
+      .flame.out[data-fire='0'] svg {
         filter: grayscale(1);
         opacity: 0.5;
+      }
+      /* Today's fire: cold logs, a spark, a small flame, then the full fire. */
+      .flame .blaze {
+        transform-box: fill-box;
+        transform-origin: 50% 100%;
+      }
+      .flame[data-fire='0'] .blaze,
+      .flame:not([data-fire='1']) .spark {
+        display: none;
+      }
+      .flame[data-fire='2'] .blaze {
+        transform: scale(0.55);
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        .flame[data-fire='lit'] .blaze {
+          animation: flicker 1.6s ease-in-out infinite alternate;
+        }
+        .flame[data-fire='1'] .spark {
+          animation: glimmer 0.9s ease-in-out infinite alternate;
+        }
+      }
+      @keyframes flicker {
+        0% {
+          transform: scale(1, 1) skewX(0deg);
+        }
+        50% {
+          transform: scale(0.96, 1.05) skewX(-2deg);
+        }
+        100% {
+          transform: scale(1.03, 0.97) skewX(2deg);
+        }
+      }
+      @keyframes glimmer {
+        to {
+          opacity: 0.45;
+        }
+      }
+      /* Until today's fire is lit, the top of the page says so. Dark text on amber, or white on deep red in the last hour. */
+      .light {
+        background: #ffb020;
+        color: #1f1300;
+        font-weight: 750;
+        font-size: 18px;
+        text-align: center;
+        padding: 14px 20px;
+        overflow-wrap: anywhere;
+      }
+      .light.last-hour {
+        background: #a3001b;
+        color: #fff;
+      }
+      .sound {
+        font: inherit;
+        font-size: 14px;
+        color: var(--ink);
+        background: var(--surface);
+        border: 2px solid var(--soft);
+        border-radius: 999px;
+        padding: 6px 14px;
+        cursor: pointer;
+      }
+      .sound[aria-pressed='true'] {
+        border-color: #ff7a2a;
       }
       .flame b {
         display: block;
@@ -1635,6 +1698,7 @@
     </style>
   </head>
   <body>
+    <div class="light" id="light" role="status" hidden></div>
     <header class="band sky">
       <div class="top">
         <div class="me">
@@ -1858,13 +1922,20 @@
         const ro = new ResizeObserver(draw);
         ro.observe(svg);
         const doneToday = D.days[today] || 0,
+          fire = doneToday >= D.dayTarget ? 'lit' : String(doneToday),
           FIRE =
             '<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="fl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd24a"/><stop offset=".55" stop-color="#ff7a2a"/><stop offset="1" stop-color="#f0362b"/></linearGradient></defs><path d="M34 3c3 12 18 18 18 35a20 20 0 0 1-40 0c0-9 5-14 9-19 1 6 3 9 7 10 1-9-1-17 6-26z" fill="url(#fl)"/><path d="M33 31c2 6 9 9 9 17a10 10 0 0 1-20 0c0-5 3-8 5-10 1 3 2 4 4 5 1-4 0-8 2-12z" fill="#fff1b8"/></svg>';
+        const LOGS =
+          '<g fill="#7a4a24"><rect x="10" y="54" width="44" height="7" rx="3.5" transform="rotate(-12 32 57)"/><rect x="10" y="54" width="44" height="7" rx="3.5" transform="rotate(12 32 57)"/></g>';
+        const SPARK = '<circle class="spark" cx="32" cy="48" r="4" fill="#ffd24a"/>';
+        const fireArt = FIRE.replace('<path ', '<g class="blaze"><path ').replace('</svg>', '</g>' + LOGS + SPARK + '</svg>');
         $('burn').innerHTML = [
           `<div class="flame`,
           S.run ? '' : ' out',
+          `" data-fire="`,
+          fire,
           `">`,
-          FIRE,
+          fireArt,
           `<div><b>`,
           S.run,
           `</b><span>`,
@@ -1881,8 +1952,83 @@
           D.combo,
           `</b><small>Combo, +`,
           D.bonus,
-          `% XP next</small></div></div>`,
+          `% XP next</small></div><button class="sound" id="sound" type="button" aria-pressed="false">Sound off</button></div>`,
         ].join('');
+        /* Until today's fire is lit, say so at the top: to the owner, signed in here, to get coding; to visitors, that it isn't lit. */
+        const warn = () => {
+          const light = $('light');
+          if (fire === 'lit') return void (light.hidden = true);
+          const [h, m] = new Intl.DateTimeFormat('en-GB', { timeZone: D.zone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+            .format(new Date())
+            .split(':')
+            .map(Number);
+          const left = 24 * 60 - (h * 60 + m),
+            owner = (() => {
+              try {
+                return !!localStorage.getItem('hands-on-key');
+              } catch {
+                return false;
+              }
+            })();
+          const said = owner ? "🔥 Get coding now to light today's fire!" : "Today's fire isn't lit yet.";
+          const time = left <= 60 ? ` Only ${left} minutes left.` : h >= 18 ? ` Only ${Math.floor(left / 60)} hours left.` : '';
+          light.textContent = said + time;
+          light.classList.toggle('last-hour', left <= 60);
+          light.hidden = false;
+        };
+        warn();
+        setInterval(warn, 60_000);
+        /* The fire's sound: off until turned on, then played at the first press on the page (browsers allow no sound before one). */
+        const SOUND = 'hands-on-sound',
+          soundButton = $('sound');
+        const soundOn = () => {
+          try {
+            return localStorage.getItem(SOUND) === 'on';
+          } catch {
+            return false;
+          }
+        };
+        const showSound = () => {
+          soundButton.setAttribute('aria-pressed', String(soundOn()));
+          soundButton.textContent = soundOn() ? 'Sound on' : 'Sound off';
+        };
+        const crackle = () => {
+          if (fire === '0') return;
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return;
+          const ac = new AC(),
+            seconds = fire === 'lit' ? 1.6 : 0.5,
+            buffer = ac.createBuffer(1, ac.sampleRate * seconds, ac.sampleRate),
+            data = buffer.getChannelData(0);
+          for (let i = 0; i < data.length; i++) {
+            const fade = 1 - i / data.length;
+            data[i] = (Math.random() * 2 - 1) * fade * (Math.random() < (fire === 'lit' ? 0.5 : 0.08) ? 1 : 0.15);
+          }
+          const source = ac.createBufferSource(),
+            tone = ac.createBiquadFilter();
+          tone.type = 'lowpass';
+          tone.frequency.value = fire === 'lit' ? 900 : 2400;
+          source.buffer = buffer;
+          source.connect(tone).connect(ac.destination);
+          source.start();
+          source.onended = () => ac.close();
+        };
+        showSound();
+        soundButton.addEventListener('click', (e) => {
+          e.stopPropagation();
+          try {
+            localStorage.setItem(SOUND, soundOn() ? 'off' : 'on');
+          } catch {}
+          showSound();
+          if (soundOn()) crackle();
+        });
+        const firstPress = () => {
+          removeEventListener('pointerdown', firstPress, true);
+          removeEventListener('keydown', firstPress, true);
+          if (soundOn()) crackle();
+        };
+        addEventListener('pointerdown', firstPress, true);
+        addEventListener('keydown', firstPress, true);
         const dayOf = (e) => Date.parse(e.at.slice(0, 10) + 'T00:00Z') / 864e5;
         {
           const WEEKS = 53,
