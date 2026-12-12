@@ -12,7 +12,7 @@
 # HANDS_ON_STOP_AT=sign-in: stop before signing in to GitHub; =copy: stop after it (the automatic checks use them).
 # GITHUB_TOKEN: used, when set, to read git's newest release from GitHub's API.
 
-$NodeVersion = '26.13.1'
+$NodeVersion = '26.15.0'
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
