@@ -1,6 +1,7 @@
 // The one check a copy's main requires: every other pull-request job passed (shyden-labs/hands-on#66).
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import process from 'node:process';
+import { describe, expect, it, vi } from 'vitest';
 import { parse } from 'yaml';
 import { main, readyProblem } from '../../scripts/ready.ts';
 
@@ -39,6 +40,20 @@ describe('main', () => {
   });
   it('fails when the workflow passes no results', () => {
     expect(run({}).code).toBe(1);
+  });
+  it('refuses a skipped job when no job may be skipped', () => {
+    const { code, lines } = run({ NEEDS: JSON.stringify({ sonarcloud: { result: 'skipped' } }) });
+    expect(code).toBe(1);
+    expect(lines).toEqual(['::error title=ready::Not every check passed: sonarcloud: skipped']);
+  });
+  it('writes its error to the error output by default', () => {
+    const written = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+    try {
+      expect(main([], {})).toBe(1);
+      expect(written).toHaveBeenCalledWith('::error title=ready::NEEDS is not set; the workflow passes toJSON(needs) in it.\n');
+    } finally {
+      written.mockRestore();
+    }
   });
 });
 

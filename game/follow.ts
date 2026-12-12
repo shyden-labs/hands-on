@@ -19,10 +19,8 @@ function copyVersion(run: Tools['run']): string | undefined {
 
 /** Whether version a comes after version b, both as vX.Y.Z. */
 function isNewer(a: string, b: string): boolean {
-  const parts = (version: string) => version.slice(1).split('.').map(Number);
-  const [x, y] = [parts(a), parts(b)];
-  const first = x.findIndex((n, i) => n !== y[i]);
-  return first !== -1 && (x[first] ?? 0) > (y[first] ?? 0);
+  // Numeric collation compares each run of digits as a number, so v0.10.0 comes after v0.9.0.
+  return a.localeCompare(b, 'en', { numeric: true }) > 0;
 }
 
 function openUpdate({ say, run }: Tools, version: string): void {

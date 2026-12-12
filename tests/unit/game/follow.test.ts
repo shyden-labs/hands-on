@@ -69,6 +69,12 @@ describe("a copy's daily look for a newer release", () => {
     expect(said.at(-1)).toBe('Opened the update to v0.11.0. It merges by itself once the checks pass.');
   });
 
+  it('compares versions as numbers, so v0.11.0 is newer than v0.9.0', () => {
+    const { worked, ran } = day({ 'gh release view --json': 'v0.9.0\n' });
+    expect(worked).toBe(true);
+    expect(ran.slice(-2)).toEqual(OPENS);
+  });
+
   it('treats a copy with no release yet as older', () => {
     const { worked, ran } = day({ 'gh release view --json': new Error('release not found') });
     expect(worked).toBe(true);

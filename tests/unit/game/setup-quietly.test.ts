@@ -15,6 +15,16 @@ describe('running a command for the wizard', () => {
       stdio: ['ignore', 'pipe', 'pipe'],
     });
   });
+  it('gives a secret to the command on its input, never on its command line', () => {
+    ran.mockReturnValueOnce('');
+    quietly('/copy')('gh', ['secret', 'set', 'TOKEN'], 'github_pat_secret');
+    expect(ran).toHaveBeenLastCalledWith('gh', ['secret', 'set', 'TOKEN'], {
+      cwd: '/copy',
+      encoding: 'utf8',
+      input: 'github_pat_secret',
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
+  });
   it("gives the command's complaint as the reason it failed", () => {
     ran.mockImplementationOnce(() => {
       throw Object.assign(new Error('Command failed: gh release view'), { stderr: 'release not found\n' });
