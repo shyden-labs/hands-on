@@ -222,11 +222,13 @@ function Initialize-HandsOnCopy {
     $npm = Join-Path $script:HandsOn.Tools 'node\npm.cmd'
     Push-Location $script:HandsOn.Copy
     try {
-        Invoke-HandsOnChecked 'the parts Hands-On needs could not be installed.' $script:HandsOn.Again {
-            & $npm ci --ignore-scripts --no-audit --no-fund --loglevel=error
-        }
+        # npm's own lines (what it added, a notice to upgrade it) show only when it fails, as its reason
+        # (shyden-labs/hands-on#88).
+        # Continue for this one command: under Stop, Windows PowerShell 5.1 would end the script at npm's first error line.
+        $out = & { $ErrorActionPreference = 'Continue'; & $npm ci --ignore-scripts --no-audit --no-fund --loglevel=error --no-update-notifier 2>&1 }
+        if ($LASTEXITCODE -ne 0) { $out | ForEach-Object { Write-HandsOnLine "$_" }; Exit-HandsOn 'the parts Hands-On needs could not be installed.' $script:HandsOn.Again }
         Invoke-HandsOnChecked 'the setup did not finish.' 'Read the message just above, put that right, then run this again.' {
-            & $npm run --silent setup
+            & $npm run --silent --no-update-notifier setup
         }
     }
     finally { Pop-Location }

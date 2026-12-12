@@ -26,6 +26,6 @@ test("install.sh keeps npm's output, shown only when it fails, and asks npm for 
 test("install.ps1 keeps npm's output, shown only when it fails, and asks npm for no upgrade notice", () => {
   const script = readFileSync('install.ps1', 'utf8');
   expect(script).toMatch(
-    /\$out = & \$npm ci .*--no-update-notifier.* 2>&1\n\s*if \(\$LASTEXITCODE -ne 0\) \{ \$out \| ForEach-Object \{ Write-HandsOnLine "\$_" \}; Exit-HandsOn /,
+    /\$out = & \{ \$ErrorActionPreference = 'Continue'; & \$npm ci .*--no-update-notifier.* 2>&1 \}\n\s*if \(\$LASTEXITCODE -ne 0\) \{ \$out \| ForEach-Object \{ Write-HandsOnLine "\$_" \}; Exit-HandsOn /,
   );
 });
