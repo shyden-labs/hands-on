@@ -29,7 +29,10 @@ function day(replies: Record<string, string | Error> = {}, env: Record<string, s
   return { worked, ran, said };
 }
 
-const OPENS = ['gh pr create --head update/v0.11.0 --title Update to v0.11.0 --body ' + BODY, 'gh pr merge update/v0.11.0 --auto --squash'];
+const OPENS = [
+  'gh pr create --head update/v0.11.0 --title chore: update to v0.11.0 (Refs shyden-labs/hands-on#66) --body ' + BODY,
+  'gh pr merge update/v0.11.0 --auto --squash',
+];
 
 describe("a copy's daily look for a newer release", () => {
   it('does nothing when the copy already has the newest release', () => {
@@ -59,7 +62,7 @@ describe("a copy's daily look for a newer release", () => {
       'git switch --create update/v0.11.0',
       'git fetch --depth 1 https://github.com/shyden-labs/hands-on refs/tags/v0.11.0',
       'git read-tree --reset -u FETCH_HEAD',
-      'git commit --message Update to v0.11.0',
+      'git commit --message chore: update to v0.11.0 (Refs shyden-labs/hands-on#66)',
       'git push origin update/v0.11.0',
       ...OPENS,
     ]);
@@ -138,7 +141,7 @@ function merged(message: string, replies: Record<string, string | Error> = { 'gh
 
 describe('after an update merges', () => {
   it("makes the copy's release and puts its page live on it", () => {
-    const { worked, ran, said } = merged('Update to v0.11.0 (#12)');
+    const { worked, ran, said } = merged('chore: update to v0.11.0 (Refs shyden-labs/hands-on#66) (#12)');
     expect(worked).toBe(true);
     expect(ran).toEqual([
       'gh release view v0.11.0',
@@ -148,6 +151,11 @@ describe('after an update merges', () => {
     expect(said.at(-1)).toBe('Released v0.11.0. The page goes live on it in a few minutes.');
   });
 
+  it('takes the version only from the start of an update', () => {
+    const { ran } = merged('feat: mention Update to v0.11.0 (Refs #3) (#13)');
+    expect(ran).toEqual([]);
+  });
+
   it("does nothing for the owner's own commits", () => {
     const { worked, ran } = merged('Fix my typo (#13)');
     expect(worked).toBe(true);
@@ -155,13 +163,13 @@ describe('after an update merges', () => {
   });
 
   it('does nothing when the release is already there', () => {
-    const { worked, ran } = merged('Update to v0.11.0 (#12)', {});
+    const { worked, ran } = merged('chore: update to v0.11.0 (Refs shyden-labs/hands-on#66) (#12)', {});
     expect(worked).toBe(true);
     expect(ran).toEqual(['gh release view v0.11.0']);
   });
 
   it('says why when a step fails', () => {
-    const { worked, said } = merged('Update to v0.11.0 (#12)', {
+    const { worked, said } = merged('chore: update to v0.11.0 (Refs shyden-labs/hands-on#66) (#12)', {
       'gh release view': new Error('release not found'),
       'gh workflow': new Error('no network'),
     });
