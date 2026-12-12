@@ -321,8 +321,9 @@ fi
 # --- 8. Setting it up -----------------------------------------------------------------------------------------
 next 'Setting up your copy (it asks a few questions)'
 cd "$COPY"
-npm ci --ignore-scripts --no-audit --no-fund --loglevel=error || fail 'the parts Hands-On needs could not be installed.' "$AGAIN"
-npm run --silent setup </dev/tty || fail 'the setup did not finish.' 'Read the message just above, put that right, then run this again.'
+# npm's own lines (what it added, a notice to upgrade it) show only when it fails, as its reason (shyden-labs/hands-on#88).
+out="$(npm ci --ignore-scripts --no-audit --no-fund --loglevel=error --no-update-notifier 2>&1)" || { printf '%s\n' "$out"; fail 'the parts Hands-On needs could not be installed.' "$AGAIN"; }
+npm run --silent --no-update-notifier setup </dev/tty || fail 'the setup did not finish.' 'Read the message just above, put that right, then run this again.'
 
 # --- 9. Done --------------------------------------------------------------------------------------------------
 next 'Finished'
