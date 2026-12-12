@@ -52,17 +52,18 @@ function build(log: Entry[], suspended: string[]): string {
 /**
  * The page, open, at the moment it was built. Nothing outside this machine is fetched, and no script may fail.
  * `rightToday` is how many the player got right today (six unless a test says otherwise; fewer means only those, in one
- * project); `owner` puts the owner's saved key in the browser, as signing in on the page does. `history` is a whole log
- * to use instead, and `suspended` the days (such as 2026-12-10) the AI's usage limit suspended, already checked.
+ * project); `owner` puts the owner's saved key in the browser, as signing in on the page does. `story` is a whole log to
+ * use instead, with the days (such as 2026-12-10) the AI's usage limit suspended, already checked. It is one object, not
+ * two arrays, because Playwright reads an array whose second item is an object as a value with its options.
  */
-export const test = base.extend<{ rightToday: number; owner: boolean; history: Entry[]; suspended: string[]; player: Page }>({
+type Story = { log: Entry[]; suspended: string[] };
+export const test = base.extend<{ rightToday: number; owner: boolean; story: Story; player: Page }>({
   rightToday: [LOG.length, { option: true }],
   owner: [false, { option: true }],
-  history: [[], { option: true }],
-  suspended: [[], { option: true }],
-  player: async ({ page, rightToday, owner, history, suspended }, use) => {
+  story: [{ log: [], suspended: [] }, { option: true }],
+  player: async ({ page, rightToday, owner, story }, use) => {
     const today = rightToday === LOG.length ? LOG : Array.from({ length: rightToday }, (_, i) => answer('demo', `Piece ${i + 1}`));
-    const log = history.length ? history : today;
+    const log = story.log.length ? story.log : today;
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
     await page.route(/^https?:/, (route) => route.abort());
@@ -71,7 +72,7 @@ export const test = base.extend<{ rightToday: number; owner: boolean; history: E
         localStorage.setItem('hands-on-key', 'github_pat_owner');
       });
     await page.clock.setFixedTime(NOW);
-    await page.goto(build(log, suspended));
+    await page.goto(build(log, story.suspended));
     await use(page);
     base.expect(errors).toEqual([]);
   },

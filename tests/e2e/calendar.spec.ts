@@ -12,8 +12,10 @@ const right = (day: number, n: number) =>
  * right, which breaks the streak; the 12th has none; the 13th and today (the 14th) count again.
  */
 test.use({
-  history: [1, 2, 3, 4, 5, 6, 7, 9, 13].flatMap((day) => right(day, 3)).concat(right(11, 1), right(14, 6)),
-  suspended: ['2026-12-10'],
+  story: {
+    log: [1, 2, 3, 4, 5, 6, 7, 9, 13].flatMap((day) => right(day, 3)).concat(right(11, 1), right(14, 6)),
+    suspended: ['2026-12-10'],
+  },
 });
 
 /** A day's square in the calendar, by its date in December 2026 (0 is the last day of November). */
