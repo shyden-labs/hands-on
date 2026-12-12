@@ -60,7 +60,8 @@ function volume(): Entry[] {
       code({
         at: `${date(Math.floor(i / 100))}T${String(8 + (i % 10)).padStart(2, '0')}:00`,
         language,
-        topics: pick(TOPICS, k).map(([id]) => id),
+        // Two skills each, so every skill reaches its top step (500) in 10,000 answers (shyden-labs/hands-on#40).
+        topics: [...pick(TOPICS, i), ...pick(TOPICS, i + TOPICS.length / 2)].map(([id]) => id),
         lines: 15,
         blanks: 2,
         ...(i < 1000 && { alternative: 'claude' }),

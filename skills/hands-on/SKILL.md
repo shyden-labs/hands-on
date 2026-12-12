@@ -166,7 +166,9 @@ Then carry on to the next failing test.
 - `language`: TypeScript, JavaScript, YAML, Shell, CSS, HTML, SQL, Kotlin, Swift, Python, JSON, Go, Rust, Java, Markdown
   or Ruby.
 - `topics`: any of `bugfix`, `security`, `tests`, `refactor`, `conditions`, `loops`, `functions`, `errors`, `regex`,
-  `api`, `async`, `database`, `styling`, `accessibility`, `ci`, `types`.
+  `api`, `async`, `database`, `styling`, `accessibility`, `ci`, `types`, `performance`, `concurrency`, `recursion`,
+  `parsing`, `validation`, `auth`, `i18n`, `logging`, `git`, `caching`, `config`, `files`, `dates`, `state`,
+  `algorithms`, `docs`.
 - `"given":true` only when the answer had to be shown after a miss: a tenth of the XP.
 - The check question after a right piece: `{"kind":"check","ok":true,"project":"my-app","title":"What does await do?"}`,
   with no language, topics, lines or blanks.

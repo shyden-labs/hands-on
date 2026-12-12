@@ -13,7 +13,8 @@ const LADDERS = [
   ...['again', 'run', 'days', 'burst', 'comeback', 'miss', 'lines', 'biggest', 'blanks', 'alt', 'actions', 'projects'],
   ...['weekend', 'kept', 'kind', 'morning'],
   ...LANGUAGES.map((l) => `lang-${l}`),
-  ...TOPICS.map(([id]) => `topic-${id}`),
+  // The skills there were before shyden-labs/hands-on#37; the 16 added in shyden-labs/hands-on#40 start with all 25 steps.
+  ...TOPICS.slice(0, 16).map(([id]) => `topic-${id}`),
 ];
 /** Cards whose count has a ceiling the 15 steps already reach or that later tickets raise, and sets of particular things. */
 const KEPT = ['level', 'badges', 'languages', 'skills', 'mix', 'langday', 'hours', 'hour', 'day', 'month', 'date', 'fun'];
@@ -49,8 +50,19 @@ describe('the number ladders', () => {
 
 describe('every new medal', () => {
   const old = new Set(BEFORE.map((m) => m['id']));
-  // Cards that came later are checked in their own tests: mastery.test.ts (shyden-labs/hands-on#38) and seasons.test.ts (shyden-labs/hands-on#39).
-  const later = new Set(['mastery', 'perfect', 'first', 'weekrun', 'monthrun', 'nofreeze', 'anniversary', 'seasons']);
+  // Cards that came later are checked in their own tests: mastery.test.ts (shyden-labs/hands-on#38), seasons.test.ts
+  // (shyden-labs/hands-on#39) and, for the 16 skills added in shyden-labs/hands-on#40, the skill tests.
+  const later = new Set([
+    'mastery',
+    'perfect',
+    'first',
+    'weekrun',
+    'monthrun',
+    'nofreeze',
+    'anniversary',
+    'seasons',
+    ...TOPICS.slice(16).map(([id]) => `topic-${id}`),
+  ]);
   const added = ACHIEVEMENTS.filter((a) => !a.hidden && !old.has(a.id) && !later.has(a.card));
   it('is one of the 10 new steps of a number ladder', () => {
     expect(added).toHaveLength(LADDERS.length * 10);
