@@ -1052,6 +1052,11 @@
         text-decoration: none;
         transition: background-color 0.15s;
       }
+      .ctas {
+        display: flex;
+        flex-wrap: wrap;
+        column-gap: 12px;
+      }
       .cta::after {
         content: '→' / '';
       }
@@ -1858,7 +1863,10 @@
           This page is free and open source. A copy of it keeps its own levels, streak, medals and badges, and works with any AI coding
           assistant.
         </p>
-        <p><a class="cta" href="https://github.com/shyden-labs/hands-on/generate">Use this template</a></p>
+        <p class="ctas">
+          <a class="cta" href="https://github.com/shyden-labs/hands-on/blob/main/docs/install.md">Install with one command</a>
+          <a class="cta" href="https://github.com/shyden-labs/hands-on/generate">Use this template</a>
+        </p>
         <details class="paste" id="paste">
           <summary>For an AI that reads no files</summary>
           <p>
