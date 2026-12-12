@@ -157,7 +157,7 @@ function Install-HandsOnGit([hashtable]$Arch, [string]$Work) {
 }
 
 # Puts the tools first on the user's PATH, for every new window and for this one.
-function Set-HandsOnPath {
+function Add-HandsOnPath {
     Write-HandsOnStep 'Making them easy to find'
     $tools = $script:HandsOn.Tools
     $ours = @((Join-Path $tools 'node'), (Join-Path $tools 'gh\bin'))
@@ -190,7 +190,7 @@ function Connect-HandsOnGitHub {
     }
 }
 
-function New-HandsOnCopy {
+function Copy-HandsOnRepository {
     Write-HandsOnStep 'Making your own copy of Hands-On'
     $copy = $script:HandsOn.Copy
     if (Test-Path (Join-Path $copy '.git')) {
@@ -249,14 +249,14 @@ function Install-HandsOn {
         Install-HandsOnGit $arch $work
     }
     finally { Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue }
-    Set-HandsOnPath
+    Add-HandsOnPath
     if ($env:HANDS_ON_STOP_AT -eq 'sign-in') {
         Write-HandsOnLine ''
         Write-HandsOnLine 'Stopped before signing in to GitHub, as asked.'
         return
     }
     Connect-HandsOnGitHub
-    New-HandsOnCopy
+    Copy-HandsOnRepository
     Initialize-HandsOnCopy
     Write-HandsOnStep 'Finished'
     Write-HandsOnLine "Hands-On is ready, in $copy. Open a new window so it finds Node, gh and git, then start your coding AI"
