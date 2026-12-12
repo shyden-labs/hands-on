@@ -1823,8 +1823,9 @@
           <div>
             <h3>Coder level: only ever up</h3>
             <p>
-              Correct code earns 10 XP times its difficulty; a step run by hand, such as a commit, earns 5. XP raises the coder level, which
-              never drops and never ends. Each one takes more XP than the last.
+              Correct code earns 10 XP times its difficulty; a step run by hand, such as a commit, earns 5. The optional check question
+              after a right answer earns its difficulty in XP, a tenth of the answer, and a wrong one costs nothing. XP raises the coder
+              level, which never drops and never ends. Each one takes more XP than the last.
             </p>
           </div>
           <div>
@@ -1913,6 +1914,12 @@
         /** One of two values; and the same, working out only the one that is wanted. */
         const either = (test, yes, no) => (test ? yes : no),
           eitherOf = (test, yes, no) => (test ? yes() : no());
+        /** What one result earned, as Recent work says it. A wrong check question is no miss: it costs nothing. */
+        const outcome = (e) => {
+          if (e.kind === 'check') return e.ok ? `Check question, +${e.xp} XP` : 'Check question, no XP';
+          if (!e.ok) return 'Missed';
+          return `${either(e.kind === 'action', 'By hand', 'Right')}, +${e.xp} XP`;
+        };
         const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.codePointAt(0) + ';'),
           num = (n) => n.toLocaleString('en-GB');
         const day = (s) =>
@@ -2161,11 +2168,7 @@
                           `</b><span`,
                           e.ok || e.kind === 'check' ? '' : ' class="miss"',
                           `>`,
-                          e.kind === 'check'
-                            ? `Check question, ${e.ok ? `+${e.xp} XP` : 'no XP'}`
-                            : e.ok
-                              ? `${either(e.kind === 'action', 'By hand', 'Right')}, +${e.xp} XP`
-                              : 'Missed',
+                          outcome(e),
                           `</span></li>`,
                         ].join(''),
                       )
