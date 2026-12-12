@@ -13,3 +13,19 @@ test('install.ps1 pins the Dockerfile Node', () => {
   const script = readFileSync('install.ps1', 'utf8');
   expect(/^\$NodeVersion = '(\d+\.\d+\.\d+)'$/m.exec(script)?.[1]).toBe(pinned);
 });
+
+// npm prints nothing of its own while the install works, and its reason when it fails (shyden-labs/hands-on#88): on
+// Shyden's Mac run it printed "added 161 packages" and a notice to upgrade npm between the install's own steps.
+test("install.sh keeps npm's output, shown only when it fails, and asks npm for no upgrade notice", () => {
+  const line = readFileSync('install.sh', 'utf8')
+    .split('\n')
+    .find((text) => text.includes('npm ci'));
+  expect(line).toMatch(/^out="\$\(npm ci .*--no-update-notifier.* 2>&1\)" \|\| \{ printf '%s\\n' "\$out"; fail /);
+});
+
+test("install.ps1 keeps npm's output, shown only when it fails, and asks npm for no upgrade notice", () => {
+  const script = readFileSync('install.ps1', 'utf8');
+  expect(script).toMatch(
+    /\$out = & \{ \$ErrorActionPreference = 'Continue'; & \$npm ci .*--no-update-notifier.* 2>&1 \}\n\s*if \(\$LASTEXITCODE -ne 0\) \{ \$out \| ForEach-Object \{ Write-HandsOnLine "\$_" \}; Exit-HandsOn /,
+  );
+});
