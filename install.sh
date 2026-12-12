@@ -8,7 +8,7 @@
 # whatever is already done is kept.
 #
 # HANDS_ON_NODE_DIST: where Node is downloaded from (a mirror of nodejs.org/dist), like nvm's NVM_NODEJS_ORG_MIRROR.
-# HANDS_ON_STOP_AT=sign-in: stop before signing in to GitHub (the automatic checks use it).
+# HANDS_ON_STOP_AT=sign-in: stop before signing in to GitHub; =copy: stop after it (the automatic checks use them).
 set -eu
 
 NODE_VERSION=26.13.1
@@ -275,7 +275,8 @@ if [ "${HANDS_ON_STOP_AT:-}" = sign-in ]; then
   exit 0
 fi
 
-if ! { : </dev/tty; } 2>/dev/null; then
+# The checks' stop after sign-in asks nothing, so it needs no terminal.
+if [ "${HANDS_ON_STOP_AT:-}" != copy ] && ! { : </dev/tty; } 2>/dev/null; then
   fail 'the next steps ask you questions, and this was not started from a terminal.' \
     'Open a terminal, paste the command there, and press Enter.'
 fi
@@ -289,6 +290,16 @@ else
   say 'type the code there, and press Authorize. Then come back here.'
   gh auth login --hostname github.com --git-protocol https --web </dev/tty ||
     fail 'signing in to GitHub did not finish.' 'Run this again and finish the sign-in in the browser.'
+fi
+# git uses that sign-in for GitHub (gh auth setup-git), even where git already has a password helper, which gh's own
+# login leaves alone: on a Mac that left the setup stuck at git's password prompt (shyden-labs/hands-on#86).
+gh auth setup-git --hostname github.com ||
+  fail 'git could not be set to use your GitHub sign-in.' "$AGAIN"
+
+if [ "${HANDS_ON_STOP_AT:-}" = copy ]; then
+  say ''
+  say 'Stopped before making your copy, as asked.'
+  exit 0
 fi
 
 # --- 7. Your own copy -----------------------------------------------------------------------------------------

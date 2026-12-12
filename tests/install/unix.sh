@@ -98,4 +98,13 @@ as_friend "$terminal 'npm --version && gh --version && git --version'" || fail '
 # Run again: everything already there is kept, and it still ends well.
 as_friend "HANDS_ON_STOP_AT=sign-in sh '$tmp/install.sh'" >"$tmp/again.txt" 2>&1 || fail "the second run failed: $(cat "$tmp/again.txt")"
 grep -q 'already' "$tmp/again.txt" || fail "the second run did the work again: $(cat "$tmp/again.txt")"
+# Already signed in (the checks pass the job's token, as no one can type a code here), git then uses gh's sign-in for
+# GitHub (shyden-labs/hands-on#86): on a Mac whose git already had a credential helper, the install left git without it,
+# and the setup stopped at git's own password prompt.
+[ -n "${GH_TOKEN:-}" ] || fail "GH_TOKEN is not set: the workflow passes the job's token"
+as_friend "GH_TOKEN='$GH_TOKEN' HANDS_ON_STOP_AT=copy sh '$tmp/install.sh'" >"$tmp/signed.txt" 2>&1 ||
+  fail "the signed-in run failed: $(cat "$tmp/signed.txt")"
+grep -q 'Stopped before making your copy' "$tmp/signed.txt" || fail "it did not stop after signing in: $(cat "$tmp/signed.txt")"
+helper="$(as_friend "$terminal 'git config --global --get-all credential.https://github.com.helper'")" || helper=''
+case "$helper" in *'gh auth git-credential'*) ;; *) fail "git does not use gh's sign-in for GitHub: $helper" ;; esac
 echo "Proven on this system, run as $via."
