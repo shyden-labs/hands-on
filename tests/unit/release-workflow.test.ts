@@ -17,10 +17,10 @@ it('runs when a version tag is pushed, and on nothing else', () => {
   expect(release.on).toEqual({ push: { tags: ['v*'] } });
 });
 
+// No --repo: gh refuses it with --notes-from-tag, which reads the tag from the checkout (measured on v0.3.1, run
+// of release-assets.yml, 2026-12-13).
 it('creates the pre-release from the pushed tag with install.sh and install.ps1 in the same command', () => {
-  expect(runs).toEqual([
-    'gh release create "$TAG" install.sh install.ps1 --prerelease --verify-tag --title "$TAG" --notes-from-tag --repo "$GITHUB_REPOSITORY"',
-  ]);
+  expect(runs).toEqual(['gh release create "$TAG" install.sh install.ps1 --prerelease --verify-tag --title "$TAG" --notes-from-tag']);
   const step = Object.values(release.jobs)[0]?.steps.find((s) => s.run?.startsWith('gh release create'));
   expect(step?.env).toEqual({ GH_TOKEN: '${{ github.token }}', TAG: '${{ github.ref_name }}' });
 });
