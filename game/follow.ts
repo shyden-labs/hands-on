@@ -3,6 +3,9 @@
 // pull request opened with the built-in token would start no checks.
 import { isOriginal, liveVersion, takeVersion, type Tools } from './update.ts';
 
+/** An update's title: a copy's checks want a Conventional Commits type and a ticket, so it names the one behind this. */
+const title = (version: string) => `chore: update to ${version} (Refs shyden-labs/hands-on#66)`;
+
 const BODY = 'The newest Hands-On release. It merges by itself once the checks pass. Your results, picture and settings are not touched.';
 
 /** The copy's own version: none before its first release. */
@@ -39,10 +42,10 @@ function openUpdate({ say, run }: Tools, version: string): void {
   if (!run('git', ['ls-remote', '--heads', 'origin', branch]).trim()) {
     run('git', ['switch', '--create', branch]);
     takeVersion(run, version);
-    run('git', ['commit', '--message', `Update to ${version}`]);
+    run('git', ['commit', '--message', title(version)]);
     run('git', ['push', 'origin', branch]);
   }
-  run('gh', ['pr', 'create', '--head', branch, '--title', `Update to ${version}`, '--body', BODY]);
+  run('gh', ['pr', 'create', '--head', branch, '--title', title(version), '--body', BODY]);
   run('gh', ['pr', 'merge', branch, '--auto', '--squash']);
   say(`Opened the update to ${version}. It merges by itself once the checks pass.`);
 }
@@ -75,7 +78,7 @@ export function follow(tools: Tools & { env: Record<string, string | undefined> 
 
 /** After a commit lands on main: when it is an update, makes the copy's release and starts its page. */
 export function afterMerge({ say, run }: Tools, message: string): boolean {
-  const version = /^Update to (v\d+\.\d+\.\d+)\b/.exec(message)?.[1];
+  const version = /^chore: update to (v\d+\.\d+\.\d+) /.exec(message)?.[1];
   if (!version) return true;
   try {
     try {
