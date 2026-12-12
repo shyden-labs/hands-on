@@ -23,7 +23,8 @@ function isNewer(a: string, b: string): boolean {
   return a.localeCompare(b, 'en', { numeric: true }) > 0;
 }
 
-function openUpdate({ say, run }: Tools, version: string): void {
+function openUpdate(tools: Tools, version: string): void {
+  const { say, run } = tools;
   const branch = `update/${version}`;
   const states = (JSON.parse(run('gh', ['pr', 'list', '--head', branch, '--state', 'all', '--json', 'state'])) as { state: string }[]).map(
     ({ state }) => state,
@@ -39,7 +40,7 @@ function openUpdate({ say, run }: Tools, version: string): void {
   // A run that pushed the branch but stopped before opening its pull request left it ready: it is opened as it is.
   if (!run('git', ['ls-remote', '--heads', 'origin', branch]).trim()) {
     run('git', ['switch', '--create', branch]);
-    takeVersion(run, version);
+    takeVersion(tools, version);
     run('git', ['commit', '--message', title(version)]);
     run('git', ['push', 'origin', branch]);
   }
@@ -75,7 +76,7 @@ export function follow(tools: Tools & { env: Record<string, string | undefined> 
 }
 
 /** After a commit lands on main: when it is an update, makes the copy's release and starts its page. */
-export function afterMerge({ say, run }: Tools, message: string): boolean {
+export function afterMerge({ say, run }: Pick<Tools, 'say' | 'run'>, message: string): boolean {
   const version = /^chore: update to (v\d+\.\d+\.\d+) /.exec(message)?.[1];
   if (!version) return true;
   try {

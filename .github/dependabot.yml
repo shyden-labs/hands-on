@@ -4,7 +4,9 @@
 # deliberately each time. Never assume an org setting covers it.
 # No updater names a target-branch: every pull request goes to the default branch, `main` once the
 # repository has one branch (design, Branching). Each waits 7 days before proposing a new version
-# (zizmor's dependabot-cooldown audit); security updates are not delayed.
+# (zizmor's dependabot-cooldown audit); security updates are not delayed. Each updater's titles start "chore:", the
+# Conventional Commits type the pr-title check wants, and each names its open pull request limit, which a copy sets to 0
+# to turn version updates off (shyden-labs/hands-on#98).
 version: 2
 updates:
   - package-ecosystem: 'npm'
@@ -14,6 +16,8 @@ updates:
     cooldown:
       default-days: 7
     open-pull-requests-limit: 10
+    commit-message:
+      prefix: 'chore'
     ignore:
       # No typescript-eslint release accepts TypeScript 6.1 or later yet, and trying it fails the whole run. Remove this
       # when one does (shyden-labs/repo-template#127).
@@ -49,6 +53,8 @@ updates:
     cooldown:
       default-days: 7
     open-pull-requests-limit: 10
+    commit-message:
+      prefix: 'chore'
     groups:
       # CONFIGURED, not described. Dependabot treats actions/cache,
       # actions/cache/restore and actions/cache/save as three dependencies, so
@@ -78,9 +84,12 @@ updates:
     directory: '/docker/node'
     schedule:
       interval: 'weekly'
+    # install.sh and install.ps1 pin the same Node, which Dependabot cannot bump, so a Node pull request from it could
+    # never pass: a session moves every Node pin together (shyden-labs/hands-on#98).
     ignore:
       - dependency-name: 'node'
-        update-types:
-          - 'version-update:semver-major'
     cooldown:
       default-days: 7
+    open-pull-requests-limit: 10
+    commit-message:
+      prefix: 'chore'
