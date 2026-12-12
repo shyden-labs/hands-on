@@ -10,10 +10,14 @@ test('the page fits every width, its text stays readable, and the combo shows', 
       await expect(combo.locator('b')).toHaveText(String(TODAY.combo));
       await expect(combo.locator('small')).toContainText(`Combo, +${TODAY.bonus}% XP next`);
       await expect(player.locator('#levels')).toContainText(/2%.*20%/s);
+      // A check question says so beside its project, and keeps the XP column short enough for every width.
       const recent = player.locator('#log li');
-      await expect(recent.filter({ hasText: TODAY.checks[0] ?? '' })).toContainText('Check question, +3 XP');
+      const rightCheck = recent.filter({ hasText: TODAY.checks[0] ?? '' });
+      await expect(rightCheck.locator('div span')).toContainText('Check question');
+      await expect(rightCheck.locator('.gain')).toHaveText('+3 XP');
       const wrongCheck = recent.filter({ hasText: TODAY.checks[1] ?? '' });
-      await expect(wrongCheck).toContainText('Check question, no XP');
+      await expect(wrongCheck.locator('div span')).toContainText('Check question');
+      await expect(wrongCheck.locator('.gain')).toHaveText('No XP');
       await expect(wrongCheck.locator('.miss')).toHaveCount(0);
       await expect(player.locator('#levels')).toContainText(
         'The optional check question after a right answer earns its difficulty in XP, a tenth of the answer, and a wrong one costs nothing.',
