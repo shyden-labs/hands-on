@@ -40,7 +40,11 @@ Results, the profile picture and the built page are the player's own, so they ar
 
 1. Press **Use this template** on GitHub, make the copy public, and clone it.
 2. Sign in to GitHub's command line tool (`gh auth login`).
-3. Run `npm ci && npm run setup`, and answer its question.
+3. Run `npm ci && npm run setup`, and answer its questions: the name the page shows, what the AI calls you and your
+   pronouns, which coding AI you use, how hands-on to be by default, and when to be notified. The answers about the AI
+   stay on your machine, in `choices.json`, and are never published.
+4. The wizard tells your AI to use Hands-On at the start of every session, in its own instructions file (Claude Code,
+   OpenAI Codex, Gemini CLI, GitHub Copilot or Cursor). For any other AI, it prints the line to add yourself.
 
 The copy starts from nothing: no results, medals or pictures come with it.
 
