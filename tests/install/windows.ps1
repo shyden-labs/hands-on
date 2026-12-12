@@ -103,7 +103,7 @@ try {
     if ($signed.Code -ne 0) { Exit-Proof "the signed-in run failed: $($signed.Text)" }
     if ($signed.Text -notmatch 'Stopped before making your copy') { Exit-Proof "it did not stop after signing in: $($signed.Text)" }
     $helper = (& git config --global --get-all credential.https://github.com.helper) -join ' '
-    if ($helper -notmatch 'gh(\.exe)? auth git-credential') { Exit-Proof "git does not use gh's sign-in for GitHub: $helper" }
+    if ($helper -notmatch "gh(\.exe)?'? auth git-credential") { Exit-Proof "git does not use gh's sign-in for GitHub: $helper" }
     Write-Output "Proven in $Via."
 }
 finally {
