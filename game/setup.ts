@@ -84,6 +84,9 @@ const NOTIFY: Menu = [
   ['Never', 'never'],
 ];
 
+/** Every numbered menu, by the key its answer is saved under in choices.json. */
+export const CHOICES = { ai: AIS, mode: MODES, fullyHandsOn: LIMITS, notify: NOTIFY } as const;
+
 /** Asks for one numbered choice until it gets one. With `enter`, pressing Enter picks the first. */
 async function choose({ ask }: Wizard, question: string, menu: Menu, enter: boolean): Promise<string> {
   const lines = menu.map(([words], i) => `  ${i + 1}. ${words}${enter && i === 0 ? ' (press Enter)' : ''}`);
