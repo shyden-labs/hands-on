@@ -68,6 +68,20 @@ takes the place of steps 6 to 8:
    on its pull request, and the sign-off. The package is then built, attested and staged on npm.
 4. Nothing is public until Shyden approves the staged version on npmjs.com with 2FA.
 
+### Hands-On's release
+
+Hands-On has no TEST site: its PROD is the public page, and its copies take the latest release.
+
+1. Shyden says when. The session makes an annotated tag `vX.Y.Z` on `main`'s latest green commit, as the project's
+   App, with the release notes as the tag's message, and pushes it. Never `gh release create` by hand: that release
+   goes latest with no approval, and, as releases are immutable, nothing can be attached to it afterwards
+   (shyden-labs/hands-on#103).
+2. `release-assets.yml` runs on the tag and creates the pre-release with `install.sh` and `install.ps1` attached in
+   the same step (draft, attach, then publish).
+3. The session starts `pages.yml` with `release=vX.Y.Z`. It waits for Shyden's approval in `prod`, then marks the
+   release latest and puts the page live on it. Copies take it on their next daily run.
+4. Check: `https://github.com/shyden-labs/hands-on/releases/latest/download/install.sh` returns the script.
+
 ## What repo-template provides
 
 repo-template hosts nothing, so it holds the parts every project copies and proves them with its
