@@ -1,7 +1,7 @@
 // Updates a copy of this repository to the newest version. A copy made from a template shares no history with the
 // original, so the code is replaced whole. The player's results, picture and settings are in files git ignores, so they stay.
 
-interface Tools {
+export interface Tools {
   say: (line: string) => void;
   /** Runs a command, and throws what it said if it fails. */
   run: (command: string, args: string[]) => string;
