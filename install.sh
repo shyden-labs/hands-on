@@ -275,7 +275,8 @@ if [ "${HANDS_ON_STOP_AT:-}" = sign-in ]; then
   exit 0
 fi
 
-if ! { : </dev/tty; } 2>/dev/null; then
+# The checks' stop after sign-in asks nothing, so it needs no terminal.
+if [ "${HANDS_ON_STOP_AT:-}" != copy ] && ! { : </dev/tty; } 2>/dev/null; then
   fail 'the next steps ask you questions, and this was not started from a terminal.' \
     'Open a terminal, paste the command there, and press Enter.'
 fi
