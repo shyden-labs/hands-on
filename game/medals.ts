@@ -624,7 +624,7 @@ Object.assign(ART, {
   'season-mar': ['#d8ffd8', '#1a5a2a', flower('#ff9ad5')],
   'season-jun': ['#fff0a8', '#8a5a0a', sun()],
   'season-sep': ['#ffd8b0', '#7a3a0a', fill('M50 22Q74 40 64 66Q50 76 36 66Q26 40 50 22z', O) + line('M50 30V80', '#7a3a0a', 3)],
-  'season-all': ['#e8e0ff', '#3a2a7a', many(4, (i) => turn(i * 90, dot(50, 30, 9, [B, N, Y, O][i] ?? W))) + dot(50, 50, 7, W)],
+  'season-all': ['#e8e0ff', '#3a2a7a', many(4, (i) => turn(i * 90, dot(50, 30, 9, pick([B, N, Y, O], i)))) + dot(50, 50, 7, W)],
   break: ['#c8f0ff', '#14506b', line('M24 76H76', S, 4) + tile('T', '#1f7aa8', W, 22)],
 } satisfies Record<string, Picture>);
 /** A day of the week by its letter, all or part of the week by how many days, and every day so many times by that number. */
