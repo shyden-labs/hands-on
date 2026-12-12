@@ -60,7 +60,9 @@ jobs:
         env:
           IMAGE: ${{ matrix.image }}
           VIA: ${{ matrix.via }}
-        run: docker run --rm --volume "$PWD:/src:ro" "$IMAGE" sh /src/tests/install/unix.sh "$VIA"
+          # Signed in as the job, for the step after sign-in (shyden-labs/hands-on#86); read-only, like the job.
+          GH_TOKEN: ${{ github.token }}
+        run: docker run --rm --env GH_TOKEN --volume "$PWD:/src:ro" "$IMAGE" sh /src/tests/install/unix.sh "$VIA"
 
   macos:
     runs-on: macos-latest
@@ -72,6 +74,9 @@ jobs:
         with:
           persist-credentials: false
       - name: From scratch, beside the runner's own tools
+        env:
+          # Signed in as the job, for the step after sign-in (shyden-labs/hands-on#86); read-only, like the job.
+          GH_TOKEN: ${{ github.token }}
         run: SRC="$PWD" sh tests/install/unix.sh mac
 
   windows:
@@ -94,4 +99,6 @@ jobs:
           # install.ps1 reads git's newest release from GitHub's API: as the job, not anonymously, whose 60 calls an
           # hour are shared with every other job on the runner's address (shyden-labs/hands-on#83).
           GITHUB_TOKEN: ${{ github.token }}
+          # Signed in as the job, for the step after sign-in (shyden-labs/hands-on#86).
+          GH_TOKEN: ${{ github.token }}
         run: ./tests/install/windows.ps1 -Via $env:VIA
