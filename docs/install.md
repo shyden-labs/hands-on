@@ -98,6 +98,9 @@ The command shows each step as it goes, from `Step 1 of 9` to `Step 9 of 9`.
 4. **Step 8** asks a few questions, one at a time: the name your page shows, a line about you, what your AI
    assistant should call you, which coding AI you use, and how hands-on you want to be. Type each answer and press
    Enter.
+   Then it opens a GitHub page to make a token, so new versions of Hands-On reach your copy by themselves. On that
+   page, under "Repository access", pick "Only select repositories" and choose `hands-on`, press "Generate token",
+   copy it, and paste it into the window. Nothing shows as you paste: that is on purpose. Press Enter.
 5. **Step 9** says `Hands-On is ready`. That is success. Close the window and open a new one before using
    Hands-On, so it finds everything just installed.
 

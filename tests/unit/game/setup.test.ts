@@ -9,6 +9,10 @@ interface Setting {
   /** Files outside the copy before it is set up, by absolute path. */
   outside?: Record<string, string>;
   env?: Record<string, string>;
+  /** What the player pastes at each hidden question. */
+  hidden?: string[];
+  /** What a command prints, by how it starts. */
+  prints?: Record<string, string>;
 }
 /** A copy of the repository being set up: what was asked, run, written and said. */
 function copy({
@@ -17,6 +21,8 @@ function copy({
   origin = 'https://github.com/ada/hands-on',
   outside = {},
   env = {},
+  hidden = ['github_pat_secret'],
+  prints = {},
 }: Setting = {}) {
   const disk = { ...outside };
   const ran: string[] = [];
@@ -24,8 +30,18 @@ function copy({
   const said: string[] = [];
   const files: Record<string, string> = {};
   const replies = [...answers];
+  const pastes = [...hidden];
+  /** Everything a command was given to read, by the command. */
+  const given: Record<string, string> = {};
+  const output: Record<string, string> = {
+    'git remote get-url origin': `${origin}\n`,
+    'gh repo view': 'ada\n',
+    'gh api repos/{owner}/{repo}/rulesets': '[]\n',
+    ...prints,
+  };
   const setting = setUp({
     zone: 'Europe/London',
+    now: new Date('2026-12-12T10:00:00Z'),
     root: '/code/hands-on',
     home: '/home/ada',
     env,
@@ -35,17 +51,22 @@ function copy({
       asked.push(question);
       return Promise.resolve(replies.shift() ?? '');
     },
+    askHidden: (question) => {
+      asked.push(question);
+      return Promise.resolve(pastes.shift() ?? '');
+    },
     say: (line) => void said.push(line),
     write: (name, text) => void (files[name] = text),
-    run: (command, args) => {
+    run: (command, args, input) => {
       const call = [command, ...args].join(' ');
       ran.push(call);
+      if (input !== undefined) given[call] = input;
       const why = Object.entries(fails).find(([start]) => call.startsWith(start))?.[1];
       if (why) throw new Error(why);
-      return call === 'git remote get-url origin' ? `${origin}\n` : '';
+      return Object.entries(output).find(([start]) => call.startsWith(start))?.[1] ?? '';
     },
   });
-  return { asked, ran, said, files, disk, done: setting };
+  return { asked, ran, said, files, disk, given, done: setting };
 }
 
 /** What pressing Enter at every choice saves, for a player who picked OpenAI Codex. */
@@ -71,6 +92,12 @@ describe('setting up a copy', () => {
       'gh auth status',
       'gh api --method POST repos/{owner}/{repo}/pages -f build_type=workflow',
       'gh release view v0.1.0',
+      'gh repo view --json owner --jq .owner.login',
+      'gh secret set HANDS_ON_UPDATE_TOKEN',
+      'gh variable set HANDS_ON_UPDATE_TOKEN_EXPIRES --body 2027-12-13',
+      'gh api --method PATCH repos/{owner}/{repo} -F allow_auto_merge=true',
+      'gh api repos/{owner}/{repo}/rulesets',
+      'gh api --method POST repos/{owner}/{repo}/rulesets --input -',
       'git config hands-on.publish true',
       'node record.mjs --publish',
     ]);
@@ -103,12 +130,16 @@ describe('setting up a copy', () => {
     expect(choices(files)['call']).toBe('Grace');
   });
   it('carries on when Pages is already on', async () => {
-    const { done } = copy({ fails: { 'gh api': 'gh: GitHub Pages is already enabled. (HTTP 409)' } });
+    const { done } = copy({
+      fails: { 'gh api --method POST repos/{owner}/{repo}/pages': 'gh: GitHub Pages is already enabled. (HTTP 409)' },
+    });
     expect(await done).toBe(true);
   });
   it.each([
     ['gh auth status', 'not logged in', 'Sign in to GitHub first'],
-    ['gh api', 'HTTP 403', 'Turning on GitHub Pages'],
+    ['gh api --method POST repos/{owner}/{repo}/pages', 'HTTP 403', 'Turning on GitHub Pages'],
+    ['gh secret set', 'HTTP 403', 'Saving the update token'],
+    ['gh api --method POST repos/{owner}/{repo}/rulesets', 'HTTP 422', 'Letting updates merge themselves'],
     ['node record.mjs', 'no network', 'Publishing the page'],
   ])('stops and says what to do when "%s" fails', async (start, why, says) => {
     const { done, said } = copy({ fails: { [start]: why } });
@@ -130,6 +161,7 @@ describe('setting up a copy', () => {
       'In fully hands-on, what may the AI still do itself?\n  1. Read and run checks (press Enter)\n  2. Only read\n  3. Run checks, and handle tickets, commits and pull requests\nType its number: ',
       'When should the AI notify you that it needs you?\n  1. Only in fully auto, when you may be away (press Enter)\n  2. In every mode\n  3. Never\nType its number: ',
       'Play a sound when the AI needs you? (Y/n) ',
+      'Paste the token here (it stays hidden as you paste): ',
     ]);
   });
   it('saves every choice the player makes', async () => {
@@ -250,5 +282,71 @@ describe('setting up a copy', () => {
     expect(disk).toEqual({});
     expect(said.join('\n')).toContain(where);
     expect(said.join('\n')).toContain(LINE);
+  });
+});
+
+/** The ruleset the wizard puts on a copy's main. */
+const RULESET = {
+  name: 'main',
+  target: 'branch',
+  enforcement: 'active',
+  conditions: { ref_name: { include: ['~DEFAULT_BRANCH'], exclude: [] } },
+  rules: [
+    { type: 'deletion' },
+    { type: 'non_fast_forward' },
+    {
+      type: 'pull_request',
+      parameters: {
+        required_approving_review_count: 0,
+        dismiss_stale_reviews_on_push: false,
+        require_code_owner_review: false,
+        require_last_push_approval: false,
+        required_review_thread_resolution: false,
+        allowed_merge_methods: ['squash'],
+      },
+    },
+    {
+      type: 'required_status_checks',
+      parameters: { strict_required_status_checks_policy: false, required_status_checks: [{ context: 'ready' }] },
+    },
+  ],
+};
+
+describe('letting new releases reach the copy by themselves', () => {
+  it("opens GitHub's token page filled in, and says which repository to pick", async () => {
+    const { done, said } = copy();
+    await done;
+    expect(said).toContain(
+      'Open https://github.com/settings/personal-access-tokens/new?name=Hands-On+updates&target_name=ada&expires_in=366&contents=write&pull_requests=write&workflows=write',
+    );
+    expect(said).toContain(
+      'Under "Repository access", pick "Only select repositories" and choose hands-on, then press "Generate token" and copy it.',
+    );
+  });
+
+  it('saves the token as a secret, never on a command line', async () => {
+    const { done, ran, given } = copy({ hidden: [' github_pat_secret \n'] });
+    expect(await done).toBe(true);
+    expect(given['gh secret set HANDS_ON_UPDATE_TOKEN']).toBe('github_pat_secret');
+    expect(ran.join('\n')).not.toContain('github_pat_secret');
+  });
+
+  it('stops and says what to do when no token is pasted', async () => {
+    const { done, ran, said } = copy({ hidden: ['  '] });
+    expect(await done).toBe(false);
+    expect(ran.join('\n')).not.toContain('gh secret set');
+    expect(said.at(-1)).toBe('Saving the update token did not work: no token was pasted. Put that right, then run this again.');
+  });
+
+  it('turns on auto-merge and protects main with one required check', async () => {
+    const { done, given } = copy();
+    await done;
+    expect(JSON.parse(given['gh api --method POST repos/{owner}/{repo}/rulesets --input -'] ?? '')).toEqual(RULESET);
+  });
+
+  it('leaves the ruleset alone when the copy already has it', async () => {
+    const { done, ran } = copy({ prints: { 'gh api repos/{owner}/{repo}/rulesets': '[{"id":7,"name":"main"}]\n' } });
+    expect(await done).toBe(true);
+    expect(ran.join('\n')).not.toContain('--method POST repos/{owner}/{repo}/rulesets');
   });
 });

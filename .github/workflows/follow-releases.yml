@@ -1,0 +1,90 @@
+# Brings each new Hands-On release to a copy, by itself (shyden-labs/hands-on#66). Never runs in the original.
+# Once a day (or by hand) it looks for a newer approved release and opens one pull request for it, which merges itself
+# once the copy's checks pass. That needs the owner's own token: a pull request opened with the built-in token starts
+# no checks, and the built-in token cannot change workflow files. After the merge, the push to main makes the copy's
+# release and starts its page, with the built-in token alone.
+name: follow-releases
+on:
+  schedule:
+    - cron: '41 4 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: follow-releases-${{ github.event_name == 'push' && 'merged' || 'follow' }}
+  cancel-in-progress: false
+
+jobs:
+  follow:
+    if: github.repository != 'shyden-labs/hands-on' && github.event_name != 'push'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions: {}
+    env:
+      HANDS_ON_UPDATE_TOKEN: ${{ secrets.HANDS_ON_UPDATE_TOKEN }}
+      GH_TOKEN: ${{ secrets.HANDS_ON_UPDATE_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Read the exact Node version
+        id: node
+        env:
+          NODE_VERSION_FILE: docker/node/Dockerfile
+        run: |
+          version="$(sed -nE 's/^FROM node:([0-9]+\.[0-9]+\.[0-9]+)$/\1/p' "$NODE_VERSION_FILE")"
+          if [ -z "$version" ]; then
+            echo "::error file=$NODE_VERSION_FILE::No line 'FROM node:<major>.<minor>.<patch>' in $NODE_VERSION_FILE"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v7.2.0
+        timeout-minutes: 5
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+          package-manager-cache: false
+      - name: Sign git in as the owner's token
+        # An empty token is left to npm run follow, which says which secret is missing and how to make it.
+        if: env.HANDS_ON_UPDATE_TOKEN != ''
+        run: |
+          gh auth setup-git
+          git config user.name 'Hands-On'
+          git config user.email 'hands-on@users.noreply.github.com'
+      - name: Look for a newer release
+        run: npm run follow
+
+  merged:
+    if: github.repository != 'shyden-labs/hands-on' && github.event_name == 'push'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: write # makes the copy's release
+      actions: write # starts the pages workflow on it
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Read the exact Node version
+        id: node
+        env:
+          NODE_VERSION_FILE: docker/node/Dockerfile
+        run: |
+          version="$(sed -nE 's/^FROM node:([0-9]+\.[0-9]+\.[0-9]+)$/\1/p' "$NODE_VERSION_FILE")"
+          if [ -z "$version" ]; then
+            echo "::error file=$NODE_VERSION_FILE::No line 'FROM node:<major>.<minor>.<patch>' in $NODE_VERSION_FILE"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v7.2.0
+        timeout-minutes: 5
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+          package-manager-cache: false
+      - name: Release a merged update
+        env:
+          MESSAGE: ${{ github.event.head_commit.message }}
+          GH_TOKEN: ${{ github.token }}
+        run: npm run follow -- --merged "$MESSAGE"

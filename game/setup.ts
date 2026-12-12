@@ -9,9 +9,15 @@ import { isOriginal } from './update.ts';
  * fails, what it said is the reason given.
  */
 export function quietly(root: string): Wizard['run'] {
-  return (command, args) => {
+  return (command, args, input) => {
     try {
-      return execFileSync(command, args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+      // Input, such as a secret, goes in on stdin so it never shows in the list of running commands.
+      return execFileSync(command, args, {
+        cwd: root,
+        encoding: 'utf8',
+        input,
+        stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
+      });
     } catch (error) {
       const { stderr } = error as { stderr?: string };
       throw new Error(stderr?.trim() || (error as Error).message, { cause: error });
@@ -23,6 +29,10 @@ export interface Wizard {
   /** The new owner's time zone, such as Asia/Jakarta. */
   zone: string;
   ask: (question: string) => Promise<string>;
+  /** Asks for a secret: what is typed or pasted is not shown. */
+  askHidden: (question: string) => Promise<string>;
+  /** The time now, which dates the update token's expiry. */
+  now: Date;
   say: (line: string) => void;
   write: (name: string, text: string) => void;
   /** The copy's own folder, and the player's home folder, as absolute paths. */
@@ -33,8 +43,8 @@ export interface Wizard {
   read: (path: string) => string;
   /** Saves a file outside the copy by absolute path, making its folders. */
   save: (path: string, text: string) => void;
-  /** Runs a command, and throws what it said if it fails. */
-  run: (command: string, args: string[]) => string;
+  /** Runs a command, giving it input to read when there is some, and throws what it said if it fails. */
+  run: (command: string, args: string[], input?: string) => string;
 }
 
 const FIRST = 'v0.1.0';
@@ -53,6 +63,64 @@ function turnOnPages({ run }: Wizard): void {
   } catch (error) {
     if (!because(error).includes('409')) throw error;
   }
+}
+
+/** The secret the copy's daily look for a new release uses (shyden-labs/hands-on#66). */
+const TOKEN = 'HANDS_ON_UPDATE_TOKEN';
+/** The longest a token made on GitHub's page may last; the daily token check warns before it runs out. */
+const TOKEN_DAYS = 366;
+
+/** Has the owner make a token that may update this one repository, and saves it where the daily job reads it. */
+async function saveUpdateToken({ run, say, askHidden, now }: Wizard): Promise<void> {
+  const owner = run('gh', ['repo', 'view', '--json', 'owner', '--jq', '.owner.login']).trim();
+  const page = new URL('https://github.com/settings/personal-access-tokens/new');
+  const fields = { name: 'Hands-On updates', target_name: owner, expires_in: `${TOKEN_DAYS}` };
+  for (const [field, value] of Object.entries(fields)) page.searchParams.set(field, value);
+  for (const permission of ['contents', 'pull_requests', 'workflows']) page.searchParams.set(permission, 'write');
+  say('New Hands-On releases reach your copy by themselves, with a token only your copy can use.');
+  say(`Open ${page.href}`);
+  say('Under "Repository access", pick "Only select repositories" and choose hands-on, then press "Generate token" and copy it.');
+  const token = (await askHidden('Paste the token here (it stays hidden as you paste): ')).trim();
+  if (!token) throw new Error('no token was pasted');
+  run('gh', ['secret', 'set', TOKEN], token);
+  const expires = new Date(now.getTime() + TOKEN_DAYS * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  run('gh', ['variable', 'set', `${TOKEN}_EXPIRES`, '--body', expires]);
+}
+
+/** The rule on the copy's main: changes arrive by pull request, and merge once the one ready check passes. */
+const RULESET = {
+  name: 'main',
+  target: 'branch',
+  enforcement: 'active',
+  conditions: { ref_name: { include: ['~DEFAULT_BRANCH'], exclude: [] } },
+  rules: [
+    { type: 'deletion' },
+    { type: 'non_fast_forward' },
+    {
+      type: 'pull_request',
+      parameters: {
+        required_approving_review_count: 0,
+        dismiss_stale_reviews_on_push: false,
+        require_code_owner_review: false,
+        require_last_push_approval: false,
+        required_review_thread_resolution: false,
+        allowed_merge_methods: ['squash'],
+      },
+    },
+    {
+      type: 'required_status_checks',
+      // Not strict: an update left waiting for main to move would never merge on its own.
+      parameters: { strict_required_status_checks_policy: false, required_status_checks: [{ context: 'ready' }] },
+    },
+  ],
+};
+
+/** Turns on auto-merge, and protects main so an update merges only once its checks pass. */
+function letUpdatesMerge({ run }: Wizard): void {
+  run('gh', ['api', '--method', 'PATCH', 'repos/{owner}/{repo}', '-F', 'allow_auto_merge=true']);
+  const rulesets = JSON.parse(run('gh', ['api', 'repos/{owner}/{repo}/rulesets'])) as { name: string }[];
+  if (rulesets.some(({ name }) => name === RULESET.name)) return;
+  run('gh', ['api', '--method', 'POST', 'repos/{owner}/{repo}/rulesets', '--input', '-'], JSON.stringify(RULESET));
 }
 
 /** The page's code comes from a release, and a fresh copy has none. */
@@ -192,7 +260,7 @@ export async function setUp(wizard: Wizard): Promise<boolean> {
   const name = await askName(wizard);
   const about = (await wizard.ask('A line about you, shown under your name (press Enter for none): ')).trim();
   const choices = await askChoices(wizard, name);
-  const steps: [what: string, step: () => void][] = [
+  const steps: [what: string, step: () => void | Promise<void>][] = [
     ['Sign in to GitHub first, with: gh auth login. Checking it', () => run('gh', ['auth', 'status'])],
     [
       'Saving your name, time zone and choices',
@@ -215,7 +283,7 @@ export async function setUp(wizard: Wizard): Promise<boolean> {
               installClaudeCode(wizard);
               say("Claude Code's own alerts are off: Hands-On alerts you when your choices allow it.");
             },
-          ] as [string, () => void],
+          ] as [string, () => void | Promise<void>],
         ]
       : []),
     [
@@ -230,12 +298,19 @@ export async function setUp(wizard: Wizard): Promise<boolean> {
         makeFirstRelease(wizard);
       },
     ],
+    ['Saving the update token', () => saveUpdateToken(wizard)],
+    [
+      'Letting updates merge themselves',
+      () => {
+        letUpdatesMerge(wizard);
+      },
+    ],
     ['Turning publishing on', () => run('git', ['config', 'hands-on.publish', 'true'])],
     ['Publishing the page', () => run('node', ['record.mjs', '--publish'])],
   ];
   for (const [what, step] of steps) {
     try {
-      step();
+      await step();
     } catch (error) {
       say(`${what} did not work: ${because(error)}. Put that right, then run this again.`);
       return false;

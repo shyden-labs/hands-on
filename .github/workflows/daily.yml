@@ -14,5 +14,7 @@ jobs:
     uses: $/.github/workflows/token-expiry.yml
     with:
       variables: ${{ toJSON(vars) }}
+      # Only the original has Shyden's heartbeat; a copy's failed run emails its owner through GitHub instead.
+      heartbeat: ${{ github.repository == 'shyden-labs/hands-on' }}
     secrets:
       ping-url: ${{ secrets.HEALTHCHECK_DAILY_URL }}
