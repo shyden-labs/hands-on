@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { RESULTS } from '../../../game/publish.ts';
 import { setUp } from '../../../game/setup.ts';
 
 interface Setting {
@@ -41,18 +42,15 @@ const DEFAULTS = {
   notify: 'fully-auto',
   sound: true,
 };
-const player = (files: Record<string, string>) => JSON.parse(files['player.json'] ?? '') as Record<string, unknown>;
+/** The player's choices: kept on their own machine for the AI, never published (they may include pronouns). */
+const choices = (files: Record<string, string>) => JSON.parse(files['choices.json'] ?? '') as Record<string, unknown>;
 
 describe('setting up a copy', () => {
   it('makes the copy belong to its new owner, and publishes their page', async () => {
     const { done, files, ran, said } = copy();
     expect(await done).toBe(true);
-    expect(JSON.parse(files['player.json'] ?? '')).toEqual({
-      name: 'Ada',
-      zone: 'Europe/London',
-      about: 'Learning Rust',
-      ...DEFAULTS,
-    });
+    expect(JSON.parse(files['player.json'] ?? '')).toEqual({ name: 'Ada', zone: 'Europe/London', about: 'Learning Rust' });
+    expect(choices(files)).toEqual(DEFAULTS);
     expect(ran).toEqual([
       'git remote get-url origin',
       'gh auth status',
@@ -81,12 +79,13 @@ describe('setting up a copy', () => {
   it('needs no line about the player', async () => {
     const { done, files } = copy({ answers: ['Ada', ' ', '', '', '2'] });
     await done;
-    expect(JSON.parse(files['player.json'] ?? '')).toEqual({ name: 'Ada', zone: 'Europe/London', ...DEFAULTS });
+    expect(JSON.parse(files['player.json'] ?? '')).toEqual({ name: 'Ada', zone: 'Europe/London' });
   });
   it('asks again until it has a name', async () => {
     const { done, files } = copy({ answers: ['', '   ', ' Grace ', '', '', '', '2'] });
     await done;
-    expect(JSON.parse(files['player.json'] ?? '')).toEqual({ name: 'Grace', zone: 'Europe/London', ...DEFAULTS, call: 'Grace' });
+    expect(JSON.parse(files['player.json'] ?? '')).toEqual({ name: 'Grace', zone: 'Europe/London' });
+    expect(choices(files)['call']).toBe('Grace');
   });
   it('carries on when Pages is already on', async () => {
     const { done } = copy({ fails: { 'gh api': 'gh: GitHub Pages is already enabled. (HTTP 409)' } });
@@ -121,9 +120,7 @@ describe('setting up a copy', () => {
   it('saves every choice the player makes', async () => {
     const { done, files } = copy({ answers: ['Ada', '', ' Addy ', ' she/her ', '1', '3', '3', '2', 'n'] });
     expect(await done).toBe(true);
-    expect(player(files)).toEqual({
-      name: 'Ada',
-      zone: 'Europe/London',
+    expect(choices(files)).toEqual({
       call: 'Addy',
       pronouns: 'she/her',
       ai: 'claude-code',
@@ -142,7 +139,7 @@ describe('setting up a copy', () => {
   ])('knows AI number %s as %s', async (pick, ai) => {
     const { done, files } = copy({ answers: ['Ada', '', '', '', pick] });
     await done;
-    expect(player(files)['ai']).toBe(ai);
+    expect(choices(files)['ai']).toBe(ai);
   });
   it.each([
     ['2', 'auto'],
@@ -150,24 +147,32 @@ describe('setting up a copy', () => {
   ])('knows mode number %s as %s', async (pick, mode) => {
     const { done, files } = copy({ answers: ['Ada', '', '', '', '2', pick] });
     await done;
-    expect(player(files)['mode']).toBe(mode);
+    expect(choices(files)['mode']).toBe(mode);
   });
   it('knows the read-only limit and never notifying', async () => {
     const { done, files } = copy({ answers: ['Ada', '', '', '', '2', '', '2', '3', 'yes'] });
     await done;
-    expect(player(files)).toMatchObject({ fullyHandsOn: 'read', notify: 'never', sound: true });
+    expect(choices(files)).toMatchObject({ fullyHandsOn: 'read', notify: 'never', sound: true });
   });
   it('asks again until the AI is chosen, and when a number is not on the list', async () => {
     const { asked, done, files } = copy({ answers: ['Ada', '', '', '', '', '9', 'two', ' 2 ', '0', ''] });
     await done;
     expect(asked.filter((q) => q.startsWith('Which coding AI'))).toHaveLength(4);
     expect(asked.filter((q) => q.startsWith('How hands-on'))).toHaveLength(2);
-    expect(player(files)).toMatchObject({ ai: 'codex', mode: 'ask' });
+    expect(choices(files)).toMatchObject({ ai: 'codex', mode: 'ask' });
+  });
+  it.each(['no', ' NO ', 'n'])('takes %j as no sound', async (answer) => {
+    const { done, files } = copy({ answers: ['Ada', '', '', '', '2', '', '', '', answer] });
+    await done;
+    expect(choices(files)['sound']).toBe(false);
   });
   it('asks again when the sound answer is neither yes nor no', async () => {
     const { asked, done, files } = copy({ answers: ['Ada', '', '', '', '2', '', '', '', 'maybe', 'N'] });
     await done;
     expect(asked.filter((q) => q.startsWith('Play a sound'))).toHaveLength(2);
-    expect(player(files)['sound']).toBe(false);
+    expect(choices(files)['sound']).toBe(false);
+  });
+  it('never publishes the choices', () => {
+    expect(RESULTS).not.toContain('choices.json');
   });
 });
