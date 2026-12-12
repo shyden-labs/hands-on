@@ -219,3 +219,14 @@ describe('the platinum medal', () => {
     expect(celebrations(won, { title: 'Spark', streak: 0 })).toEqual(['CELEBRATE, THE PLATINUM MEDAL: every other medal has been won']);
   });
 });
+
+describe('the whole history (shyden-labs/hands-on#64)', () => {
+  it('keeps every answer, in the log and in what the page is given, however long it grows', () => {
+    const log = Array.from({ length: 100 }, (_, i) => code({ title: `Answer ${i + 1}` }));
+    const p = player(log);
+    p.run();
+    expect(JSON.parse(p.read('log.json'))).toHaveLength(100);
+    const { entries } = shown(p.read('index.html')) as { entries: { title: string }[] };
+    expect(entries.map((entry) => entry.title)).toEqual(log.map((entry) => entry.title));
+  });
+});

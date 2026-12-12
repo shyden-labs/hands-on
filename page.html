@@ -1038,6 +1038,18 @@
       .more:hover {
         border-color: var(--accent);
       }
+      /* A button whose edge must stand out from the page around it (WCAG 1.4.11, 3:1). */
+      .more.edge {
+        border-color: var(--soft);
+      }
+      .count {
+        margin: 16px 0 0;
+        color: var(--soft);
+        font-size: 15px;
+      }
+      .count + .more {
+        margin-top: 10px;
+      }
       .cta {
         display: inline-flex;
         align-items: center;
@@ -2778,38 +2790,66 @@
             $('badgeSaid').textContent = 'That was not saved: ' + (err?.message || 'please try again.');
           }
         };
-        const E = [...D.entries].reverse().slice(0, 30);
-        $('log').innerHTML = E.length
-          ? [
-              `<ol class="work">`,
-              E.map((e) =>
-                [
-                  `<li><div><b>`,
-                  esc(e.title),
-                  `</b><span>`,
-                  [either(e.kind === 'check', 'Check question', ''), e.project, e.language, day(e.at)].filter(Boolean).map(esc).join(', '),
-                  `</span></div><span class="lv `,
-                  eitherOf(
-                    e.after > e.before,
-                    () => 'up',
-                    () => either(e.after < e.before, 'down', ''),
-                  ),
-                  `">`,
-                  eitherOf(
-                    e.after === e.before,
-                    () => `Difficulty ${e.after}`,
-                    () => `Difficulty ${e.before} to ${e.after}`,
-                  ),
-                  `</span><span class="gain`,
-                  either(e.ok || e.kind === 'check', '', ' miss'),
-                  `">`,
-                  gained(e),
-                  `</span></li>`,
-                ].join(''),
-              ).join(''),
-              `</ol>`,
-            ].join('')
-          : '<p class="empty">Nothing yet. The climb starts at difficulty 1, with the next piece of code.</p>';
+        // Recent work shows the newest 10, and each press of Show more 20 older ones, back to the first answer
+        // (shyden-labs/hands-on#64). Every answer stays in the page's data.
+        const ALL = [...D.entries].reverse();
+        let shown = 10;
+        const recent = () => {
+          const E = ALL.slice(0, shown);
+          $('log').innerHTML = E.length
+            ? [
+                `<ol class="work">`,
+                E.map((e) =>
+                  [
+                    `<li tabindex="-1"><div><b>`,
+                    esc(e.title),
+                    `</b><span>`,
+                    [either(e.kind === 'check', 'Check question', ''), e.project, e.language, day(e.at)]
+                      .filter(Boolean)
+                      .map(esc)
+                      .join(', '),
+                    `</span></div><span class="lv `,
+                    eitherOf(
+                      e.after > e.before,
+                      () => 'up',
+                      () => either(e.after < e.before, 'down', ''),
+                    ),
+                    `">`,
+                    eitherOf(
+                      e.after === e.before,
+                      () => `Difficulty ${e.after}`,
+                      () => `Difficulty ${e.before} to ${e.after}`,
+                    ),
+                    `</span><span class="gain`,
+                    either(e.ok || e.kind === 'check', '', ' miss'),
+                    `">`,
+                    gained(e),
+                    `</span></li>`,
+                  ].join(''),
+                ).join(''),
+                `</ol>`,
+                either(
+                  ALL.length > 10,
+                  `<p class="count" id="logCount" role="status">${eitherOf(
+                    E.length < ALL.length,
+                    () => `Showing ${E.length} of ${ALL.length}`,
+                    () => `Showing all ${ALL.length}`,
+                  )}</p>`,
+                  '',
+                ),
+                either(E.length < ALL.length, '<button type="button" class="more edge" id="logMore">Show more</button>', ''),
+              ].join('')
+            : '<p class="empty">Nothing yet. The climb starts at difficulty 1, with the next piece of code.</p>';
+        };
+        recent();
+        $('log').addEventListener('click', (event) => {
+          if (!event.target.closest('#logMore')) return;
+          const from = shown;
+          shown += 20;
+          recent();
+          // Focus moves to the first answer the press added, so a keyboard or screen reader carries on from there.
+          $('log').querySelectorAll('li')[from].focus();
+        });
         $('updated').textContent = D.updated;
         // Only the owner can save, so only the owner, who opens the page at #edit, is offered the controls.
         const photo = (url) => {
