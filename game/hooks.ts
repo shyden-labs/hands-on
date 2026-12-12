@@ -97,3 +97,9 @@ export function installClaudeCode({ root, home, read, save }: Pick<Machine, 'roo
   settings.preferredNotifChannel = 'notifications_disabled';
   save(path, `${JSON.stringify(settings, null, 2)}\n`);
 }
+
+/** The message in the event Claude Code sends a notification hook on stdin, or a plain line when it has none. */
+export function messageOf(stdin: string): string {
+  const { message } = (stdin ? JSON.parse(stdin) : {}) as { message?: unknown };
+  return typeof message === 'string' ? message : 'Claude needs you';
+}

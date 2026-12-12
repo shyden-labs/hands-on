@@ -45,6 +45,10 @@ Results, the profile picture and the built page are the player's own, so they ar
    stay on your machine, in `choices.json`, and are never published.
 4. The wizard tells your AI to use Hands-On at the start of every session, in its own instructions file (Claude Code,
    OpenAI Codex, Gemini CLI, GitHub Copilot or Cursor). For any other AI, it prints the line to add yourself.
+5. For Claude Code, it also installs the Hands-On hooks in `~/.claude/settings.json`, keeping any already there: one
+   makes Claude ask how hands-on to be at the start of every session, the other alerts you only when your choices allow
+   it. Claude Code's own alerts are turned off, because a hook cannot stop them. The hooks are untested: no real Claude
+   Code session has proven them yet.
 
 The copy starts from nothing: no results, medals or pictures come with it.
 
@@ -62,8 +66,9 @@ format. It needs no API key of its own.
 
 | Assistant | How to add it | Tested |
 | --- | --- | --- |
-| Claude Code | Copy `skills/hands-on` into `~/.claude/skills/` | Yes                              |
+| Claude Code | Copy `skills/hands-on` into `~/.claude/skills/` | Yes (its hooks: not yet) |
 | Aider | `aider --read skills/hands-on/SKILL.md` | Not yet |
+| A chat AI that reads no files | Open "For an AI that reads no files" on the page and copy the rules; nothing is enforced | Not yet |
 | Any other that reads Agent Skills | Copy `skills/hands-on` into its skills folder | Not yet |
 
 ## Working on it

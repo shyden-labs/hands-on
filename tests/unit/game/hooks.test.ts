@@ -1,6 +1,6 @@
 // The hooks that make an AI coding tool keep to Hands-On, starting with Claude Code (shyden-labs/hands-on#30).
 import { describe, expect, it } from 'vitest';
-import { alertFor, alertOutput, installClaudeCode, MODE_FILE, sessionStart } from '../../../game/hooks.ts';
+import { alertFor, alertOutput, installClaudeCode, messageOf, MODE_FILE, sessionStart } from '../../../game/hooks.ts';
 
 const ROOT = '/code/hands-on';
 const HOME = '/home/ada';
@@ -116,5 +116,17 @@ describe('what the notification hook does', () => {
   });
   it('does nothing at all when nothing is allowed', () => {
     expect(alertOutput({ show: false, sound: false }, 'x', 'darwin')).toEqual({ print: '' });
+  });
+});
+
+describe("the event's message", () => {
+  it('is what Claude Code says it needs', () => {
+    expect(messageOf('{"message":"Claude needs your permission","notification_type":"permission_prompt"}')).toBe(
+      'Claude needs your permission',
+    );
+  });
+  it('falls back to a plain line when Claude Code sends none', () => {
+    expect(messageOf('')).toBe('Claude needs you');
+    expect(messageOf('{"message":7}')).toBe('Claude needs you');
   });
 });
