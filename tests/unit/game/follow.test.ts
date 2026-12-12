@@ -1,0 +1,185 @@
+import { describe, expect, it } from 'vitest';
+import { afterMerge, follow } from '../../../game/follow.ts';
+
+const BODY = 'The newest Hands-On release. It merges by itself once the checks pass. Your results, picture and settings are not touched.';
+
+/** A copy's daily run: its answers to each command (by how the command starts), and what was run and said. */
+function day(replies: Record<string, string | Error> = {}, env: Record<string, string | undefined> = { HANDS_ON_UPDATE_TOKEN: 'secret' }) {
+  const ran: string[] = [];
+  const said: string[] = [];
+  const answers: Record<string, string | Error> = {
+    'git remote': 'https://github.com/ada/hands-on.git\n',
+    'gh release view --repo': 'v0.11.0\n',
+    'gh release view --json': 'v0.10.0\n',
+    'gh pr list': '[]\n',
+    'git ls-remote': '',
+    ...replies,
+  };
+  const worked = follow({
+    env,
+    say: (line) => void said.push(line),
+    run: (command, args) => {
+      const call = [command, ...args].join(' ');
+      ran.push(call);
+      const answer = Object.entries(answers).find(([start]) => call.startsWith(start))?.[1] ?? '';
+      if (answer instanceof Error) throw answer;
+      return answer;
+    },
+  });
+  return { worked, ran, said };
+}
+
+const OPENS = [
+  'gh pr create --head update/v0.11.0 --title chore: update to v0.11.0 (Refs shyden-labs/hands-on#66) --body ' + BODY,
+  'gh pr merge update/v0.11.0 --auto --squash',
+];
+
+describe("a copy's daily look for a newer release", () => {
+  it('does nothing when the copy already has the newest release', () => {
+    const { worked, ran, said } = day({ 'gh release view --json': 'v0.11.0\n' });
+    expect(worked).toBe(true);
+    expect(ran).toEqual([
+      'git remote get-url origin',
+      'gh release view --repo shyden-labs/hands-on --json tagName --jq .tagName',
+      'gh release view --json tagName --jq .tagName',
+    ]);
+    expect(said.at(-1)).toBe('Already at v0.11.0, the newest version.');
+  });
+
+  it('never goes back to an older release', () => {
+    const { worked, ran, said } = day({ 'gh release view --json': 'v0.12.0\n' });
+    expect(worked).toBe(true);
+    expect(ran.join('\n')).not.toContain('gh pr');
+    expect(said.at(-1)).toBe('Already at v0.12.0, the newest version.');
+  });
+
+  it('opens one pull request that merges itself once the checks pass', () => {
+    const { worked, ran, said } = day();
+    expect(worked).toBe(true);
+    expect(ran.slice(3)).toEqual([
+      'gh pr list --head update/v0.11.0 --state all --json state',
+      'git ls-remote --heads origin update/v0.11.0',
+      'git switch --create update/v0.11.0',
+      'git fetch --depth 1 https://github.com/shyden-labs/hands-on refs/tags/v0.11.0',
+      'git read-tree --reset -u FETCH_HEAD',
+      'git commit --message chore: update to v0.11.0 (Refs shyden-labs/hands-on#66)',
+      'git push origin update/v0.11.0',
+      ...OPENS,
+    ]);
+    expect(said.at(-1)).toBe('Opened the update to v0.11.0. It merges by itself once the checks pass.');
+  });
+
+  it('compares versions as numbers, so v0.11.0 is newer than v0.9.0', () => {
+    const { worked, ran } = day({ 'gh release view --json': 'v0.9.0\n' });
+    expect(worked).toBe(true);
+    expect(ran.slice(-2)).toEqual(OPENS);
+  });
+
+  it('treats a copy with no release yet as older', () => {
+    const { worked, ran } = day({ 'gh release view --json': new Error('release not found') });
+    expect(worked).toBe(true);
+    expect(ran.slice(-2)).toEqual(OPENS);
+  });
+
+  it('never opens a second pull request for the same release', () => {
+    const { worked, ran, said } = day({ 'gh pr list': '[{"state":"OPEN"}]\n' });
+    expect(worked).toBe(true);
+    expect(ran.at(-1)).toBe('gh pr list --head update/v0.11.0 --state all --json state');
+    expect(said.at(-1)).toBe('The update to v0.11.0 is already open, waiting for its checks.');
+  });
+
+  it('leaves a release the owner declined', () => {
+    const { worked, ran, said } = day({ 'gh pr list': '[{"state":"CLOSED"}]\n' });
+    expect(worked).toBe(true);
+    expect(ran.join('\n')).not.toContain('git push');
+    expect(said.at(-1)).toBe('The update to v0.11.0 was closed without merging, so it is left alone. npm run update takes it by hand.');
+  });
+
+  it('opens the pull request from a branch an earlier run pushed', () => {
+    const { worked, ran } = day({ 'git ls-remote': 'abc123\trefs/heads/update/v0.11.0\n' });
+    expect(worked).toBe(true);
+    expect(ran.slice(5)).toEqual(OPENS);
+    expect(ran.join('\n')).not.toContain('--force');
+  });
+
+  it('fails naming the token when there is none', () => {
+    const { worked, ran, said } = day({}, {});
+    expect(worked).toBe(false);
+    expect(ran).toEqual(['git remote get-url origin']);
+    expect(said.at(-1)).toBe(
+      'The secret HANDS_ON_UPDATE_TOKEN is missing or empty, so no update can be opened. Run npm run setup in your copy to make it.',
+    );
+  });
+
+  it('never runs in the original', () => {
+    const { worked, ran, said } = day({ 'git remote': 'https://github.com/shyden-labs/hands-on.git\n' });
+    expect(worked).toBe(true);
+    expect(ran).toEqual(['git remote get-url origin']);
+    expect(said.at(-1)).toBe('This is the original, not a copy of it.');
+  });
+
+  it('says why when a step fails', () => {
+    const { worked, said } = day({ 'git push': new Error('no network') });
+    expect(worked).toBe(false);
+    expect(said.at(-1)).toBe('no network');
+  });
+});
+
+/** The run after a commit lands on the copy's main: its answers, and what was run. */
+function merged(message: string, replies: Record<string, string | Error> = { 'gh release view': new Error('release not found') }) {
+  const ran: string[] = [];
+  const said: string[] = [];
+  const worked = afterMerge(
+    {
+      say: (line) => void said.push(line),
+      run: (command, args) => {
+        const call = [command, ...args].join(' ');
+        ran.push(call);
+        const answer = Object.entries(replies).find(([start]) => call.startsWith(start))?.[1] ?? '';
+        if (answer instanceof Error) throw answer;
+        return answer;
+      },
+    },
+    message,
+  );
+  return { worked, ran, said };
+}
+
+describe('after an update merges', () => {
+  it("makes the copy's release and puts its page live on it", () => {
+    const { worked, ran, said } = merged('chore: update to v0.11.0 (Refs shyden-labs/hands-on#66) (#12)');
+    expect(worked).toBe(true);
+    expect(ran).toEqual([
+      'gh release view v0.11.0',
+      'gh release create v0.11.0 --title v0.11.0 --notes Updated from shyden-labs/hands-on.',
+      'gh workflow run pages.yml --field release=v0.11.0',
+    ]);
+    expect(said.at(-1)).toBe('Released v0.11.0. The page goes live on it in a few minutes.');
+  });
+
+  it('takes the version only from the start of an update', () => {
+    const { ran } = merged('feat: mention Update to v0.11.0 (Refs #3) (#13)');
+    expect(ran).toEqual([]);
+  });
+
+  it("does nothing for the owner's own commits", () => {
+    const { worked, ran } = merged('Fix my typo (#13)');
+    expect(worked).toBe(true);
+    expect(ran).toEqual([]);
+  });
+
+  it('does nothing when the release is already there', () => {
+    const { worked, ran } = merged('chore: update to v0.11.0 (Refs shyden-labs/hands-on#66) (#12)', {});
+    expect(worked).toBe(true);
+    expect(ran).toEqual(['gh release view v0.11.0']);
+  });
+
+  it('says why when a step fails', () => {
+    const { worked, said } = merged('chore: update to v0.11.0 (Refs shyden-labs/hands-on#66) (#12)', {
+      'gh release view': new Error('release not found'),
+      'gh workflow': new Error('no network'),
+    });
+    expect(worked).toBe(false);
+    expect(said.at(-1)).toBe('no network');
+  });
+});

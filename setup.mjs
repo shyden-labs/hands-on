@@ -4,10 +4,20 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import process from 'node:process';
 import { createInterface } from 'node:readline/promises';
+import { Writable } from 'node:stream';
 import { quietly, setUp } from './game/setup.ts';
 
 const root = import.meta.dirname;
-const terminal = createInterface({ input: process.stdin, output: process.stdout });
+// What is typed is echoed through this, so a hidden question can stop the echo while a secret is pasted.
+let hiding = false;
+const echo = new Writable({
+  /** @param {Buffer} chunk @param {BufferEncoding} _encoding @param {() => void} done */
+  write(chunk, _encoding, done) {
+    if (!hiding) process.stdout.write(chunk);
+    done();
+  },
+});
+const terminal = createInterface({ input: process.stdin, output: echo, terminal: process.stdin.isTTY });
 const worked = await setUp({
   zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
   root,
@@ -19,6 +29,17 @@ const worked = await setUp({
     writeFileSync(path, text);
   },
   ask: (question) => terminal.question(question),
+  askHidden: async (question) => {
+    process.stdout.write(question);
+    hiding = true;
+    try {
+      return await terminal.question('');
+    } finally {
+      hiding = false;
+      process.stdout.write('\n');
+    }
+  },
+  now: new Date(),
   say: (line) => void process.stdout.write(`${line}\n`),
   write: (name, text) => {
     writeFileSync(join(root, name), text);

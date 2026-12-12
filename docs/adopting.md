@@ -243,6 +243,7 @@ meet it; a framework's own checker meets it where the template's tool cannot see
 | `format:check` | `checks.yml` | Every unformatted file Prettier can read, framework files included through its plugin. | `prettier --check .` |
 | `lint` | `checks.yml` | Every lint finding in every source file, framework files included; no warning allowed. | `eslint --max-warnings 0 .` |
 | `typecheck` | `checks.yml` | Every type error in every source file the project ships, framework files included. | `tsc --noEmit -p . && tsc --noEmit -p tests/fixtures/ci` (the browser-test stand-ins are their own project, with DOM types) |
+| `follow` | `follow-releases.yml` | Hands-On copies only: a newer approved release opens one self-merging update pull request; `-- --merged "<message>"` releases a merged update. | `node follow.mjs` |
 | `test:coverage` | `checks.yml` | Every failing unit test, and coverage under the project's one overall threshold; it writes `coverage/lcov.info`. | `vitest run --config vitest.unit.config.ts --coverage.enabled` |
 | `test:integration` | `checks.yml` | Every failing integration test: tests that start real processes or local servers, with nothing outside the runner. | `vitest run --config vitest.integration.config.ts` |
 | `test:e2e` | browser.yml | Checks the page in a real browser, in light and dark |
