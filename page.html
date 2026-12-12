@@ -1165,19 +1165,7 @@
         background: #a3001b;
         color: #fff;
       }
-      .sound {
-        font: inherit;
-        font-size: 14px;
-        color: var(--ink);
-        background: var(--surface);
-        border: 2px solid var(--soft);
-        border-radius: 999px;
-        padding: 6px 14px;
-        cursor: pointer;
-      }
-      .sound[aria-pressed='true'] {
-        border-color: #ff7a2a;
-      }
+
       .flame b {
         display: block;
         font:
@@ -1952,7 +1940,7 @@
           D.combo,
           `</b><small>Combo, +`,
           D.bonus,
-          `% XP next</small></div><button class="sound" id="sound" type="button" aria-pressed="false">Sound off</button></div>`,
+          `% XP next</small></div></div>`,
         ].join('');
         /* Until today's fire is lit, say so at the top: to the owner, signed in here, to get coding; to visitors, that it isn't lit. */
         const warn = () => {
@@ -1978,57 +1966,6 @@
         };
         warn();
         setInterval(warn, 60_000);
-        /* The fire's sound: off until turned on, then played at the first press on the page (browsers allow no sound before one). */
-        const SOUND = 'hands-on-sound',
-          soundButton = $('sound');
-        const soundOn = () => {
-          try {
-            return localStorage.getItem(SOUND) === 'on';
-          } catch {
-            return false;
-          }
-        };
-        const showSound = () => {
-          soundButton.setAttribute('aria-pressed', String(soundOn()));
-          soundButton.textContent = soundOn() ? 'Sound on' : 'Sound off';
-        };
-        const crackle = () => {
-          if (fire === '0') return;
-          const AC = window.AudioContext || window.webkitAudioContext;
-          if (!AC) return;
-          const ac = new AC(),
-            seconds = fire === 'lit' ? 1.6 : 0.5,
-            buffer = ac.createBuffer(1, ac.sampleRate * seconds, ac.sampleRate),
-            data = buffer.getChannelData(0);
-          for (let i = 0; i < data.length; i++) {
-            const fade = 1 - i / data.length;
-            data[i] = (Math.random() * 2 - 1) * fade * (Math.random() < (fire === 'lit' ? 0.5 : 0.08) ? 1 : 0.15);
-          }
-          const source = ac.createBufferSource(),
-            tone = ac.createBiquadFilter();
-          tone.type = 'lowpass';
-          tone.frequency.value = fire === 'lit' ? 900 : 2400;
-          source.buffer = buffer;
-          source.connect(tone).connect(ac.destination);
-          source.start();
-          source.onended = () => ac.close();
-        };
-        showSound();
-        soundButton.addEventListener('click', (e) => {
-          e.stopPropagation();
-          try {
-            localStorage.setItem(SOUND, soundOn() ? 'off' : 'on');
-          } catch {}
-          showSound();
-          if (soundOn()) crackle();
-        });
-        const firstPress = () => {
-          removeEventListener('pointerdown', firstPress, true);
-          removeEventListener('keydown', firstPress, true);
-          if (soundOn()) crackle();
-        };
-        addEventListener('pointerdown', firstPress, true);
-        addEventListener('keydown', firstPress, true);
         const dayOf = (e) => Date.parse(e.at.slice(0, 10) + 'T00:00Z') / 864e5;
         {
           const WEEKS = 53,

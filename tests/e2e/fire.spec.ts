@@ -79,30 +79,3 @@ for (const [when, says] of [
     expect(await contrast(warning)).toBeGreaterThanOrEqual(4.5);
   });
 }
-
-test('the fire is silent until sound is turned on, which is remembered, and then it plays', async ({ player }) => {
-  await player.addInitScript(() => {
-    const played = { count: 0 };
-    Object.assign(window, { played });
-    const { prototype } = AudioScheduledSourceNode;
-    const start = Object.getOwnPropertyDescriptor(prototype, 'start')?.value as (this: AudioScheduledSourceNode, when?: number) => void;
-    prototype.start = function (this: AudioScheduledSourceNode, when?: number) {
-      played.count += 1;
-      start.call(this, when);
-    };
-  });
-  await player.reload();
-  const sound = player.locator('#sound');
-  const played = () => player.evaluate(() => (window as unknown as { played: { count: number } }).played.count);
-  await expect(sound).toHaveAttribute('aria-pressed', 'false');
-  expect(await contrast(sound)).toBeGreaterThanOrEqual(3);
-  await player.locator('h1').click();
-  expect(await played()).toBe(0);
-  await sound.click();
-  await expect(sound).toHaveAttribute('aria-pressed', 'true');
-  await player.reload();
-  await expect(sound).toHaveAttribute('aria-pressed', 'true');
-  expect(await played()).toBe(0);
-  await player.locator('h1').click();
-  await expect.poll(played).toBeGreaterThan(0);
-});
