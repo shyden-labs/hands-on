@@ -137,7 +137,7 @@ function makeFirstRelease({ run }: Wizard): void {
 }
 
 /** One numbered menu: each choice's words and the value saved for it. The first is what Enter picks, when allowed. */
-type Menu = readonly (readonly [words: string, value: string])[];
+export type Menu = readonly (readonly [words: string, value: string])[];
 
 const AIS: Menu = [
   ['Claude Code', 'claude-code'],
@@ -169,7 +169,7 @@ const NOTIFY: Menu = [
 export const CHOICES = { ai: AIS, mode: MODES, fullyHandsOn: LIMITS, notify: NOTIFY } as const;
 
 /** Asks for one numbered choice until it gets one. With `enter`, pressing Enter picks the first. */
-async function choose({ ask }: Wizard, question: string, menu: Menu, enter: boolean): Promise<string> {
+export async function choose({ ask }: Pick<Wizard, 'ask'>, question: string, menu: Menu, enter: boolean): Promise<string> {
   const lines = menu.map(([words], i) => `  ${i + 1}. ${words}${enter && i === 0 ? ' (press Enter)' : ''}`);
   for (;;) {
     const answer = (await ask(`${question}\n${lines.join('\n')}\nType its number: `)).trim();
@@ -180,34 +180,19 @@ async function choose({ ask }: Wizard, question: string, menu: Menu, enter: bool
   }
 }
 
-/** Asks a yes or no question until it gets one; Enter means yes. */
-async function yes({ ask }: Wizard, question: string): Promise<boolean> {
-  for (;;) {
-    const answer = (await ask(`${question} (Y/n) `)).trim().toLowerCase();
-    if (['', 'y', 'yes'].includes(answer)) return true;
-    if (['n', 'no'].includes(answer)) return false;
-  }
-}
-
 /**
  * How the AI should treat the player, saved in choices.json for the skill and hooks to read. It stays on the player's
- * machine and is never published: it may hold their pronouns.
+ * machine and is never published: it may hold their pronouns. The wizard asks only which AI; the rest start at these
+ * defaults and change with npm run settings (shyden-labs/hands-on#90).
  */
-async function askChoices(wizard: Wizard, name: string) {
-  const call = (await wizard.ask(`What should the AI call you? (press Enter for ${name}) `)).trim() || name;
-  const pronouns = (
-    await wizard.ask('Your pronouns, such as she/her, he/him or they/them (press Enter to skip; the AI then uses they/them): ')
-  ).trim();
-  return {
-    call,
-    ...(pronouns && { pronouns }),
-    ai: await choose(wizard, 'Which coding AI do you use?', AIS, false),
-    mode: await choose(wizard, 'How hands-on by default?', MODES, true),
-    fullyHandsOn: await choose(wizard, 'In fully hands-on, what may the AI still do itself?', LIMITS, true),
-    notify: await choose(wizard, 'When should the AI notify you that it needs you?', NOTIFY, true),
-    sound: await yes(wizard, 'Play a sound when the AI needs you?'),
-  };
-}
+export const defaultChoices = (name: string, ai: string) => ({
+  call: name,
+  ai,
+  mode: 'ask',
+  fullyHandsOn: 'read-and-check',
+  notify: 'fully-auto',
+  sound: true,
+});
 
 /** The line that makes the player's AI use Hands-On every session. */
 const lineFor = (root: string) => `Hands-On: at the start of every session, read ${root}/skills/hands-on/SKILL.md and follow it.`;
@@ -216,7 +201,7 @@ const lineFor = (root: string) => `Hands-On: at the start of every session, read
  * Where each AI reads the player's own instructions for every project, and how the file starts. A shared file gets the
  * line added; a file of Hands-On's own is written whole.
  */
-function instructionsFor(ai: string, { home, env }: Wizard): { path: string; head?: string } | undefined {
+function instructionsFor(ai: string, { home, env }: Pick<Wizard, 'home' | 'env'>): { path: string; head?: string } | undefined {
   switch (ai) {
     case 'claude-code':
       return { path: `${home}/.claude/CLAUDE.md` };
@@ -234,7 +219,7 @@ function instructionsFor(ai: string, { home, env }: Wizard): { path: string; hea
 }
 
 /** Tells the player's AI to use Hands-On every session, once, keeping whatever its file already says. */
-function tellTheAi(wizard: Wizard, ai: string): void {
+export function tellTheAi(wizard: Pick<Wizard, 'read' | 'save' | 'say' | 'root' | 'home' | 'env'>, ai: string): void {
   const { read, save, say, root } = wizard;
   const line = lineFor(root);
   const where = instructionsFor(ai, wizard);
@@ -262,14 +247,13 @@ export async function setUp(wizard: Wizard): Promise<boolean> {
     return false;
   }
   const name = await askName(wizard);
-  const about = (await wizard.ask('A line about you, shown under your name (press Enter for none): ')).trim();
-  const choices = await askChoices(wizard, name);
+  const choices = defaultChoices(name, await choose(wizard, 'Which coding AI do you use?', AIS, false));
   const steps: [what: string, step: () => void | Promise<void>][] = [
     ['Sign in to GitHub first, with: gh auth login. Checking it', () => run('gh', ['auth', 'status'])],
     [
       'Saving your name, time zone and choices',
       () => {
-        write('player.json', `${JSON.stringify({ name, zone, ...(about && { about }) })}\n`);
+        write('player.json', `${JSON.stringify({ name, zone })}\n`);
         write('choices.json', `${JSON.stringify(choices)}\n`);
       },
     ],
@@ -322,5 +306,6 @@ export async function setUp(wizard: Wizard): Promise<boolean> {
     say(`Done: ${what.replace(/^.*\. /, '')}`);
   }
   say(`Ready, ${name}. Your page is being built: its address is under Settings, Pages, in your repository on GitHub.`);
+  say('Change your name, coding AI, hands-on mode, notifications and more at any time: npm run settings');
   return true;
 }
