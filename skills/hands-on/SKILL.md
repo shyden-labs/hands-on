@@ -85,9 +85,21 @@ next step. Anything the player's answer does not allow, even an urgent fix, is a
 
 > **Your turn** (difficulty N of 50: stage, K of 3 right)
 > **File:** the path, at the TODO marker (inside the function or block)
+> **How it works:** the technical side: each function, variable and type the piece touches, what goes in and
+> comes out, and how they link together
 > **Do this:** exactly what to add, change or remove, showing as much code as the difficulty allows
-> **Why:** one or two sentences: what this piece does and why the change needs it
+> **Why:** one or two sentences in plain words: what this piece does and why the change needs it
 > Reply "done" when the file is saved.
+
+How much "How it works" explains fades as the player grows (worked examples, then faded ones):
+
+- Difficulties 1 to 10: every name, keyword and type the piece uses, each technical word
+  defined the first time it appears.
+- Difficulties 11 to 25: only what is new to the player: names, keywords and types they have not met in a piece yet.
+- Difficulties 26 and up: only new concepts, and how the pieces link together.
+
+It never reveals a hidden piece: it describes the names around the gap and what the gap must produce, not what fills
+it. The plain-words **Why** stays at every difficulty.
 
 ### Difficulty, 1 to 50
 
@@ -120,18 +132,27 @@ the comment, a plan or anything said earlier.
      Formatting the formatter fixes is never a miss: apply the formatter and say so.
    - **Right, but different:** a full success. Show both versions side by side, explain the differences, and ask which
      to keep. Add `"alternative":"mine"` for the player's, or `"claude"` for the assistant's.
-   - **Wrong:** record the miss first, explain why it is wrong and how the right answer could have been found, without
-     giving it, and set the same piece again with as much shown as the new difficulty gives.
+   - **Wrong:** record the miss first. Explain it in plain words, then technically: what the code actually does
+     (what each changed line does when it runs), the concept it misses, and where that bites. Add
+     a hint, never the answer, and set the same piece again with as much shown as the new difficulty gives.
 4. Never fix the player's piece silently.
 5. Once it is right, record it, announce the result, then explain it in a short block:
 
 ```
 ★ What you just wrote ─────────────────────────
 - What the code does, line by line where it helps.
+- Technically: what each name is (function, variable, type), what goes in and comes out, and where it is called from.
 - Why the change needed it: the bug or behaviour it addresses.
 - How it fits the surrounding code or a wider idea.
 ───────────────────────────────────────────────
 ```
+
+The technical part fades with difficulty as "How it works" does.
+
+6. Then ask one short question about the code just written, such as what a line returns or why a type was needed
+   (retrieval practice). It is optional: the player may skip it. Record the answer as `"kind":"check"`: a right
+   answer earns a tenth of a right piece at the difficulty; a wrong one earns nothing and is never a penalty: no
+   change to the difficulty, the streak or the combo. Explain the right answer either way.
 
 Then carry on to the next failing test.
 
@@ -147,6 +168,8 @@ Then carry on to the next failing test.
 - `topics`: any of `bugfix`, `security`, `tests`, `refactor`, `conditions`, `loops`, `functions`, `errors`, `regex`,
   `api`, `async`, `database`, `styling`, `accessibility`, `ci`, `types`.
 - `"given":true` only when the answer had to be shown after a miss: a tenth of the XP.
+- The check question after a right piece: `{"kind":"check","ok":true,"project":"my-app","title":"What does await do?"}`,
+  with no language, topics, lines or blanks.
 - A step the player ran by hand in a fully hands-on session, such as a commit or a push: `"kind":"action"`, worth 5 XP
   with no change to the difficulty, and no language, topics, lines or blanks.
 

@@ -23,12 +23,16 @@ export const answer = (project: string, title: string, over: Partial<Entry> = {}
   ...over,
 });
 
-/** A player who got six right in two projects today: 10 + 10 + 10 + 21 + 22 + 22 XP, so a combo of six. */
+/**
+ * A player who got six right in two projects today: 10 + 10 + 10 + 21 + 22 + 22 XP, so a combo of six; then, at
+ * difficulty 3, one check question right (+3 XP) and one wrong (no XP, and no miss).
+ */
 export const TODAY = {
   day: Date.parse('2026-12-14T00:00Z') / 86_400_000,
   projects: ['demo', 'other'],
   titles: ['One', 'Two', 'Three', 'Four'],
-  xp: 95,
+  xp: 98,
+  checks: ['What does await do?', 'Which type comes back?'],
   combo: 6,
   bonus: 12,
 };
@@ -36,6 +40,10 @@ const LOG = [
   ...TODAY.titles.map((title) => answer('demo', title)),
   answer('other', 'Five', { language: 'CSS' }),
   answer('other', 'Six', { language: 'CSS' }),
+];
+const CHECKS = [
+  answer('other', TODAY.checks[0] ?? '', { kind: 'check' }),
+  answer('other', TODAY.checks[1] ?? '', { kind: 'check', ok: false }),
 ];
 
 /** Builds the real page for a player with this log, as the recorder builds it. */
@@ -62,7 +70,8 @@ export const test = base.extend<{ rightToday: number; owner: boolean; story: Sto
   owner: [false, { option: true }],
   story: [{ log: [], suspended: [] }, { option: true }],
   player: async ({ page, rightToday, owner, story }, use) => {
-    const today = rightToday === LOG.length ? LOG : Array.from({ length: rightToday }, (_, i) => answer('demo', `Piece ${i + 1}`));
+    const today =
+      rightToday === LOG.length ? [...LOG, ...CHECKS] : Array.from({ length: rightToday }, (_, i) => answer('demo', `Piece ${i + 1}`));
     const log = story.log.length ? story.log : today;
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));

@@ -1828,8 +1828,9 @@
           <div>
             <h3>Coder level: only ever up</h3>
             <p>
-              Correct code earns 10 XP times its difficulty; a step run by hand, such as a commit, earns 5. XP raises the coder level, which
-              never drops and never ends. Each one takes more XP than the last.
+              Correct code earns 10 XP times its difficulty; a step run by hand, such as a commit, earns 5. The optional check question
+              after a right answer earns its difficulty in XP, a tenth of the answer, and a wrong one costs nothing. XP raises the coder
+              level, which never drops and never ends. Each one takes more XP than the last.
             </p>
           </div>
           <div>
@@ -1921,6 +1922,17 @@
         /** One of two values; and the same, working out only the one that is wanted. */
         const either = (test, yes, no) => (test ? yes : no),
           eitherOf = (test, yes, no) => (test ? yes() : no());
+        /** What one result earned, short enough for Recent work's XP column: a wrong check question is no miss. */
+        const gained = (e) => {
+          if (e.ok) return `+${e.xp} XP`;
+          return either(e.kind === 'check', 'No XP', 'Missed');
+        };
+        /** What one result earned, as a day's list says it. A wrong check question is no miss: it costs nothing. */
+        const outcome = (e) => {
+          if (e.kind === 'check') return e.ok ? `Check question, +${e.xp} XP` : 'Check question, no XP';
+          if (!e.ok) return 'Missed';
+          return `${either(e.kind === 'action', 'By hand', 'Right')}, +${e.xp} XP`;
+        };
         const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.codePointAt(0) + ';'),
           num = (n) => n.toLocaleString('en-GB');
         const day = (s) =>
@@ -2167,9 +2179,9 @@
                           `</small><b>`,
                           esc(e.title),
                           `</b><span`,
-                          e.ok ? '' : ' class="miss"',
+                          e.ok || e.kind === 'check' ? '' : ' class="miss"',
                           `>`,
-                          e.ok ? `${either(e.kind === 'action', 'By hand', 'Right')}, +${e.xp} XP` : 'Missed',
+                          outcome(e),
                           `</span></li>`,
                         ].join(''),
                       )
@@ -2775,7 +2787,7 @@
                   `<li><div><b>`,
                   esc(e.title),
                   `</b><span>`,
-                  [e.project, e.language, day(e.at)].filter(Boolean).map(esc).join(', '),
+                  [either(e.kind === 'check', 'Check question', ''), e.project, e.language, day(e.at)].filter(Boolean).map(esc).join(', '),
                   `</span></div><span class="lv `,
                   eitherOf(
                     e.after > e.before,
@@ -2789,13 +2801,9 @@
                     () => `Difficulty ${e.before} to ${e.after}`,
                   ),
                   `</span><span class="gain`,
-                  either(e.ok, '', ' miss'),
+                  either(e.ok || e.kind === 'check', '', ' miss'),
                   `">`,
-                  eitherOf(
-                    e.ok,
-                    () => `+${e.xp} XP`,
-                    () => 'Missed',
-                  ),
+                  gained(e),
                   `</span></li>`,
                 ].join(''),
               ).join(''),
