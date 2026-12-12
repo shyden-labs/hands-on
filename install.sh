@@ -291,6 +291,10 @@ else
   gh auth login --hostname github.com --git-protocol https --web </dev/tty ||
     fail 'signing in to GitHub did not finish.' 'Run this again and finish the sign-in in the browser.'
 fi
+# git uses that sign-in for GitHub (gh auth setup-git), even where git already has a password helper, which gh's own
+# login leaves alone: on a Mac that left the setup stuck at git's password prompt (shyden-labs/hands-on#86).
+gh auth setup-git --hostname github.com ||
+  fail 'git could not be set to use your GitHub sign-in.' "$AGAIN"
 
 if [ "${HANDS_ON_STOP_AT:-}" = copy ]; then
   say ''

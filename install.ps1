@@ -181,12 +181,18 @@ function Connect-HandsOnGitHub {
     & gh auth status *> $null
     if ($LASTEXITCODE -eq 0) {
         Write-HandsOnLine 'You are already signed in to GitHub.'
-        return
     }
-    Write-HandsOnLine 'gh shows a one-time code. Press Enter to open GitHub in your browser, sign in (or make a free account),'
-    Write-HandsOnLine 'type the code there, and press Authorize. Then come back here.'
-    Invoke-HandsOnChecked 'signing in to GitHub did not finish.' 'Run this again and finish the sign-in in the browser.' {
-        & gh auth login --hostname github.com --git-protocol https --web
+    else {
+        Write-HandsOnLine 'gh shows a one-time code. Press Enter to open GitHub in your browser, sign in (or make a free account),'
+        Write-HandsOnLine 'type the code there, and press Authorize. Then come back here.'
+        Invoke-HandsOnChecked 'signing in to GitHub did not finish.' 'Run this again and finish the sign-in in the browser.' {
+            & gh auth login --hostname github.com --git-protocol https --web
+        }
+    }
+    # git uses that sign-in for GitHub (gh auth setup-git), even where git already has a password helper, which gh's
+    # own login leaves alone: on a Mac that left the setup stuck at git's password prompt (shyden-labs/hands-on#86).
+    Invoke-HandsOnChecked 'git could not be set to use your GitHub sign-in.' $script:HandsOn.Again {
+        & gh auth setup-git --hostname github.com
     }
 }
 
