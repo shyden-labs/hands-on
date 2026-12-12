@@ -207,7 +207,7 @@ export function progress(log: Entry[], held: Held = {}) {
   const on = new Map<string, string>();
   // Only what has not been won yet is looked at again: on a rising card, only its lowest step still locked.
   // With each tally, its mark when its medals were last looked at.
-  const locked = [...lockedGroups()].map(([tally, groups]): { tally: keyof Tally; groups: Group[]; mark: unknown } => ({
+  let locked = [...lockedGroups()].map(([tally, groups]): { tally: keyof Tally; groups: Group[]; mark: unknown } => ({
     tally,
     groups,
     mark: UNSEEN,
@@ -487,8 +487,8 @@ export function progress(log: Entry[], held: Held = {}) {
    */
   const look = (): Medal[] => {
     const won: Medal[] = [];
+    let done = false;
     for (const still of locked) {
-      if (!still.groups.length) continue;
       const value = m[still.tally];
       const mark = typeof value === 'object' ? markOf(value) : value;
       if (mark === still.mark) continue;
@@ -497,7 +497,10 @@ export function progress(log: Entry[], held: Held = {}) {
       for (const group of still.groups)
         for (let next = group.steps[group.next]; next && next.read(m) >= next.goal; next = group.steps[++group.next]) won.push(next);
       if (won.length > before) still.groups = still.groups.filter((group) => group.next < group.steps.length);
+      done ||= !still.groups.length;
     }
+    // A tally with every medal won is not looked at again.
+    if (done) locked = locked.filter((still) => still.groups.length);
     return won;
   };
 
