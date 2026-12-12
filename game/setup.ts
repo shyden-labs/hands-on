@@ -1,5 +1,6 @@
 // The setup wizard's steps: makes a fresh copy of this repository belong to its new owner.
 
+import { installClaudeCode } from './hooks.ts';
 import { execFileSync } from 'node:child_process';
 import { isOriginal } from './update.ts';
 
@@ -206,6 +207,17 @@ export async function setUp(wizard: Wizard): Promise<boolean> {
         tellTheAi(wizard, choices.ai);
       },
     ],
+    ...(choices.ai === 'claude-code'
+      ? [
+          [
+            'Installing the Hands-On hooks',
+            () => {
+              installClaudeCode(wizard);
+              say("Claude Code's own alerts are off: Hands-On alerts you when your choices allow it.");
+            },
+          ] as [string, () => void],
+        ]
+      : []),
     [
       'Turning on GitHub Pages',
       () => {
