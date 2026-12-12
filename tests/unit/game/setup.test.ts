@@ -94,6 +94,7 @@ describe('setting up a copy', () => {
       'gh auth status',
       'gh api --method POST repos/{owner}/{repo}/pages -f build_type=workflow',
       'gh release view --json tagName --jq .tagName',
+      'gh secret list --json name --jq .[].name',
       'gh repo view --json owner --jq .owner.login',
       'gh secret set HANDS_ON_UPDATE_TOKEN',
       'gh variable set HANDS_ON_UPDATE_TOKEN_EXPIRES --body 2027-12-13',
@@ -303,6 +304,27 @@ describe('letting new releases reach the copy by themselves', () => {
     expect(await done).toBe(true);
     expect(given['gh secret set HANDS_ON_UPDATE_TOKEN']).toBe('github_pat_secret');
     expect(ran.join('\n')).not.toContain('github_pat_secret');
+  });
+
+  it('keeps a saved token that has more than 30 days left, asking nothing (shyden-labs/hands-on#96)', async () => {
+    const { done, ran, asked, said } = copy({
+      prints: { 'gh secret list': 'HANDS_ON_UPDATE_TOKEN\n', 'gh variable get': '2027-12-13\n' },
+    });
+    expect(await done).toBe(true);
+    expect(asked.filter((q) => q.startsWith('Paste the token'))).toEqual([]);
+    expect(ran.filter((call) => call.startsWith('gh secret set') || call.startsWith('gh variable set'))).toEqual([]);
+    expect(said).toContain('The update token is already saved, and lasts until 2027-12-13.');
+  });
+  it.each([
+    ['it expires within 30 days', { 'gh secret list': 'HANDS_ON_UPDATE_TOKEN\n', 'gh variable get': '2027-01-10\n' }, {}],
+    ['there is none', { 'gh secret list': 'SONAR_TOKEN\n', 'gh variable get': '2027-12-13\n' }, {}],
+    ['its expiry cannot be read', { 'gh secret list': 'HANDS_ON_UPDATE_TOKEN\n' }, { 'gh variable get': 'variable not found' }],
+    ['its expiry is not a date', { 'gh secret list': 'HANDS_ON_UPDATE_TOKEN\n', 'gh variable get': 'soon\n' }, {}],
+  ])('asks for a new token when %s', async (_why, prints, fails) => {
+    const { done, ran, asked } = copy({ prints, fails });
+    expect(await done).toBe(true);
+    expect(asked.filter((q) => q.startsWith('Paste the token'))).toHaveLength(1);
+    expect(ran).toContain('gh secret set HANDS_ON_UPDATE_TOKEN');
   });
 
   it('stops and says what to do when no token is pasted', async () => {
