@@ -681,7 +681,7 @@ const QUIRKY: [date: string, when: string, name?: string][] = [
 ];
 
 /** What is particular to one medal; the rest comes from its card. */
-type Own = Pick<Medal, 'id' | 'name' | 'what' | 'read'> & Partial<Pick<Medal, 'goal' | 'label' | 'hidden'>>;
+type Own = Pick<Medal, 'id' | 'name' | 'what' | 'tally' | 'read'> & Partial<Pick<Medal, 'goal' | 'label' | 'hidden'>>;
 
 /** Steps 1 to 10 are bronze, 11 to 14 silver, and the rest gold, up to a ladder's 25th. */
 const grade = (i: number): Grade => {
@@ -703,15 +703,16 @@ const ladder = (
 ) => {
   const medals = GOALS[key].map((goal, i): Own => {
     const id = `${key}-${goal}`;
-    return { id, name: NAMES[id] ?? `${theme} ${pick(RANKS, i)}`, goal, what: what(goal), read: (m) => m[count] };
+    return { id, name: NAMES[id] ?? `${theme} ${pick(RANKS, i)}`, goal, what: what(goal), tally: count, read: (m) => m[count] };
   });
   card(tab, group, key, title, medals, true);
 };
-const once = (id: string, name: string, what: string, label: string, read: (m: Tally) => boolean): Own => ({
+const once = (id: string, name: string, what: string, label: string, tally: keyof Tally, read: (m: Tally) => boolean): Own => ({
   id,
   name: NAMES[id] ?? name,
   what,
   label,
+  tally,
   read: (m) => (read(m) ? 1 : 0),
 });
 
@@ -724,10 +725,11 @@ const stageOf = ([stage]: (typeof STAGES)[number], s: number) =>
     `${stage} Graduate`,
     `Clear stage ${s + 1}, ${stage}: difficulties ${s * 5 + 1} to ${s * 5 + 5}`,
     `Stage ${s + 1}`,
+    'cleared',
     (m) => m.cleared > s,
   );
 const feat = (id: string, name: string, what: string, label: string) =>
-  once(`mastery-${id}`, name, what, label, (m) => m.mastered.has(`mastery-${id}`));
+  once(`mastery-${id}`, name, what, label, 'mastered', (m) => m.mastered.has(`mastery-${id}`));
 card('Progress', 'Mastery', 'mastery', 'Mastery', [
   ...STAGES.map((stage, s) => stageOf(stage, s)),
   feat('clean', 'Clean Climb', 'Climb a whole stage, from its first difficulty to past its last, without a miss', 'Clean'),
@@ -881,6 +883,7 @@ for (const l of LANGUAGES)
       name: i ? `${l} ${pick(RANKS, i)}` : `First ${l}`,
       goal,
       what: `Get ${plural(goal, 'piece')} of ${l} right`,
+      tally: 'language',
       read: (m) => m.language[l] ?? 0,
     })),
 
@@ -900,6 +903,7 @@ for (const [t, title, one, many, theme] of TOPICS)
       name: NAMES[`topic-${t}-${goal}`] ?? `${theme} ${pick(RANKS, i)}`,
       goal,
       what: goal === 1 ? `Get ${one} right` : `Get ${goal} ${many} right`,
+      tally: 'topic',
       read: (m) => m.topic[t] ?? 0,
     })),
 
@@ -910,18 +914,19 @@ ladder('Calendar', 'Calendar', 'hours', 'Round the clock', 'clock', (n) => `Get 
 ladder('Calendar', 'Calendar', 'morning', 'Before nine', 'mornings', (n) => `Get ${n} right before 9 in the morning`, 'Morning');
 ladder('Calendar', 'Calendar', 'weekend', 'Weekends', 'weekends', (n) => `Get one right on both days of a weekend${again(n)}`, 'Weekend');
 const hourOf = ([id, name, when, , label]: (typeof HOURS)[number]) =>
-  once(`hour-${id}`, name, `Get one right ${when}`, label, (m) => m.hours.has(id));
+  once(`hour-${id}`, name, `Get one right ${when}`, label, 'hours', (m) => m.hours.has(id));
 const timeOf = ([t, name]: (typeof TIMES)[number]) =>
-  once(`hour-${t.replace(':', '')}`, name, `Get one right at exactly ${t}`, t, (m) => m.times.has(t));
+  once(`hour-${t.replace(':', '')}`, name, `Get one right at exactly ${t}`, t, 'times', (m) => m.times.has(t));
 card('Calendar', 'Calendar', 'hour', 'Time of day', [...HOURS.map(hourOf), ...TIMES.map(timeOf)]);
 const dayOf = (d: number) =>
-  once(`day-${d}`, '', `Get one right on a ${pick(DAYS, d)}`, pick(DAYS, d).slice(0, 3), (m) => m.weekdays.has(d));
+  once(`day-${d}`, '', `Get one right on a ${pick(DAYS, d)}`, pick(DAYS, d).slice(0, 3), 'weekdays', (m) => m.weekdays.has(d));
 const everyDay = (goal: number): Own => ({
   id: `day-x${goal}`,
   name: NAMES[`day-x${goal}`] ?? `${goal} Times Round`,
   goal,
   label: `×${goal}`,
   what: `Write code on ${goal} of every day of the week`,
+  tally: 'perDay',
   read: (m) => Math.min(...DAYS.map((_, d) => m.perDay[d] ?? 0)),
 });
 card(
@@ -938,6 +943,7 @@ card(
       goal: 5,
       label: 'M–F',
       what: 'Get one right on every weekday, Monday to Friday',
+      tally: 'weekdays',
       read: (m) => [1, 2, 3, 4, 5].filter((d) => m.weekdays.has(d)).length,
     },
     {
@@ -946,6 +952,7 @@ card(
       goal: 7,
       label: 'All',
       what: 'Get one right on every day of the week',
+      tally: 'weekdays',
       read: (m) => m.weekdays.size,
     },
     everyDay(3),
@@ -953,29 +960,39 @@ card(
   ]),
 );
 const monthOf = (i: number) =>
-  once(`month-${i}`, '', `Get one right in ${pick(MONTHS, i)}`, pick(MONTHS, i).slice(0, 3), (m) => m.months.has(i));
+  once(`month-${i}`, '', `Get one right in ${pick(MONTHS, i)}`, pick(MONTHS, i).slice(0, 3), 'months', (m) => m.months.has(i));
 const everyMonth = (goal: number, name: string): Own => ({
   id: `month-x${goal}`,
   name,
   goal,
   label: `×${goal}`,
   what: `Write code on ${goal} days of every month`,
+  tally: 'perMonth',
   read: (m) => Math.min(...MONTHS.map((_, i) => m.perMonth[i] ?? 0)),
 });
 card('Calendar', 'Calendar', 'month', 'Months', [
   ...[11, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(monthOf),
-  { id: 'month-all', name: 'All Seasons', goal: 12, label: 'All', what: 'Get one right in every month', read: (m) => m.months.size },
+  {
+    id: 'month-all',
+    name: 'All Seasons',
+    goal: 12,
+    label: 'All',
+    what: 'Get one right in every month',
+    tally: 'months',
+    read: (m) => m.months.size,
+  },
   everyMonth(5, 'Evergreen'),
   everyMonth(10, 'All-Weather Coder'),
 ]);
 const dateOf = ([d, when, name = '']: (typeof FESTIVE)[number]) =>
   d === 'friday-13'
-    ? once(d, name, `Get one right ${when}`, 'Fri 13', (m) => m.friday13)
+    ? once(d, name, `Get one right ${when}`, 'Fri 13', 'friday13', (m) => m.friday13)
     : once(
         `date-${d}`,
         name,
         `Get one right ${when}`,
         `${Number(d.slice(3))} ${pick(MONTHS, Number(d.slice(0, 2)) - 1).slice(0, 3)}`,
+        'dates',
         (m) => m.dates.has(d),
       );
 // Seasons by their months, so they hold in either hemisphere, and coming back after time away (shyden-labs/hands-on#39).
@@ -999,11 +1016,18 @@ const BREAKS: [days: number, name: string][] = [
 ];
 card('Calendar', 'Calendar', 'seasons', 'Seasons and breaks', [
   ...SEASONS.map(([id, name, months, label], i) =>
-    once(`season-${id}`, name, `Get one right in ${months}`, label, (m) => m.seasons.has(i)),
+    once(`season-${id}`, name, `Get one right in ${months}`, label, 'seasons', (m) => m.seasons.has(i)),
   ),
-  once('season-all', 'All Year Round', 'Get one right in all four seasons', '4', (m) => m.seasons.size === 4),
+  once('season-all', 'All Year Round', 'Get one right in all four seasons', '4', 'seasons', (m) => m.seasons.size === 4),
   ...BREAKS.map(([days, name]) =>
-    once(`break-${days}`, name, `Come back to coding after ${days} days or more away`, `${days} d`, (m) => m.longestBreak >= days),
+    once(
+      `break-${days}`,
+      name,
+      `Come back to coding after ${days} days or more away`,
+      `${days} d`,
+      'longestBreak',
+      (m) => m.longestBreak >= days,
+    ),
   ),
 ]);
 card(
@@ -1016,6 +1040,7 @@ card(
     name: i ? `${i + 1} Years In` : 'One Year In',
     goal: i + 1,
     what: i ? `Get one right ${i + 1} years after your first` : 'Get one right a year after your first',
+    tally: 'years',
     read: (m: Tally) => m.years,
   })),
   true,
@@ -1036,6 +1061,7 @@ for (const half of [0, 1])
       what,
       hidden: true,
       label: '★',
+      tally: 'found',
       read: (m) => (m.found.has(when) ? 1 : 0),
     })),
   );
@@ -1051,6 +1077,7 @@ const PLATINUM: Medal = {
   grade: 'platinum',
   goal: all.length,
   what: 'Win every other medal',
+  tally: 'unlocked',
   read: (m) => m.unlocked,
 };
 export const ACHIEVEMENTS: Medal[] = [...all, PLATINUM];

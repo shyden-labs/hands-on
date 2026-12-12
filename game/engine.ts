@@ -99,19 +99,38 @@ const comboBonus = (combo: number) => Math.min(combo, 10) * 2;
 const add = (counts: Record<string, number>, key: string | number) => (counts[key] = (counts[key] ?? 0) + 1);
 
 /** Everything the page shows, from the log, oldest entry first. */
-/**
- * Every medal still to win, in the list's order: each rising card as one group whose steps are won in turn, and every
- * other medal as a group of its own. Looking only at each group's next step keeps working out the medals quick.
- */
-function lockedGroups(): { steps: Medal[]; next: number }[] {
-  const groups: { steps: Medal[]; next: number }[] = [];
-  for (const medal of ACHIEVEMENTS) {
-    const last = groups.at(-1);
-    if (medal.rising && last?.steps[0]?.rising && last.steps[0].card === medal.card) last.steps.push(medal);
-    else groups.push({ steps: [medal], next: 0 });
-  }
-  return groups;
+/** A rising card's steps, won in turn, or one other medal on its own; `next` is the first step still to win. */
+interface Group {
+  steps: Medal[];
+  next: number;
 }
+/**
+ * Every medal still to win, by the tally it reads, in the list's order: each rising card as one group whose steps are
+ * won in turn, and every other medal as a group of its own. Looking only at each group's next step, and only once its
+ * tally has changed, keeps working out the medals quick.
+ */
+function lockedGroups(): Map<keyof Tally, Group[]> {
+  const byTally = new Map<keyof Tally, Group[]>();
+  let last: Group | undefined;
+  for (const medal of ACHIEVEMENTS) {
+    if (medal.rising && last?.steps[0]?.rising && last.steps[0].card === medal.card) {
+      last.steps.push(medal);
+      continue;
+    }
+    last = { steps: [medal], next: 0 };
+    byTally.set(medal.tally, [...(byTally.get(medal.tally) ?? []), last]);
+  }
+  return byTally;
+}
+/** A mark that changes whenever a set or record tally does: they only grow, so a set's size and a record's total do. */
+const markOf = (value: Set<unknown> | Record<string, number>): number => {
+  if (value instanceof Set) return value.size;
+  let total = 0;
+  for (const n of Object.values(value)) total += n;
+  return total;
+};
+/** The mark of a tally not looked at yet. */
+const UNSEEN = Symbol('unseen');
 
 export function progress(log: Entry[], held: Held = {}) {
   /** Each day's number, worked out once, as a log holds many answers a day. */
@@ -187,7 +206,12 @@ export function progress(log: Entry[], held: Held = {}) {
   const days: Days = {};
   const on = new Map<string, string>();
   // Only what has not been won yet is looked at again: on a rising card, only its lowest step still locked.
-  let locked = lockedGroups();
+  // With each tally, its mark when its medals were last looked at.
+  let locked = [...lockedGroups()].map(([tally, groups]): { tally: keyof Tally; groups: Group[]; mark: unknown } => ({
+    tally,
+    groups,
+    mark: UNSEEN,
+  }));
   let secret = HIDDEN;
   let level = 1;
   let here = 0;
@@ -450,26 +474,47 @@ export function progress(log: Entry[], held: Held = {}) {
     return e.ok ? Math.round(base * level * (1 + bonus / 100)) : 0;
   };
 
+  /** Notes the hidden medals these facts find. */
+  const find = (facts: Facts) => {
+    const before = m.found.size;
+    for (const { when } of secret) if (holds(when, facts)) m.found.add(when);
+    if (m.found.size > before) secret = secret.filter(({ when }) => !m.found.has(when));
+  };
+  /**
+   * The medals now won, among those whose tally has changed since they were last looked at. They come grouped by tally,
+   * in the order each tally first appears in the list, which for every answer of the medal tests' longest log is the
+   * list's order, as before (shyden-labs/hands-on#61).
+   */
+  const look = (): Medal[] => {
+    const won: Medal[] = [];
+    let done = false;
+    for (const still of locked) {
+      const value = m[still.tally];
+      const mark = typeof value === 'object' ? markOf(value) : value;
+      if (mark === still.mark) continue;
+      still.mark = mark;
+      const before = won.length;
+      for (const group of still.groups)
+        for (let next = group.steps[group.next]; next && next.read(m) >= next.goal; next = group.steps[++group.next]) won.push(next);
+      if (won.length > before) still.groups = still.groups.filter((group) => group.next < group.steps.length);
+      done ||= !still.groups.length;
+    }
+    // A tally with every medal won is not looked at again.
+    if (done) locked = locked.filter((still) => still.groups.length);
+    return won;
+  };
+
   /** The medals won by what has just been counted. */
   const award = (day: string, facts: Facts): typeof ACHIEVEMENTS => {
-    const find = () => {
-      for (const { when } of secret) if (holds(when, facts)) m.found.add(when);
-      secret = secret.filter(({ when }) => !m.found.has(when));
-    };
-    find();
+    find(facts);
     // Collecting medals earns medals, so look again until nothing more unlocks.
     const earned: typeof ACHIEVEMENTS = [];
-    for (let more = ACHIEVEMENTS; more.length;) {
-      more = [];
-      for (const group of locked)
-        for (let next = group.steps[group.next]; next && next.read(m) >= next.goal; next = group.steps[++group.next]) more.push(next);
-      if (!more.length) break;
+    for (let more = look(); more.length; more = look()) {
       for (const a of more) on.set(a.id, day);
-      locked = locked.filter((group) => group.next < group.steps.length);
       earned.push(...more);
       m.unlocked = on.size;
       facts['earned'] = earned.length;
-      find();
+      find(facts);
       m.badges = BADGES.filter((b) => on.has(b.needs)).length;
     }
     return earned;
