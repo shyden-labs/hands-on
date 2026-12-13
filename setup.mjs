@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import process from 'node:process';
 import { setTimeout } from 'node:timers';
 import { quietly, setUp } from './game/setup.ts';
-import { successSound, warningSound } from './game/sounds.ts';
+import { warningSound } from './game/sounds.ts';
 import { terminalAsker } from './game/terminal.ts';
 
 const root = import.meta.dirname;
@@ -25,15 +25,16 @@ const worked = await setUp({
   exists: existsSync,
   pause: terminal.pause,
   // The warning's and the finish's sounds, on this system (shyden-labs/hands-on#167).
-  playSound: (kind) => {
+  playSound: () => {
     /** @type {import('./game/sounds.ts').SoundTools} */
     const tools = {
       platform: process.platform,
+      root,
       run: (command, args) => execFileSync(command, args, { stdio: 'ignore', encoding: 'utf8' }),
       bell: () => void process.stdout.write('\u0007'),
       wait: (ms) => new Promise((done) => setTimeout(done, ms)),
     };
-    return kind === 'warning' ? warningSound(tools) : successSound(tools);
+    return warningSound(tools);
   },
   askHidden: terminal.askHidden,
   now: new Date(),

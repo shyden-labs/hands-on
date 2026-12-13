@@ -1,47 +1,48 @@
-// The warning's and the finish's sounds (shyden-labs/hands-on#167, shyden-labs/hands-on#168), chosen by Shyden on 2026-12-13 after hearing
-// them on his Mac. A program cannot reach the computer's own speaker, so each system's own sounds, or the terminal bell
-// where there are none to call on. A sound that cannot play is skipped: it only draws attention, and never stops a step.
+// The warning's sound (shyden-labs/hands-on#167). Shyden heard macOS's Basso on 2026-12-13 ("that warning sound was
+// pathetic. i don't feel warned by that") and chose the BIOS beeps: three sharp 1,000 Hz beeps in sounds/warning.wav,
+// made by scripts/make-sounds.mjs, so every system plays the same sound. A program cannot reach the computer's own
+// speaker. A sound that cannot play is skipped: it only draws attention, and never stops a step.
+import { join } from 'node:path';
 
-/** What playing a sound needs: the system, a command runner, the terminal bell and a wait. */
+/** What playing a sound needs: the system, the copy's folder, a command runner, the terminal bell and a wait. */
 export interface SoundTools {
   platform: string;
+  root: string;
   run: (command: string, args: string[]) => string;
   bell: () => void;
   wait: (ms: number) => Promise<void>;
 }
 
-const MAC = '/System/Library/Sounds';
-
-/** One sound: a macOS system sound, a Windows system sound, or the terminal bell. */
-function once({ platform, run, bell }: SoundTools, mac: string, windows: string): void {
-  try {
-    if (platform === 'darwin') run('afplay', [`${MAC}/${mac}.aiff`]);
-    else if (platform === 'win32')
-      run('powershell', ['-NoProfile', '-NonInteractive', '-Command', `[System.Media.SystemSounds]::${windows}.Play()`]);
-    else bell();
-  } catch {
-    // Skipped: see the note at the top.
+/** The first of these ways to play that works; whether one did. */
+function first(run: SoundTools['run'], ways: [string, string[]][]): boolean {
+  for (const [command, args] of ways) {
+    try {
+      run(command, args);
+      return true;
+    } catch {
+      // The next way, if there is one.
+    }
   }
+  return false;
 }
 
-/** The same sound a number of times, a pause apart. */
-async function times(tools: SoundTools, count: number, gap: number, mac: string, windows: string): Promise<void> {
-  for (let n = 1; n <= count; n += 1) {
-    once(tools, mac, windows);
-    if (n < count) await tools.wait(gap);
+/** The BIOS beeps: macOS afplay, Windows' own sound player, Linux paplay or aplay, else the terminal bell three times. */
+export async function warningSound(tools: SoundTools): Promise<void> {
+  const file = join(tools.root, 'sounds', 'warning.wav');
+  const ways: Record<string, [string, string[]][]> = {
+    darwin: [['afplay', [file]]],
+    win32: [['powershell', ['-NoProfile', '-NonInteractive', '-Command', `(New-Object System.Media.SoundPlayer '${file}').PlaySync()`]]],
+  };
+  const played = first(
+    tools.run,
+    ways[tools.platform] ?? [
+      ['paplay', [file]],
+      ['aplay', ['-q', file]],
+    ],
+  );
+  if (played || tools.platform in ways) return;
+  for (let beep = 1; beep <= 3; beep += 1) {
+    tools.bell();
+    if (beep < 3) await tools.wait(300);
   }
-}
-
-/** The warning's sound, three times: macOS Basso, Windows Exclamation, elsewhere the terminal bell. */
-export function warningSound(tools: SoundTools): Promise<void> {
-  return times(tools, 3, 300, 'Basso', 'Exclamation');
-}
-
-/** The finish's sound: on a Mac fireworks (Pop three times, then Hero), Windows Asterisk, elsewhere the bell once. */
-export async function successSound(tools: SoundTools): Promise<void> {
-  if (tools.platform === 'darwin') {
-    await times(tools, 3, 150, 'Pop', 'Asterisk');
-    await tools.wait(150);
-    once(tools, 'Hero', 'Asterisk');
-  } else once(tools, 'Hero', 'Asterisk');
 }

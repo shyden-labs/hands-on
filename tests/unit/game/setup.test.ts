@@ -63,7 +63,7 @@ function copy({
       paused.push(seconds);
       return Promise.resolve();
     },
-    playSound: (kind: 'warning' | 'success') => {
+    playSound: (kind: 'warning') => {
       sounded.push(kind);
       return Promise.resolve();
     },

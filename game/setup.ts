@@ -53,7 +53,7 @@ export interface Wizard {
   /** Waits, throwing away whatever is typed meanwhile (shyden-labs/hands-on#165). */
   pause: (seconds: number) => Promise<void>;
   /** Plays the warning's or the finish's sound (shyden-labs/hands-on#167). */
-  playSound: (kind: 'warning' | 'success') => Promise<void>;
+  playSound: (kind: 'warning') => Promise<void>;
   /** Runs a command, giving it input to read when there is some, and throws what it said if it fails. */
   run: (command: string, args: string[], input?: string) => string;
 }
