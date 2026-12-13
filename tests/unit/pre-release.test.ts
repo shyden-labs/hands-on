@@ -11,16 +11,44 @@ const form = () => withoutYamlComments(readFileSync('.github/ISSUE_TEMPLATE/bug.
 const count = (text: string, needle: string) => text.split(needle).length - 1;
 
 describe('the bug report form', () => {
-  it('asks what happened, what was expected, the steps, the computer, the coding AI and the version, in that order', () => {
+  // Set questions, not one free-text box, so a report holds what debugging needs (Shyden, 2026-12-13).
+  it('asks where, what happened, what was expected, the steps, the output, how often, the system, the AI and the version', () => {
     expect([...form().matchAll(/^\s+id: (\S+)$/gm)].map((m) => m[1])).toEqual([
+      'where',
       'what-happened',
       'expected',
       'steps',
+      'output',
+      'how-often',
       'computer',
+      'system-version',
       'ai',
       'version',
       'pictures',
     ]);
+  });
+
+  const part = (id: string) =>
+    form()
+      .split(/\n\s*- type: /)
+      .find((p) => new RegExp(`\\n\\s*id: ${id}\\n`).test(p)) ?? '';
+
+  it('asks where it went wrong from a list of the parts of Hands-On', () => {
+    expect(part('where')).toMatch(/^dropdown/);
+    for (const where of ['Installing', 'Setting up', 'The progress page', 'The coding AI', 'Updating', 'Something else'])
+      expect(part('where'), where).toContain(`- ${where}`);
+  });
+
+  it('keeps the output as it was printed, and asks how often it happens', () => {
+    expect(part('output')).toMatch(/render: shell/);
+    expect(part('how-often')).toMatch(/^dropdown/);
+    for (const often of ['Every time', 'Sometimes', 'Once']) expect(part('how-often'), often).toContain(`- ${often}`);
+  });
+
+  it('offers each coding AI the setup offers, and another', () => {
+    expect(part('ai')).toMatch(/^dropdown/);
+    for (const ai of ['Claude Code', 'OpenAI Codex', 'Cursor', 'Gemini CLI', 'Antigravity CLI', 'GitHub Copilot', 'Another'])
+      expect(part('ai'), ai).toContain(`- ${ai}`);
   });
 
   it('offers Windows, Mac and Linux to pick from', () => {
@@ -42,8 +70,8 @@ describe('the bug report form', () => {
     expect(pictures).toMatch(/videos/i);
   });
 
-  it('needs what happened and the computer, so every report can be followed up', () => {
-    for (const id of ['what-happened', 'computer']) {
+  it('needs where, what happened, what was expected, the steps, how often and the computer, so every report can be followed up', () => {
+    for (const id of ['where', 'what-happened', 'expected', 'steps', 'how-often', 'computer']) {
       const part =
         form()
           .split(/\n\s*- type: /)
