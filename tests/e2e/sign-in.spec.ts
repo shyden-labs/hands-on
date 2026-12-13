@@ -183,3 +183,26 @@ test('a refused token signs the owner out, saying why', async ({ player }) => {
   await expect(signIn(player)).toBeVisible();
   await expect(change(player)).toBeHidden();
 });
+
+// The claude.ai copy is built with no repository and shown in a sandboxed frame, where reading storage throws: the
+// page still works there, with no Sign in link (shyden-labs/hands-on#185).
+test('a page with no repository works in a sandboxed frame, offering no sign-in', async ({ player }) => {
+  // Any uncaught error in the frame is written on its page, where the test reads it.
+  const record = `<script>addEventListener('error', (e) => (document.documentElement.dataset.errors = (document.documentElement.dataset.errors ?? '') + e.message + ' | '));</script>`;
+  const built = readFileSync(fileURLToPath(player.url()), 'utf8')
+    .replace('"repo":"shyden-labs/hands-on"', '"repo":""')
+    .replace('<head>', `<head>${record}`);
+  expect(built, 'the page was built with its repository').toContain('"repo":""');
+  await player.route(`${PAGES}**`, (route) =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: new URL(route.request().url()).pathname === '/frame' ? `<iframe sandbox="allow-scripts" src="${PAGES}"></iframe>` : built,
+    }),
+  );
+  await player.goto(`${PAGES}frame`);
+  const frame = player.frameLocator('iframe');
+  await expect(frame.getByRole('heading', { name: 'Badges' })).toBeVisible();
+  await expect(frame.getByRole('link', { name: 'Sign in with GitHub' })).toBeHidden();
+  await expect(frame.locator('#case')).not.toBeEmpty();
+  await expect(frame.locator('html'), 'no script failed in the frame').not.toHaveAttribute('data-errors');
+});
