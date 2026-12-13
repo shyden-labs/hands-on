@@ -296,13 +296,14 @@ describe('the install run again over a copy made earlier', () => {
       // Back on main at once, so a run that stops while it waits leaves the copy as it found it.
       'git switch main',
       POLL,
+      'gh pr view 7 --json url --jq .url',
       POLL,
       'git pull --ff-only',
     ]);
     expect(waited).toEqual([10]);
     expect(said).toEqual([
       'Your copy is on v0.10.0; the newest is v0.11.0. Updating it first.',
-      "Waiting for your copy's checks before updating it (this takes a few minutes).",
+      "Waiting for your copy's checks before updating it (this takes a few minutes). Watch them at https://github.com/ada/hands-on/pull/7/checks",
       'Your copy is now on v0.11.0.',
     ]);
   });
@@ -326,7 +327,7 @@ describe('the install run again over a copy made earlier', () => {
     expect(worked).toBe(true);
     expect(said).toEqual([
       'Your copy is on v0.10.0; the newest is v0.11.0. Updating it first.',
-      "Waiting for your copy's checks before updating it (this takes a few minutes).",
+      "Waiting for your copy's checks before updating it (this takes a few minutes). Watch them at https://github.com/ada/hands-on/pull/7/checks",
       'Checks: none started yet, 10 s waited.',
       'Checks: 1 of 4 done (25%), 20 s waited.',
       'Checks: 4 of 6 done (66%), 30 s waited.',
