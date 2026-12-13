@@ -41,8 +41,10 @@ export async function warningSound(tools: SoundTools): Promise<void> {
     ],
   );
   if (played || tools.platform in ways) return;
-  for (let beep = 1; beep <= 3; beep += 1) {
-    tools.bell();
-    if (beep < 3) await tools.wait(300);
-  }
+  // Three bells, each after the last has sounded.
+  tools.bell();
+  await tools.wait(300);
+  tools.bell();
+  await tools.wait(300);
+  tools.bell();
 }
