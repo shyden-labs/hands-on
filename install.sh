@@ -9,6 +9,7 @@
 #
 # HANDS_ON_NODE_DIST: where Node is downloaded from (a mirror of nodejs.org/dist), like nvm's NVM_NODEJS_ORG_MIRROR.
 # HANDS_ON_STOP_AT=sign-in: stop before signing in to GitHub; =copy: stop after it (the automatic checks use them).
+# HANDS_ON_TTY: where the answers are typed (the terminal); the automatic checks give a file of answers.
 set -eu
 
 NODE_VERSION=26.15.0
@@ -16,6 +17,7 @@ TEMPLATE=shyden-labs/hands-on
 TOOLS="$HOME/.hands-on"
 COPY="$HOME/hands-on"
 STEPS=9
+TTY="${HANDS_ON_TTY:-/dev/tty}"
 step=0
 work=''
 AGAIN='Check the internet connection, then run this again.'
@@ -291,20 +293,40 @@ if [ "${HANDS_ON_STOP_AT:-}" = sign-in ]; then
 fi
 
 # The checks' stop after sign-in asks nothing, so it needs no terminal.
-if [ "${HANDS_ON_STOP_AT:-}" != copy ] && ! { : </dev/tty; } 2>/dev/null; then
+if [ "${HANDS_ON_STOP_AT:-}" != copy ] && ! { : <"$TTY"; } 2>/dev/null; then
   fail 'the next steps ask you questions, and this was not started from a terminal.' \
     'Open a terminal, paste the command there, and press Enter.'
 fi
+
+# Opens a page in the browser, where there is one; the page's address is shown too, for when there is none.
+open_page() {
+  case "$(uname -s)" in
+    Darwin) open "$1" >/dev/null 2>&1 || : ;;
+    *) if command -v xdg-open >/dev/null 2>&1; then xdg-open "$1" >/dev/null 2>&1 || :; fi ;;
+  esac
+}
 
 # --- 6. Signing in to GitHub ----------------------------------------------------------------------------------
 next 'Signing in to GitHub'
 if gh auth status >/dev/null 2>&1; then
   say 'You are already signed in to GitHub.'
 else
-  say 'gh shows a one-time code. Press Enter to open GitHub in your browser, sign in (or make a free account),'
-  say 'type the code there, and press Authorize. Then come back here.'
-  gh auth login --hostname github.com --git-protocol https --web </dev/tty ||
-    fail 'signing in to GitHub did not finish.' 'Run this again and finish the sign-in in the browser.'
+  say "GitHub's sign-in page opens in your browser. Sign in (or make a free account), type the one-time code shown"
+  say 'below, and press Authorize. This carries on by itself once you have.'
+  while :; do
+    open_page https://github.com/login/device
+    # With no input gh looks for the approval at once; from the terminal it would first wait for Enter, and miss an
+    # approval made from the link (shyden-labs/hands-on#123). The workflow scope is the one its own question adds.
+    if gh auth login --hostname github.com --git-protocol https --web --scopes workflow </dev/null; then break; fi
+    say ''
+    say 'Signing in to GitHub did not finish.'
+    printf 'Try again with a new code? (Y/n) '
+    answer=''
+    read -r answer <"$TTY" || answer=n
+    case "$answer" in
+      [Nn]*) fail 'signing in to GitHub did not finish.' 'Run this again and finish the sign-in in the browser.' ;;
+    esac
+  done
 fi
 # git uses that sign-in for GitHub (gh auth setup-git), even where git already has a password helper, which gh's own
 # login leaves alone: on a Mac that left the setup stuck at git's password prompt (shyden-labs/hands-on#86).
@@ -338,7 +360,7 @@ next 'Setting up your copy (it asks a few questions)'
 cd "$COPY"
 # npm's own lines (what it added, a notice to upgrade it) show only when it fails, as its reason (shyden-labs/hands-on#88).
 out="$(npm ci --ignore-scripts --no-audit --no-fund --loglevel=error --no-update-notifier 2>&1)" || { printf '%s\n' "$out"; fail 'the parts Hands-On needs could not be installed.' "$AGAIN"; }
-npm run --silent --no-update-notifier setup </dev/tty || fail 'the setup did not finish.' 'Read the message just above, put that right, then run this again.'
+npm run --silent --no-update-notifier setup <"$TTY" || fail 'the setup did not finish.' 'Read the message just above, put that right, then run this again.'
 
 # --- 9. Done --------------------------------------------------------------------------------------------------
 next 'Finished'

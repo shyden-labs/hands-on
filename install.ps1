@@ -176,6 +176,11 @@ function Add-HandsOnPath {
     Write-HandsOnLine "Found: node $(& node --version), npm $(& $npm --version), $((& gh --version) | Select-Object -First 1), $(& git --version)."
 }
 
+# Opens a page in the browser; the page's address is shown too, for when none opens.
+function Open-HandsOnPage([string]$Url) {
+    try { Start-Process $Url } catch { Write-HandsOnLine "Open $Url in your browser." }
+}
+
 function Connect-HandsOnGitHub {
     Write-HandsOnStep 'Signing in to GitHub'
     & gh auth status *> $null
@@ -183,10 +188,21 @@ function Connect-HandsOnGitHub {
         Write-HandsOnLine 'You are already signed in to GitHub.'
     }
     else {
-        Write-HandsOnLine 'gh shows a one-time code. Press Enter to open GitHub in your browser, sign in (or make a free account),'
-        Write-HandsOnLine 'type the code there, and press Authorize. Then come back here.'
-        Invoke-HandsOnChecked 'signing in to GitHub did not finish.' 'Run this again and finish the sign-in in the browser.' {
-            & gh auth login --hostname github.com --git-protocol https --web
+        Write-HandsOnLine "GitHub's sign-in page opens in your browser. Sign in (or make a free account), type the one-time code shown"
+        Write-HandsOnLine 'below, and press Authorize. This carries on by itself once you have.'
+        while ($true) {
+            Open-HandsOnPage 'https://github.com/login/device'
+            # With no input gh looks for the approval at once; from the keyboard it would first wait for Enter, and miss
+            # an approval made from the link (shyden-labs/hands-on#123). The workflow scope is the one its own question adds.
+            $null | & gh auth login --hostname github.com --git-protocol https --web --scopes workflow
+            if ($LASTEXITCODE -eq 0) { break }
+            Write-HandsOnLine ''
+            Write-HandsOnLine 'Signing in to GitHub did not finish.'
+            [Console]::Out.Write('Try again with a new code? (Y/n) ')
+            $answer = [Console]::In.ReadLine()
+            if ($null -eq $answer -or $answer -match '^\s*[Nn]') {
+                Exit-HandsOn 'signing in to GitHub did not finish.' 'Run this again and finish the sign-in in the browser.'
+            }
         }
     }
     # git uses that sign-in for GitHub (gh auth setup-git), even where git already has a password helper, which gh's
