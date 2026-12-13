@@ -94,7 +94,8 @@ function misses(): Entry[] {
 
 /**
  * How the player plays (shyden-labs/hands-on#41): 26 days each busier than the last (a personal best broken on each
- * after the first), then 500 runs of 10 right in a row, each ended by a miss (the top combo reached 500 times).
+ * after the first), then 500 runs of 10 right in a row, each ended by a miss (the top combo reached 500 times), then
+ * one day in 30 projects.
  */
 function playStyle(): Entry[] {
   const log: Entry[] = [];
@@ -104,6 +105,8 @@ function playStyle(): Entry[] {
     for (let i = 0; i < 10; i++) log.push(code({ at: `${at}${String(i).padStart(2, '0')}` }));
     log.push(code({ at: `${at}30`, ok: false }));
   }
+  // A day in 30 projects: the top of projects in one day and in one week (shyden-labs/hands-on#40).
+  for (let p = 0; p < 30; p++) log.push(code({ at: `${date(60)}T10:${String(p).padStart(2, '0')}`, project: `busy${p}` }));
   return log;
 }
 
@@ -191,7 +194,7 @@ export const HISTORIES: Record<string, { build: () => Entry[]; share: Share }> =
   },
   playStyle: {
     build: playStyle,
-    share: tallies('topCombos', 'bests'),
+    share: tallies('topCombos', 'bests', 'projDay', 'projWeek'),
   },
   misses: {
     build: misses,

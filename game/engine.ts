@@ -178,6 +178,8 @@ export function progress(log: Entry[], held: Held = {}) {
     keptClaude: 0,
     topCombos: 0,
     bests: 0,
+    projDay: 0,
+    projWeek: 0,
     actions: 0,
     languages: 0,
     projects: 0,
@@ -222,6 +224,10 @@ export function progress(log: Entry[], held: Held = {}) {
   let today = 0;
   // The best day before today began, and the day a best was last broken, for the personal-best medals.
   let bestBefore = 0;
+  // The projects with a right answer today and this week, and the Monday this week began on.
+  let projectsToday = new Set<string>();
+  let projectsThisWeek = new Set<string>();
+  let weekOf = Number.NaN;
   let beatOn = '';
   let missed = false;
   let missDay = '';
@@ -320,6 +326,7 @@ export function progress(log: Entry[], held: Held = {}) {
   const startDay = (day: string, facts: Facts) => {
     if (day === lastDay) return;
     bestBefore = m.bestDay;
+    projectsToday = new Set();
     const date = new Date(`${day}T00:00Z`);
     m.days++;
     mixToday = new Set();
@@ -345,6 +352,15 @@ export function progress(log: Entry[], held: Held = {}) {
     const n = dayNo(day);
     const weekday = weekdayOf(n);
     m.bestDay = Math.max(m.bestDay, ++today);
+    const monday = n - ((weekday + 6) % 7);
+    if (monday !== weekOf) {
+      weekOf = monday;
+      projectsThisWeek = new Set();
+    }
+    projectsToday.add(e.project);
+    projectsThisWeek.add(e.project);
+    m.projDay = Math.max(m.projDay, projectsToday.size);
+    m.projWeek = Math.max(m.projWeek, projectsThisWeek.size);
     if (bestBefore > 0 && today > bestBefore && beatOn !== day) {
       m.bests++;
       beatOn = day;

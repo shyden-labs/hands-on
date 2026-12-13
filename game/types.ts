@@ -71,6 +71,9 @@ export interface Tally {
   topCombos: number;
   /** Days with more right answers than any day before them (shyden-labs/hands-on#41). */
   bests: number;
+  /** The most projects with a right answer in one day, and in one week from Monday to Sunday (shyden-labs/hands-on#40). */
+  projDay: number;
+  projWeek: number;
   actions: number;
   languages: number;
   projects: number;
