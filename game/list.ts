@@ -520,6 +520,8 @@ const GOALS = {
   badges: [1, 3, 5, 7, 10, 13, 15, 17, 18, 20, 23, 25, 28, 30, 32],
   combo: [1, 2, 3, 5, 10, 15, 20, 25, 30, 40, 50, 60, 75, 90, 100, 125, 150, 175, 200, 250, 300, 350, 400, 450, 500],
   // One best broken a day at most, each needing a busier day than any before: 25 is a day of 26 right or more.
+  projday: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
+  projweek: [2, 3, 4, 5, 6, 8, 10, 12, 14, 16, 18, 20, 22, 25, 30],
   bests: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25],
   daily: [2, 3, 5, 7, 10, 14, 21, 30, 50, 75, 100, 150, 200, 250, 365, 400, 450, 500, 550, 600, 700, 750, 800, 900, 1000],
   active: [1, 3, 5, 10, 15, 25, 50, 75, 100, 150, 200, 250, 300, 365, 500, 600, 700, 750, 800, 900, 1000, 1250, 1500, 1750, 2000],
@@ -897,6 +899,24 @@ ladder(
   'Record',
 );
 ladder('Craft', 'Projects', 'projects', 'Projects', 'projects', (n) => `Write code in ${plural(n, 'project')}`, 'Project');
+ladder(
+  'Craft',
+  'Projects',
+  'projday',
+  'Projects in one day',
+  'projDay',
+  (n) => `Get one right in ${n} different projects in one day`,
+  'Juggler',
+);
+ladder(
+  'Craft',
+  'Projects',
+  'projweek',
+  'Projects in one week',
+  'projWeek',
+  (n) => `Get one right in ${n} different projects in one week, Monday to Sunday`,
+  'Portfolio',
+);
 
 ladder('Languages', 'Languages', 'languages', 'Languages used', 'languages', (n) => `Write in ${n} languages`, 'Language');
 ladder('Languages', 'Languages', 'langday', 'Languages in one day', 'langDay', (n) => `Write in ${n} languages in one day`, 'Switch');
