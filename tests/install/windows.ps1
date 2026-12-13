@@ -135,7 +135,8 @@ if args[:2] == ['auth', 'setup-git']:
     sys.exit(0)
 if args[:2] == ['auth', 'login']:
     # What gh reads: the friend's typing makes it wait for Enter; nothing makes it look for the approval at once.
-    typed = sys.stdin.readline().strip()
+    # Windows PowerShell 5.1 starts what it pipes with a byte-order mark: that is not typing.
+    typed = sys.stdin.buffer.readline().replace(b'\xef\xbb\xbf', b'').strip().decode('utf-8', 'replace')
     with open(r'$log', 'a') as log:
         log.write(' '.join(args) + ' input=' + ('typed ' + typed if typed else 'none') + '\n')
     # The first sign-in fails, as an expired code does; with the never file every one does.
