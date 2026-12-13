@@ -51,6 +51,8 @@ jobs:
           - { image: 'fedora:latest', via: root }
           - { image: 'archlinux:latest', via: root }
           - { image: 'alpine:latest', via: doas }
+          # Bazzite, a Fedora Atomic desktop (shyden-labs/hands-on#106): read-only system, no dnf for the friend.
+          - { image: 'ghcr.io/ublue-os/bazzite:stable', via: atomic }
     name: linux (${{ matrix.image }}, ${{ matrix.via }})
     steps:
       - uses: actions/checkout@v7.0.1
