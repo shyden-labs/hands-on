@@ -66,6 +66,8 @@ export async function agreeToChange(
     say: (line: string) => void;
     ask: (question: string) => Promise<string>;
     pause: (seconds: number) => Promise<void>;
+    /** The warning's sound, when the player has sound on. */
+    sound?: (() => Promise<void>) | undefined;
   },
   files: string[],
 ): Promise<boolean> {

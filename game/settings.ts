@@ -6,7 +6,7 @@ import { CHOICES, choose, NEEDED, needed, tellTheAi, type Menu, type Wizard } fr
 /** What changing the settings needs: the copy's files, the player's machine, a terminal and commands. */
 export type SettingsTools = Pick<
   Wizard,
-  'root' | 'home' | 'env' | 'read' | 'save' | 'write' | 'ask' | 'say' | 'run' | 'exists' | 'pause' | 'now'
+  'root' | 'home' | 'env' | 'read' | 'save' | 'write' | 'ask' | 'say' | 'run' | 'exists' | 'pause' | 'now' | 'playSound'
 >;
 
 interface Player {
