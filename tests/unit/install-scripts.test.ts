@@ -48,3 +48,36 @@ test.each(calls.map(({ text, before }) => [text.trim(), before]))('install.ps1 r
   expect(text.match(call)).toHaveLength(1);
   expect(limited.test(text) || limited.test(before)).toBe(true);
 });
+
+// install.sh makes the same kinds of calls, none of which may hang it silently either (shyden-labs/hands-on#198). A
+// message line (say, next) holds a call only inside $( ); quoted text and comments are words, not calls.
+const shTool = /(?<![\w/.$-])(?:node|npm|gh|git)(?= [-"'$\w{])/g;
+const shCalls = readFileSync('install.sh', 'utf8')
+  .split('\n')
+  .map((text) => {
+    const code = text
+      .replace(/^\s*#.*$/, '')
+      .replace(/'[^']*'/g, "''")
+      .replace(/command -v \S+/g, '');
+    return { text: text.trim(), code: /^\s*(?:say|next) /.test(code) ? (code.match(/\$\([^)]*\)/g) ?? []).join(' ') : code };
+  })
+  .filter(({ code }) => code.match(shTool));
+const shLimited = /\blimited '([^']+)' (\d+) (?:node|npm|gh|git)\b/g;
+
+test('install.sh has tool calls to check', () => {
+  expect(shCalls.length).toBeGreaterThan(0);
+});
+
+test.each(shCalls.map(({ text, code }) => [text, code]))('install.sh runs %s within a stated time limit', (_text, code) => {
+  expect(code.match(shTool)).toHaveLength(1);
+  expect(code.match(shLimited)).toHaveLength(1);
+});
+
+test("install.sh's limits are install.ps1's for the same calls", () => {
+  const windows = new Map(
+    [...readFileSync('install.ps1', 'utf8').matchAll(/Invoke-HandsOnLimited '([^']+)' (\d+)/g)].map(([, name, s]) => [name, s]),
+  );
+  const unix = [...readFileSync('install.sh', 'utf8').matchAll(/\blimited '([^']+)' (\d+)/g)].map(([, name, s]) => [name, s]);
+  expect(unix.length).toBeGreaterThan(0);
+  for (const [name, seconds] of unix) expect.soft(windows.get(name ?? ''), name).toBe(seconds);
+});
