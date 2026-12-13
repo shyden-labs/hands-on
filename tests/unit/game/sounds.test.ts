@@ -1,4 +1,4 @@
-// The sounds that draw the player to the warning and celebrate the finish (shyden-labs/hands-on#167, #168), chosen by
+// The sounds that draw the player to the warning and celebrate the finish (shyden-labs/hands-on#167, shyden-labs/hands-on#168), chosen by
 // Shyden on 2026-12-13 after hearing them: the warning 3 times (macOS Basso), the finish as fireworks (macOS Pop three
 // times, then Hero). A program cannot reach the computer's own speaker, so each system's sounds or the terminal bell.
 import { describe, expect, it } from 'vitest';

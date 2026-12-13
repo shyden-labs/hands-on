@@ -113,7 +113,9 @@ export async function changeSettings(tools: SettingsTools): Promise<boolean> {
   let backups: Backup[] = [];
   if (chosen.ai && chosen.ai !== before[1].ai) {
     const files = aiFiles(chosen.ai, tools);
-    if (files.length === 0 || (await agreeToChange(tools, files))) {
+    // Hands-On's own sound setting holds for the warning (shyden-labs/hands-on#167).
+    const sound = chosen.sound === false ? undefined : () => tools.playSound('warning');
+    if (files.length === 0 || (await agreeToChange({ ...tools, sound }, files))) {
       backups = backUp(tools, files);
       tellTheAi(tools, chosen.ai);
       if (chosen.ai === 'claude-code') {

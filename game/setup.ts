@@ -357,7 +357,8 @@ export async function setUp(wizard: Wizard): Promise<boolean> {
     [
       'Telling your AI to use Hands-On every session',
       async () => {
-        if (!agreed) agreed = await agreeToChange(wizard, files);
+        // Sound is on in a new setup: the player turns it off later in npm run settings (shyden-labs/hands-on#167).
+        if (!agreed) agreed = await agreeToChange({ ...wizard, sound: () => wizard.playSound('warning') }, files);
         if (!agreed) {
           say(LEFT_AS_IT_WAS);
           return SKIPPED;
