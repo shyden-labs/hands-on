@@ -22,6 +22,9 @@ $ProgressPreference = 'SilentlyContinue'
 
 $script:HandsOn = @{
     Template = 'shyden-labs/hands-on'
+    # The release this script is attached to, stamped by scripts/stamp-version.sh when the release is made; empty when
+    # it is run from the repository (shyden-labs/hands-on#156).
+    Version  = ''
     Tools    = Join-Path $HOME '.hands-on'
     Copy     = Join-Path $HOME 'hands-on'
     Again    = 'Check the internet connection, then run this again.'
@@ -346,10 +349,14 @@ function Show-HandsOnFinish {
 
 function Install-HandsOn {
     Write-HandsOnStep 'Getting ready'
+    if ($script:HandsOn.Version) { Write-HandsOnLine "This is Hands-On $($script:HandsOn.Version)." } else { Write-HandsOnLine 'This is Hands-On from outside a release.' }
     Write-HandsOnLine "This installs Hands-On. It puts Node, GitHub's gh tool and git in the folder .hands-on in your home"
     Write-HandsOnLine 'folder, signs you in to GitHub, and makes your own copy in hands-on.'
     Write-HandsOnLine 'Hands-On is a pre-release, so there may be bugs. Please report any, with screenshots or a video, at'
-    Write-HandsOnLine 'https://github.com/shyden-labs/hands-on/issues/new?template=bug.yml'
+    # The bug form, with the version and the system filled in (only the form's text fields take a value from the link).
+    $bug = 'https://github.com/shyden-labs/hands-on/issues/new?template=bug.yml'
+    if ($script:HandsOn.Version) { $bug += "&version=$($script:HandsOn.Version)" }
+    Write-HandsOnLine "$bug&system-version=Windows"
     $copy = $script:HandsOn.Copy
     if ((Test-Path $copy) -and -not (Test-Path (Join-Path $copy '.git'))) {
         Exit-HandsOn "$copy already exists and is not a copy of Hands-On, so nothing was put in it." 'Move or rename that folder, then run this again.'

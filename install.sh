@@ -17,6 +17,15 @@ set -eu
 
 NODE_VERSION=26.15.0
 TEMPLATE=shyden-labs/hands-on
+# The release this script is attached to, stamped by scripts/stamp-version.sh when the release is made; empty when it
+# is run from the repository (shyden-labs/hands-on#156).
+VERSION=''
+# The bug form, with the version and the system filled in (only the form's text fields take a value from the link).
+case "$(uname -s)" in
+  Darwin) SYSTEM=macOS ;;
+  *) SYSTEM=Linux ;;
+esac
+BUG="https://github.com/shyden-labs/hands-on/issues/new?template=bug.yml${VERSION:+&version=$VERSION}&system-version=$SYSTEM"
 TOOLS="$HOME/.hands-on"
 COPY="$HOME/hands-on"
 STEPS=9
@@ -143,10 +152,11 @@ as_admin() {
 
 # --- 1. What will happen --------------------------------------------------------------------------------------
 next 'Getting ready'
+if [ -n "$VERSION" ]; then say "This is Hands-On $VERSION."; else say 'This is Hands-On from outside a release.'; fi
 say 'This installs Hands-On. It puts Node and GitHub'"'"'s gh tool in the folder .hands-on in your home folder,'
 say 'installs git if this computer has none, signs you in to GitHub, and makes your own copy in hands-on.'
 say 'Hands-On is a pre-release, so there may be bugs. Please report any, with screenshots or a video, at'
-say 'https://github.com/shyden-labs/hands-on/issues/new?template=bug.yml'
+say "$BUG"
 if [ -e "$COPY" ] && [ ! -d "$COPY/.git" ]; then
   fail "$COPY already exists and is not a copy of Hands-On, so nothing was put in it." \
     'Move or rename that folder, then run this again.'
