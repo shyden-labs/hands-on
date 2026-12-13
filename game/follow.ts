@@ -134,14 +134,16 @@ export function bringUp(tools: InstallTools): boolean {
     const branch = `update/${version}`;
     const url = () => run('gh', ['pr', 'view', branch, '--json', 'url', '--jq', '.url']).trim();
     // A copy never set up has no ruleset and no auto-merge yet, so nothing protects its main: the update merges now.
+    // Read from the REST API: gh repo view has no field for it (shyden-labs/hands-on#161).
     const merge = () =>
-      run('gh', ['repo', 'view', '--json', 'autoMergeAllowed', '--jq', '.autoMergeAllowed']).trim() === 'true'
-        ? ['--auto', '--squash']
-        : ['--squash'];
-    if (openUpdate(tools, version, merge) === 'closed') {
+      run('gh', ['api', 'repos/{owner}/{repo}', '--jq', '.allow_auto_merge']).trim() === 'true' ? ['--auto', '--squash'] : ['--squash'];
+    const opening = openUpdate(tools, version, merge);
+    if (opening === 'closed') {
       say(closed(url()));
       return false;
     }
+    // An earlier run may have opened it and stopped before setting it to merge: setting it again changes nothing else.
+    if (opening === 'open') run('gh', ['pr', 'merge', branch, ...merge()]);
     // Back on main at once, so a run that stops while it waits leaves the copy as it found it.
     run('git', ['switch', 'main']);
     const looks = Math.ceil((Number(env['HANDS_ON_UPDATE_WAIT']) || WAIT_SECONDS) / POLL_SECONDS);
