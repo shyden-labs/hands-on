@@ -250,26 +250,28 @@ sys.exit(subprocess.call([r'$real'] + args))
     & git -C $copy push -q --set-upstream origin main 2>$null
     Set-Content (Join-Path $copy 'choices.json') '{"ai":"claude-code"}'
     $bringer = Join-Path $env:RUNNER_TEMP 'bring-gh.py'
+    # Each line it answers is one the real gh was measured to accept, 2026-12-13 (shyden-labs/hands-on#161): a field
+    # gh does not have fails here as it fails for a player, by going to the real gh.
     Set-Content $bringer @"
 import os, subprocess, sys
 args = sys.argv[1:]
+line = ' '.join(args)
 with open(r'$calls', 'a') as calls:
-    calls.write('gh ' + ' '.join(args) + '\n')
-if args[:2] in (['auth', 'status'], ['auth', 'setup-git'], ['pr', 'create'], ['pr', 'merge']):
+    calls.write('gh ' + line + '\n')
+answers = {
+    'release view --repo shyden-labs/hands-on --json tagName --jq .tagName': 'v0.4.0',
+    'release view --json tagName --jq .tagName': 'v0.4.0' if os.path.exists(r'$newest') else 'v0.1.0',
+    'pr list --head update/v0.4.0 --state all --json state': '[]',
+    'api repos/{owner}/{repo} --jq .allow_auto_merge': 'true',
+    'pr merge update/v0.4.0 --auto --squash': '',
+    'pr view update/v0.4.0 --json url --jq .url': 'https://github.com/friend/hands-on/pull/1',
+}
+if args[:2] in (['auth', 'status'], ['auth', 'setup-git']) or line.startswith('pr create --head update/v0.4.0 --title chore: update to v0.4.0 (Refs shyden-labs/hands-on#66) --body '):
     sys.exit(0)
-if args[:2] == ['release', 'view']:
-    print('v0.4.0' if args[2:3] == ['--repo'] or os.path.exists(r'$newest') else 'v0.1.0')
+if line in answers:
+    print(answers[line])
     sys.exit(0)
-if args[:2] == ['pr', 'list']:
-    print('[]')
-    sys.exit(0)
-if args[:2] == ['repo', 'view']:
-    print('true')
-    sys.exit(0)
-if args[:2] == ['pr', 'view']:
-    if args[4:5] == ['url']:
-        print('https://github.com/friend/hands-on/pull/1')
-        sys.exit(0)
+if line == 'pr view update/v0.4.0 --json state --jq .state':
     if os.path.exists(r'$stuck') or not os.path.exists(r'$looked'):
         open(r'$looked', 'w').close()
         print('OPEN')

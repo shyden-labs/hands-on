@@ -264,17 +264,22 @@ printf '{"ai":"claude-code"}\n' >"$copy/choices.json"
 # The checks read the copy as this script's user, which may not own it: git refuses that unless told it is safe.
 look() { git -c safe.directory="$copy" -C "$copy" "$@"; }
 mv "$bin/gh" "$bin/gh.real"
+# Each line it answers is one the real gh was measured to accept, 2026-12-13 (shyden-labs/hands-on#161): a field
+# gh does not have fails here as it fails for a player, by going to the real gh.
 cat >"$bin/gh" <<EOF
 #!/bin/sh
 echo "gh \$*" >>$tmp/gh.log
-case "\$1 \$2" in
-  'auth status' | 'auth setup-git' | 'pr create' | 'pr merge') exit 0 ;;
-  'release view')
-    if [ "\$3" = --repo ] || [ -e $tmp/copy-newest ]; then echo v0.4.0; else echo v0.1.0; fi ;;
-  'pr list') echo '[]' ;;
-  'repo view') echo true ;;
-  'pr view')
-    if [ "\$5" = url ]; then echo https://github.com/friend/hands-on/pull/1; exit 0; fi
+case "\$*" in
+  'auth status'* | 'auth setup-git'*) exit 0 ;;
+  'release view --repo shyden-labs/hands-on --json tagName --jq .tagName') echo v0.4.0 ;;
+  'release view --json tagName --jq .tagName')
+    if [ -e $tmp/copy-newest ]; then echo v0.4.0; else echo v0.1.0; fi ;;
+  'pr list --head update/v0.4.0 --state all --json state') echo '[]' ;;
+  'api repos/{owner}/{repo} --jq .allow_auto_merge') echo true ;;
+  'pr create --head update/v0.4.0 --title chore: update to v0.4.0 (Refs shyden-labs/hands-on#66) --body '*) exit 0 ;;
+  'pr merge update/v0.4.0 --auto --squash') exit 0 ;;
+  'pr view update/v0.4.0 --json url --jq .url') echo https://github.com/friend/hands-on/pull/1 ;;
+  'pr view update/v0.4.0 --json state --jq .state')
     if [ -e $tmp/never-merges ] || [ ! -e $tmp/looked ]; then : >$tmp/looked; echo OPEN; exit 0; fi
     git --git-dir=$origin update-ref refs/heads/main refs/heads/update/v0.4.0
     echo MERGED ;;
