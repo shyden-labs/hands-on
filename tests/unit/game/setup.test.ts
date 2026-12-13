@@ -480,6 +480,21 @@ describe('running setup again on a copy set up before (shyden-labs/hands-on#208)
     expect(JSON.parse(run.files['choices.json'] ?? '{}')).toEqual({ ...older, sound: true });
   });
 
+  it('asks again when a saved file cannot be read as answers, rather than stopping', async () => {
+    const run = copy({ outside: { [SAVED_PLAYER]: '{ not json', [SAVED_CHOICES]: '["codex"]' } });
+    expect(await run.done).toBe(true);
+    expect(run.asked).toContain(NAME_QUESTION);
+    expect(run.asked.filter((q) => AI_QUESTION.test(q))).toHaveLength(1);
+    expect(run.said).not.toContain(KEPT);
+  });
+
+  it('asks again for a saved answer that is empty', async () => {
+    const run = copy({ outside: { [SAVED_PLAYER]: JSON.stringify({ name: '  ' }), [SAVED_CHOICES]: 'null' } });
+    expect(await run.done).toBe(true);
+    expect(run.asked).toContain(NAME_QUESTION);
+    expect(JSON.parse(run.files['player.json'] ?? '{}')).toMatchObject({ name: 'Ada' });
+  });
+
   it('asks everything on a copy never set up, and says nothing was kept', async () => {
     const run = copy();
     expect(await run.done).toBe(true);
