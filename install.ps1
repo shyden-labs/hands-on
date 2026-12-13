@@ -260,6 +260,8 @@ function Install-HandsOn {
     Write-HandsOnStep 'Getting ready'
     Write-HandsOnLine "This installs Hands-On. It puts Node, GitHub's gh tool and git in the folder .hands-on in your home"
     Write-HandsOnLine 'folder, signs you in to GitHub, and makes your own copy in hands-on.'
+    Write-HandsOnLine 'Hands-On is a pre-release, so there may be bugs. Please report any, with screenshots or a video, at'
+    Write-HandsOnLine 'https://github.com/shyden-labs/hands-on/issues/new?template=bug.yml'
     $copy = $script:HandsOn.Copy
     if ((Test-Path $copy) -and -not (Test-Path (Join-Path $copy '.git'))) {
         Exit-HandsOn "$copy already exists and is not a copy of Hands-On, so nothing was put in it." 'Move or rename that folder, then run this again.'
@@ -301,6 +303,9 @@ function Install-HandsOn {
         Write-HandsOnLine "Hands-On is ready, in $copy. Open a new window so it finds Node, gh and git, then start your coding AI"
         Write-HandsOnLine 'in your project: it asks how hands-on you want to be at the start of every session.'
     }
+    Write-HandsOnLine ''
+    Write-HandsOnLine 'This is a pre-release: if something goes wrong, please report it, with screenshots or a video, at'
+    Write-HandsOnLine 'https://github.com/shyden-labs/hands-on/issues/new?template=bug.yml'
 }
 
 Install-HandsOn

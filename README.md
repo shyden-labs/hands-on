@@ -6,6 +6,9 @@
 
 **Project progress:** [what is done and what is left](https://claude.ai/artifact/VvJuSZPH4y4Wxtcp5Y5efi)
 
+> **Pre-release.** Hands-On is still being built, so there may be bugs. Please
+> [report any bug](https://github.com/shyden-labs/hands-on/issues/new?template=bug.yml), with screenshots or a video: drag them into the form.
+
 A game for keeping your hands on the code while an AI does the engineering. At each real change in a real
 project, you type the piece that makes it work. Right answers earn XP, medals and a daily streak, and the
 pieces grow as you do: from copying three lines to writing a whole feature from its requirement.
