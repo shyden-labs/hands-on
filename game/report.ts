@@ -8,6 +8,35 @@ export interface Agent {
 
 /** The bug form's link, with the version, the system and the browser filled in where they can be told. */
 export function reportLink(version: string, agent: Agent): string {
-  // Not written yet: its tests come first.
-  return [version, agent.userAgent].join('').slice(0, 0);
+  const form = 'https://github.com/shyden-labs/hands-on/issues/new?template=bug.yml';
+  const ua = agent.userAgent;
+  // iPhones and iPads say "like Mac OS X", and Android says Linux, so those are looked for first.
+  const systems: [RegExp, string][] = [
+    [/iPhone|iPad|iPod/, 'iOS'],
+    [/Android/, 'Android'],
+    [/CrOS/, 'ChromeOS'],
+    [/Windows/, 'Windows'],
+    [/Macintosh|Mac OS X/, 'macOS'],
+    [/Linux/, 'Linux'],
+  ];
+  const system = systems.find(([pattern]) => pattern.test(ua))?.[1] ?? '';
+  // A Chromium browser names itself among its brands; the others only in the user agent.
+  const named = (agent.brands ?? []).filter(({ brand }) => !/Not.?A.?Brand/i.test(brand));
+  const brand = named.find(({ brand }) => brand !== 'Chromium') ?? named[0];
+  const fromAgent = (
+    [
+      [/Edg\/(\d+)/, 'Edge'],
+      [/Firefox\/(\d+)/, 'Firefox'],
+      [/Chrome\/(\d+)/, 'Chrome'],
+      [/Version\/([\d.]+).*Safari/, 'Safari'],
+    ] as const
+  )
+    .map(([pattern, name]) => {
+      const found = pattern.exec(ua);
+      return found ? `${name} ${found[1] ?? ''}` : '';
+    })
+    .find(Boolean);
+  const browser = brand ? `${brand.brand.replace(/^(Google|Microsoft) /, '')} ${brand.version}` : (fromAgent ?? '');
+  const fields = Object.entries({ version, 'system-version': system, browser }).filter(([, value]) => value);
+  return [form, ...fields.map(([id, value]) => `${id}=${encodeURIComponent(value)}`)].join('&');
 }

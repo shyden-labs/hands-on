@@ -157,6 +157,8 @@ export function record(to: {
     name,
     // Where the page saves what its owner changes. A page built anywhere else cannot be edited.
     repo: to.repo ?? '',
+    // The Hands-On version it runs, shown beside the bug link and sent with a report (shyden-labs/hands-on#154).
+    version: to.version ?? '',
   }).replaceAll('<', String.raw`\u003c`);
   const picture = existsSync(at('photo.jpg')) ? `data:image/jpeg;base64,${readFileSync(at('photo.jpg')).toString('base64')}` : undefined;
   const photo = picture
