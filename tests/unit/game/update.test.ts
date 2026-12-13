@@ -71,6 +71,13 @@ describe('npm run update', () => {
     expect(said).toEqual(['This is the original, not a copy of it.']);
   });
 
+  it('refuses a newest release that is not a version', () => {
+    const { worked, ran, said } = copy({ 'gh release view --repo': 'main\n' });
+    expect(worked).toBe(false);
+    expect(said.at(-1)).toBe('The newest release, main, is not a version.');
+    expect(ran.join('\n')).not.toContain('gh pr create');
+  });
+
   it('stops without reinstalling when the update does not merge', () => {
     const { worked, ran } = copy({ 'gh pr view 7 --json state': 'CLOSED\n' });
     expect(worked).toBe(false);
