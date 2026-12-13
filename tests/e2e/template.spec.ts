@@ -1,27 +1,22 @@
 /// <reference lib="dom" />
-// "Use this template" is a clear, solid button in the page accent (shyden-labs/hands-on#69), and the one install
-// command comes first, as the main way to make your own (shyden-labs/hands-on#75).
+// Make your own has one button, "Get started", leading to the one install command (shyden-labs/hands-on#112; Shyden,
+// 2026-12-13: "Pick 1 and remove the other"): a clear, solid button in the page accent (shyden-labs/hands-on#69).
 import { contrast, expect, test, WIDTHS } from './player.ts';
 
-test('the install command, then "Use this template": solid accent buttons, readable in light and dark, clear of the text, with a focus ring', async ({
+test('one button, "Get started", to the install: solid accent, readable in light and dark, clear of the text, with a focus ring', async ({
   player,
 }) => {
-  const install = player.locator('#make').getByRole('link', { name: 'Install with one command' });
-  const button = player.locator('#make').getByRole('link', { name: 'Use this template' });
-  await expect(install).toHaveAttribute('href', 'https://github.com/shyden-labs/hands-on/blob/main/docs/install.md');
-  await expect(button).toHaveAttribute('href', 'https://github.com/shyden-labs/hands-on/generate');
-  const [first] = await player.locator('#make a.cta').evaluateAll((links) => links.map((a) => a.textContent.trim()));
-  expect(first, 'the install command is the main action').toBe('Install with one command');
+  const button = player.locator('#make').getByRole('link', { name: 'Get started' });
+  await expect(button).toHaveAttribute('href', 'https://github.com/shyden-labs/hands-on/blob/main/docs/install.md');
+  await expect(player.locator('#make a.cta'), 'one button, and no second choice').toHaveCount(1);
+  await expect(player.getByRole('link', { name: 'Use this template' })).toHaveCount(0);
   for (const width of WIDTHS)
     for (const colorScheme of ['light', 'dark'] as const)
       await test.step(`${width} pixels wide, ${colorScheme}`, async () => {
         await player.setViewportSize({ width, height: 900 });
         await player.emulateMedia({ colorScheme });
         await player.reload();
-        for (const [name, link] of [
-          ['install', install],
-          ['template', button],
-        ] as const) {
+        for (const [name, link] of [['Get started', button]] as const) {
           await expect(link).toBeVisible();
           const look = await link.evaluate((el) => {
             const read = (colour: string) => {
