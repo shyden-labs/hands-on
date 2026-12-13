@@ -70,7 +70,8 @@ function openUpdate(tools: Tools, version: string, merge: () => string[]): { ope
   // A run that pushed the branch but stopped before opening its pull request left it ready: it is opened as it is.
   let head = pushedHead(run, branch);
   if (!head) {
-    run('git', ['switch', '--create', branch]);
+    // Afresh: an earlier run that stopped before its push may have left a branch of this name here (shyden-labs/hands-on#160).
+    run('git', ['switch', '--force-create', branch]);
     takeVersion(tools, version);
     run('git', ['commit', '--message', title(version)]);
     run('git', ['push', 'origin', branch]);
@@ -141,6 +142,9 @@ export function afterMerge({ say, run }: Pick<Tools, 'say' | 'run'>, message: st
 /** What the install needs to bring a copy made earlier up to the newest release (shyden-labs/hands-on#138). */
 export type InstallTools = Tools & { env: Record<string, string | undefined>; wait: (seconds: number) => void };
 
+/** The branch the copy is on. */
+const branchOf = (run: Tools['run']) => run('git', ['rev-parse', '--abbrev-ref', 'HEAD']).trim();
+
 /** How often the install looks at the update while it waits, and how long it waits by default, in seconds. */
 const POLL_SECONDS = 10;
 const WAIT_SECONDS = 15 * 60;
@@ -166,6 +170,8 @@ export function bringUp(tools: InstallTools): boolean {
       return false;
     }
     say(`${mine ? `Your copy is on ${mine}` : 'Your copy has no release yet'}; the newest is ${version}. Updating it first.`);
+    // An earlier run that stopped may have left the copy on its update branch (shyden-labs/hands-on#160).
+    if (branchOf(run) !== 'main') run('git', ['switch', 'main']);
     // The copy on this computer may be behind the one on GitHub, which the update is made from.
     run('git', ['pull', '--ff-only']);
     const branch = `update/${version}`;
@@ -202,6 +208,12 @@ export function bringUp(tools: InstallTools): boolean {
     say(`Your copy is now on ${version}.`);
     return true;
   } catch (error) {
+    // Back on main, so running the install again carries on (shyden-labs/hands-on#160); the first failure is the one said.
+    try {
+      if (branchOf(run) !== 'main') run('git', ['switch', 'main']);
+    } catch {
+      // The reason that matters is the step that failed, said below.
+    }
     say((error as Error).message.trim());
     return false;
   }
