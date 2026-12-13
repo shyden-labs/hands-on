@@ -58,6 +58,13 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
+      # Its own step, named and bounded: a slow registry shows as this download, never as the install test
+      # (shyden-labs/hands-on#149; Bazzite's image is 4.48 GB, too big for GitHub's 10 GB cache).
+      - name: Download the image ${{ matrix.image }}
+        timeout-minutes: 10
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: docker pull "$IMAGE"
       - name: From scratch in a clean container
         env:
           IMAGE: ${{ matrix.image }}
