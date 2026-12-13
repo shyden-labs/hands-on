@@ -159,6 +159,11 @@ cat >"$bin/gh" <<EOF
 case "\$1 \$2" in
   'auth status') exit 1 ;;
   'auth setup-git') exit 0 ;;
+  # The copy's page (GitHub REST API, GET /repos/{owner}/{repo}/pages); with $tmp/no-pages, none can be read.
+  'api repos/{owner}/{repo}/pages')
+    if [ -e $tmp/no-pages ]; then exit 1; fi
+    echo https://friend.github.io/hands-on/
+    exit 0 ;;
   'auth login')
     # What gh reads: the terminal makes it wait for Enter; nothing (no input) makes it look for the approval at once.
     if read -r typed; then input="typed \$typed"; else input=none; fi
@@ -193,6 +198,28 @@ if as_friend "HANDS_ON_TTY='$tmp/no' HANDS_ON_STOP_AT=copy sh '$tmp/install.sh'"
 fi
 grep -q 'signing in to GitHub did not finish' "$tmp/refused.txt" || fail "saying no did not stop with the reason: $(cat "$tmp/refused.txt")"
 [ "$(grep -c . "$tmp/login.log")" = 1 ] || fail "after no it signed in again: $(cat "$tmp/login.log")"
+
+# The finish line (shyden-labs/hands-on#137; Shyden, 2026-12-13: "make it celebratory", "better spacing", design D):
+# a boxed banner, carry on as normal, the command that starts the AI, the page's own address, short spaced lines.
+# HANDS_ON_ONLY=finish runs to the end of step 5, then only the ending, over a stand-in copy set up for Claude Code.
+copy="$home/hands-on"
+mkdir -p "$copy"
+cp -R "${SRC:-/src}/game" "${SRC:-/src}/start.mjs" "$copy/"
+printf '{"ai":"claude-code"}\n' >"$copy/choices.json"
+[ "$user" = root ] || chown -R "$user" "$copy"
+as_friend "HANDS_ON_ONLY=finish sh '$tmp/install.sh'" >"$tmp/finish.txt" 2>&1 || fail "the ending failed: $(cat "$tmp/finish.txt")"
+for want in '+=====' "YOU'RE ALL SET!" 'Keep working on your own projects as normal' '       claude' \
+  '       https://friend.github.io/hands-on/' "you're on your way!" 'https://github.com/shyden-labs/hands-on/issues/new?template=bug.yml'; do
+  grep -qF -- "$want" "$tmp/finish.txt" || fail "the ending does not show $want: $(cat "$tmp/finish.txt")"
+done
+ending="$(sed -n '/+=====/,$p' "$tmp/finish.txt")"
+[ -z "$(printf '%s\n' "$ending" | awk 'length > 80')" ] || fail "a line of the ending is wider than 80 columns: $ending"
+[ "$(printf '%s\n' "$ending" | grep -c '^$')" -ge 6 ] || fail "the ending's blocks are not spaced apart: $ending"
+# A page whose address cannot be read is pointed to, and the ending still finishes.
+: >"$tmp/no-pages"
+as_friend "HANDS_ON_ONLY=finish sh '$tmp/install.sh'" >"$tmp/nopage.txt" 2>&1 || fail "the ending failed without the page: $(cat "$tmp/nopage.txt")"
+grep -qF 'Settings, Pages' "$tmp/nopage.txt" || fail "without the page's address it did not say where to find it: $(cat "$tmp/nopage.txt")"
+rm -r "$copy" "$tmp/no-pages"
 rm "$bin/gh" "$bin/open" "$bin/xdg-open" "$tmp/never"
 mv "$bin/gh.real" "$bin/gh"
 if [ "$via" = atomic ]; then

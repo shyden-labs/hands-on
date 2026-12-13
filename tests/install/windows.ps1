@@ -125,6 +125,7 @@ try {
     $log = Join-Path $env:RUNNER_TEMP 'login.log'
     $tried = Join-Path $env:RUNNER_TEMP 'tried'
     $never = Join-Path $env:RUNNER_TEMP 'never'
+    $nopages = Join-Path $env:RUNNER_TEMP 'no-pages'
     $fake = Join-Path $env:RUNNER_TEMP 'fake-gh.py'
     Set-Content $fake @"
 import os, subprocess, sys
@@ -132,6 +133,12 @@ args = sys.argv[1:]
 if args[:2] == ['auth', 'status']:
     sys.exit(1)
 if args[:2] == ['auth', 'setup-git']:
+    sys.exit(0)
+# The copy's page (GitHub REST API, GET /repos/{owner}/{repo}/pages); with the no-pages file, none can be read.
+if args[:2] == ['api', 'repos/{owner}/{repo}/pages']:
+    if os.path.exists(r'$nopages'):
+        sys.exit(1)
+    print('https://friend.github.io/hands-on/')
     sys.exit(0)
 if args[:2] == ['auth', 'login']:
     # What gh reads: the friend's typing makes it wait for Enter; nothing makes it look for the approval at once.
@@ -169,6 +176,34 @@ sys.exit(subprocess.call([r'$real'] + args))
     if ($refused.Code -eq 0) { Exit-Proof "it carried on after the friend said no to trying again: $($refused.Text)" }
     if ($refused.Text -notmatch 'signing in to GitHub did not finish') { Exit-Proof "saying no did not stop with the reason: $($refused.Text)" }
     if (@(Get-Content $log).Count -ne 1) { Exit-Proof "after no it signed in again: $((Get-Content $log) -join ' | ')" }
+
+    # The finish line (shyden-labs/hands-on#137; Shyden, 2026-12-13: "make it celebratory", "better spacing", design D):
+    # a boxed banner, carry on as normal, the command that starts the AI, the page's own address, short spaced lines.
+    # HANDS_ON_ONLY=finish runs to the end of step 5, then only the ending, over a stand-in copy set up for Claude Code.
+    $copy = Join-Path $HOME 'hands-on'
+    New-Item -ItemType Directory -Force $copy | Out-Null
+    Copy-Item -Recurse (Join-Path $root 'game'), (Join-Path $root 'start.mjs') $copy
+    Set-Content (Join-Path $copy 'choices.json') '{"ai":"claude-code"}'
+    $env:HANDS_ON_ONLY = 'finish'
+    $finish = Invoke-Pasted 'finish'
+    if ($finish.Code -ne 0) { Exit-Proof "the ending failed: $($finish.Text)" }
+    foreach ($want in '+=====', "YOU'RE ALL SET!", 'Keep working on your own projects as normal', '       claude',
+        '       https://friend.github.io/hands-on/', "you're on your way!", 'https://github.com/shyden-labs/hands-on/issues/new?template=bug.yml') {
+        if (-not $finish.Text.Contains($want)) { Exit-Proof "the ending does not show $($want): $($finish.Text)" }
+    }
+    $lines = $finish.Text -split "\r?\n"
+    $top = [array]::IndexOf($lines, ($lines | Where-Object { $_ -match '\+=====' } | Select-Object -First 1))
+    $ending = $lines[$top..($lines.Count - 1)]
+    $wide = @($ending | Where-Object { $_.Length -gt 80 })
+    if ($wide.Count) { Exit-Proof "a line of the ending is wider than 80 columns: $($wide -join ' | ')" }
+    if (@($ending | Where-Object { $_ -eq '' }).Count -lt 6) { Exit-Proof "the ending's blocks are not spaced apart: $($ending -join ' | ')" }
+    # A page whose address cannot be read is pointed to, and the ending still finishes.
+    Set-Content $nopages ''
+    $nopage = Invoke-Pasted 'nopage'
+    if ($nopage.Code -ne 0) { Exit-Proof "the ending failed without the page: $($nopage.Text)" }
+    if (-not $nopage.Text.Contains('Settings, Pages')) { Exit-Proof "without the page's address it did not say where to find it: $($nopage.Text)" }
+    Remove-Item Env:HANDS_ON_ONLY
+    Remove-Item -Recurse $copy, $nopages
     Remove-Item (Join-Path $bin 'gh.cmd'), $never
     $env:GH_TOKEN = $token
     Write-Output "Proven in $Via."
