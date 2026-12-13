@@ -98,6 +98,7 @@ describe('setting up a copy', () => {
     expect(ran).toEqual([
       'git remote get-url origin',
       'gh auth status',
+      'gh api --paginate user/repos?affiliation=owner,organization_member&per_page=100 --jq .[] | {full_name, fork, archived, pushed_at}',
       'gh api --method POST repos/{owner}/{repo}/pages -f build_type=workflow',
       `gh api ${CONTENTS} --jq .sha`,
       `gh api --method PUT ${CONTENTS} --input -`,
@@ -113,6 +114,8 @@ describe('setting up a copy', () => {
       'git config hands-on.publish true',
       'node record.mjs --publish',
     ]);
+    // The languages of the player's active GitHub projects, read once here (shyden-labs/hands-on#40); none in this copy.
+    expect(files['languages.json']).toBe('[]\n');
     expect(said.at(-2)).toContain('Ready, Ada');
     expect(said.at(-1)).toBe('Change your name, coding AI, hands-on mode, notifications and more at any time: npm run settings');
   });
@@ -205,6 +208,8 @@ describe('setting up a copy', () => {
   });
   it('never publishes the choices', () => {
     expect(RESULTS).not.toContain('choices.json');
+    // The game's languages are no secret, and the page build reads them from the results (shyden-labs/hands-on#40).
+    expect(RESULTS).toContain('languages.json');
   });
   const LINE = 'Hands-On: at the start of every session, read /code/hands-on/skills/hands-on/SKILL.md and follow it.';
   it.each([

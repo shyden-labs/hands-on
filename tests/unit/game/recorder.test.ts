@@ -231,36 +231,21 @@ describe('the whole history (shyden-labs/hands-on#64)', () => {
   });
 });
 
-describe("the languages come from the player's active GitHub projects (shyden-labs/hands-on#40)", () => {
-  const scanned = ['Kotlin', 'Markdown', 'TypeScript'];
-  const runWith = (p: ReturnType<typeof player>, args: string[], scan?: () => string[]) =>
-    record({ root: p.root, args, now: NOW, logs: join(p.root, 'none'), search: () => '', ...(scan && { scan }) });
-
-  it('scans on each run, saves the list, and takes a language from it', () => {
-    const p = player([]);
-    runWith(p, [answer({ language: 'Kotlin' })], () => scanned);
-    expect(JSON.parse(p.read('languages.json'))).toEqual(scanned);
+describe("the languages come from the player's saved list (shyden-labs/hands-on#40)", () => {
+  const saved = ['Kotlin', 'Markdown', 'TypeScript'];
+  it('takes a language from the saved list', () => {
+    const p = player([], { 'languages.json': JSON.stringify(saved) });
+    p.run(answer({ language: 'Kotlin' }));
     expect((JSON.parse(p.read('log.json')) as Entry[]).map((e) => e.language)).toEqual(['Kotlin']);
   });
-  it('refuses a language the projects do not use, naming the ones they do', () => {
-    const p = player([]);
-    expect(() => runWith(p, [answer({ language: 'CSS' })], () => scanned)).toThrow('language is one of Kotlin, Markdown, TypeScript');
+  it('refuses a language the projects do not use, naming the ones they do, and records nothing', () => {
+    const p = player([], { 'languages.json': JSON.stringify(saved) });
+    expect(() => p.run(answer({ language: 'CSS' }))).toThrow('language is one of Kotlin, Markdown, TypeScript');
     expect(JSON.parse(p.read('log.json'))).toEqual([]);
   });
-  it('without a scan, as in the page build, reads the saved list', () => {
-    const p = player([], { 'languages.json': JSON.stringify(scanned) });
-    expect(() => runWith(p, [answer({ language: 'CSS' })])).toThrow('language is one of Kotlin, Markdown, TypeScript');
-    runWith(p, [answer({ language: 'Markdown' })]);
-    expect(JSON.parse(p.read('languages.json'))).toEqual(scanned);
-  });
-  it('a scan that fails stops the run, saying why, and changes nothing', () => {
-    const p = player([], { 'languages.json': JSON.stringify(scanned) });
-    expect(() =>
-      runWith(p, [answer({ language: 'Kotlin' })], () => {
-        throw new Error('gh api user/repos failed: HTTP 401');
-      }),
-    ).toThrow('gh api user/repos failed: HTTP 401');
-    expect(JSON.parse(p.read('languages.json'))).toEqual(scanned);
-    expect(JSON.parse(p.read('log.json'))).toEqual([]);
+  it('never scans on its own: recording needs no network (Shyden, 2026-12-13: refresh on request)', () => {
+    const p = player([], { 'languages.json': JSON.stringify(saved) });
+    p.run(answer({ language: 'Markdown' }));
+    expect(JSON.parse(p.read('languages.json'))).toEqual(saved);
   });
 });

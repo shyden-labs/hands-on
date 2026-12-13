@@ -11,7 +11,6 @@ import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import process from 'node:process';
-import { scanFor } from './game/languages.ts';
 import { publish } from './game/publish.ts';
 import { record } from './game/recorder.ts';
 
@@ -25,12 +24,6 @@ const search = (path) =>
 
 const root = import.meta.dirname;
 const args = process.argv.slice(2);
-// The languages of the player's active GitHub projects, scanned here, but not in the page build (shyden-labs/hands-on#40).
-const scan = scanFor(
-  process.env,
-  (command, rest) => execFileSync(command, rest, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }),
-  new Date(),
-);
 const said = record({
   root,
   args,
@@ -38,7 +31,6 @@ const said = record({
   logs: `${homedir()}/.claude/projects`,
   search,
   repo: process.env['GITHUB_REPOSITORY'] ?? '',
-  ...(scan && { scan }),
 });
 if (args.length) {
   said.push(

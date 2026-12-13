@@ -5,6 +5,7 @@ import { Buffer } from 'node:buffer';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { DEPENDABOT, withoutVersionUpdates } from './dependabot.ts';
+import { refreshLanguages } from './languages.ts';
 import { isOriginal, liveVersion } from './update.ts';
 
 /**
@@ -290,6 +291,14 @@ export async function setUp(wizard: Wizard): Promise<boolean> {
   const choices = defaultChoices(name, await choose(wizard, 'Which coding AI do you use?', AIS, false));
   const steps: [what: string, step: () => void | Promise<void>][] = [
     ['Sign in to GitHub first, with: gh auth login. Checking it', () => run('gh', ['auth', 'status'])],
+    [
+      'Reading the languages in your active GitHub projects',
+      () => {
+        refreshLanguages(run, wizard.now, (text) => {
+          write('languages.json', text);
+        });
+      },
+    ],
     [
       'Saving your name, time zone and choices',
       () => {

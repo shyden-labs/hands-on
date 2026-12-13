@@ -63,10 +63,12 @@ export function scanLanguages(run: Run, now: Date): string[] {
 }
 
 /**
- * The scan to run where the recorder runs, or none in the page build (GITHUB_REPOSITORY set), whose token cannot list
- * the player's projects: there the saved languages.json is used (Shyden, 2026-12-13: "Use the saved list").
+ * Scans the player's active GitHub projects and saves their languages (shyden-labs/hands-on#40). Run on request, by the
+ * player in their own terminal (npm run languages) and once by the setup wizard, never on each recording (Shyden,
+ * 2026-12-13: "Refresh on request"). A failing scan saves nothing and throws, naming the call.
  */
-export function scanFor(env: Record<string, string | undefined>, run: Run, now: Date): (() => string[]) | undefined {
-  if (env['GITHUB_REPOSITORY']) return undefined;
-  return () => scanLanguages(run, now);
+export function refreshLanguages(run: Run, now: Date, save: (text: string) => void): string[] {
+  const found = scanLanguages(run, now);
+  save(`${JSON.stringify(found)}\n`);
+  return found;
 }

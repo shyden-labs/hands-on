@@ -1,7 +1,7 @@
 // Sends the player's results to the repository's `results` branch, and has the public page rebuilt from them.
 
 /** The player's own files: everything the page needs that `main` does not hold. */
-export const RESULTS = ['badge.txt', 'limits.json', 'log.json', 'photo.jpg', 'player.json', 'seen.json'];
+export const RESULTS = ['badge.txt', 'languages.json', 'limits.json', 'log.json', 'photo.jpg', 'player.json', 'seen.json'];
 /** Those that the public page saves too. */
 const SAVED_FROM_PAGE = ['badge.txt', 'photo.jpg', 'seen.json'];
 const BRANCH = 'refs/heads/results';

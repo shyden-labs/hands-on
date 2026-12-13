@@ -97,8 +97,6 @@ export function record(to: {
   logs: string;
   search: (path: string) => string;
   repo?: string;
-  /** Reads the languages of the player's active GitHub projects; left out where it cannot run, as in the page build. */
-  scan?: () => string[];
 }): string[] {
   const at = (name: string) => join(to.root, name);
   const read = (name: string) => (existsSync(at(name)) ? readFileSync(at(name), 'utf8') : '');
@@ -109,10 +107,9 @@ export function record(to: {
   const wearing = arg === '--badge';
   const adding = arg !== undefined && !checked && !wearing && arg !== '--publish';
   const log = JSON.parse(read('log.json') || '[]') as Entry[];
-  // The game's languages (shyden-labs/hands-on#40): scanned and saved on each run where a scan can run, else the
-  // saved list, else the built-in one. A scan that fails stops the run before anything is written.
-  const languages = to.scan ? to.scan() : ((JSON.parse(read('languages.json') || 'null') as string[] | null) ?? LANGUAGES);
-  if (to.scan) writeFileSync(at('languages.json'), JSON.stringify(languages) + '\n');
+  // The game's languages (shyden-labs/hands-on#40): the saved list of the player's projects, else the built-in one.
+  // Recording never scans: the player refreshes the list on request (npm run languages).
+  const languages = (JSON.parse(read('languages.json') || 'null') as string[] | null) ?? LANGUAGES;
   const added = adding ? parseResult(arg, stamp, languages) : undefined;
   if (added) {
     log.push(added);
