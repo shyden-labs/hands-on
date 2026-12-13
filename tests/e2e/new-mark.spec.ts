@@ -1,6 +1,6 @@
 // A medal's NEW mark clears only when that medal is pressed, never for being shown in a tab (shyden-labs/hands-on#184).
 import type { Page } from '@playwright/test';
-import { expect, test } from './player.ts';
+import { expect, test, WIDTHS } from './player.ts';
 
 /** The medals in the open tab that are marked NEW. */
 const fresh = (player: Page) => player.locator('#panel [data-id][aria-label$=", new"]');
@@ -50,3 +50,30 @@ test('a NEW mark stays through tabs and reloads, and goes only when its medal is
     await expect(fresh(player)).toHaveCount(many - 1);
   });
 });
+
+// A tab's NEW count never changes how wide the tab is, so the row of tabs stays still (shyden-labs/hands-on#216).
+const tabWidths = (player: Page) => player.locator('#nav button').evaluateAll((tabs) => tabs.map((t) => t.getBoundingClientRect().width));
+
+for (const colorScheme of ['light', 'dark'] as const)
+  test(`each medal tab is as wide with its NEW count as without it, in ${colorScheme} mode`, async ({ player }) => {
+    await player.emulateMedia({ colorScheme });
+    for (const width of WIDTHS)
+      await test.step(`${width} pixels wide`, async () => {
+        await player.setViewportSize({ width, height: 900 });
+        await player.evaluate(() => {
+          localStorage.setItem('achievements-seen', '[]');
+        });
+        await player.reload();
+        await expect(player.locator('#nav .new').first()).toBeVisible();
+        const marked = await tabWidths(player);
+
+        // A first visit takes every medal won as already seen, so no tab has a count.
+        await player.evaluate(() => {
+          localStorage.removeItem('achievements-seen');
+        });
+        await player.reload();
+        await expect(player.locator('#nav button').first()).toBeVisible();
+        await expect(player.locator('#nav .new')).toHaveCount(0);
+        expect(await tabWidths(player)).toEqual(marked);
+      });
+  });
