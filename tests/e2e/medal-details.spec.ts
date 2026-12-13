@@ -23,9 +23,12 @@ test('pressing a medal opens its details under it, on screen, and closes them ag
         [last, 'Answer Apex'],
       ] as const) {
         // The medal sits at the very bottom of the screen, as when scrolling down a long card on a phone.
-        await medal.evaluate((el) => {
-          window.scrollBy(0, el.getBoundingClientRect().bottom - innerHeight + 2);
+        const edge = await medal.evaluate((el) => {
+          window.scrollBy({ top: el.getBoundingClientRect().bottom - innerHeight + 2, behavior: 'instant' });
+          return el.getBoundingClientRect().bottom - innerHeight;
         });
+        // In place before the press: a scroll still running would carry the bubble away (shyden-labs/hands-on#121).
+        expect(edge, 'the medal sits at the bottom edge before it is pressed').toBeCloseTo(-2, 0);
         await medal.click();
         await expect(details).toBeVisible();
         await expect(details.locator('.which b')).toHaveText(name);
