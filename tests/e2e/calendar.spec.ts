@@ -72,11 +72,31 @@ for (const [state, date, kind, said, name] of [
   });
 }
 
-test('every state has its own shape', async ({ player }) => {
+test("every state has its own shape, and each month's name sits over the week it begins", async ({ player }) => {
   const shapes = await Promise.all(
     [9, 8, 10, 12, 11].map((date) => player.locator(day(date)).evaluate((el) => getComputedStyle(el, '::before').maskImage)),
   );
   expect(new Set(shapes).size).toBe(5);
+  // Shyden, 2026-12-13: "the december label is all the way to the left and not on the right". A month's name heads the
+  // week that holds its 1st, as GitHub's contribution graph does, so December names this month's fires and last
+  // year's December, only partly shown at the far left, has no name.
+  const months = await player
+    .locator('#heat > span')
+    .evaluateAll((spans) => spans.map((s) => s.textContent).filter((t) => /^[A-Z][a-z]{2}$/.test(t) && !['Mon', 'Wed', 'Fri'].includes(t)));
+  expect(months.at(-1), 'the last name is this month').toBe('Dec');
+  expect(
+    months.filter((m) => m === 'Dec'),
+    'December is named once',
+  ).toHaveLength(1);
+  expect(months[0], 'the first name is the first month begun in view').toBe('Jan');
+  // The week of Monday 30 November holds 1 December: its heading is December's name.
+  await expect(player.locator(day(0)).locator('xpath=preceding-sibling::span[1]')).toHaveText('Dec');
+  // The name fits inside the calendar, though it heads one of its last weeks.
+  const [name, calendar] = await Promise.all([
+    player.locator(day(0)).locator('xpath=preceding-sibling::span[1]').boundingBox(),
+    player.locator('#heat').boundingBox(),
+  ]);
+  expect((name?.x ?? 0) + (name?.width ?? 0)).toBeLessThanOrEqual((calendar?.x ?? 0) + (calendar?.width ?? 0));
 });
 
 test('days before the first piece of code stay plain squares', async ({ player }) => {
