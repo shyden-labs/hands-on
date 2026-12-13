@@ -53,8 +53,8 @@ test('on a wide screen, a sidebar lists every section, goes to each, and shows w
   expect.soft(card.round, 'the sidebar has rounded corners').toBeGreaterThanOrEqual(12);
   expect.soft(await contrast(menu, true), 'the border stands out (WCAG 1.4.11)').toBeGreaterThanOrEqual(3);
   const heading = menu.getByText('On this page', { exact: true });
-  await expect(heading).toBeVisible();
-  expect.soft(await contrast(heading), 'the heading').toBeGreaterThanOrEqual(4.5);
+  await expect.soft(heading).toBeVisible();
+  if (await heading.count()) expect.soft(await contrast(heading), 'the heading').toBeGreaterThanOrEqual(4.5);
 
   await menu.getByRole('link', { name: 'Recent work' }).click();
   await expect.poll(() => inView(player, 'recent')).toBe(true);
