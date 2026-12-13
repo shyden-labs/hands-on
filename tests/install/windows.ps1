@@ -417,6 +417,10 @@ class Gh {
     $last = & git -C $copy log -1 --format=%s
     if ($last -ne 'chore: update to v0.4.0 (Refs shyden-labs/hands-on#66)') { Exit-Proof "the copy's main is not the update: $last" }
     if ((& git -C $copy rev-parse --abbrev-ref HEAD) -ne 'main') { Exit-Proof 'the copy was left off its main' }
+    # Only Hands-On's own lines, and no update branch left behind once it merged (shyden-labs/hands-on#209).
+    if ($brought.Text -match "(?m)^(Switched to|From |To |remote:| \* (tag|\[new branch\])|Already on|Your branch)") { Exit-Proof "the update printed git's own lines: $($brought.Text)" }
+    $left = & git -C $copy branch --list 'update/*'
+    if ($left) { Exit-Proof "the merged update's branch was left in the copy: $left" }
     if (-not (Test-Path (Join-Path $copy 'setup.mjs'))) { Exit-Proof "the copy does not hold the newest release's files" }
     if ((Get-Content (Join-Path $copy '.github\dependabot.yml') -Raw) -notmatch 'open-pull-requests-limit: 0') { Exit-Proof "the copy's Dependabot version updates were not kept off" }
     if ((Get-Content (Join-Path $copy 'choices.json') -Raw).Trim() -ne '{"ai":"claude-code"}') { Exit-Proof "the player's settings were not kept" }
