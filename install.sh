@@ -9,6 +9,7 @@
 #
 # HANDS_ON_NODE_DIST: where Node is downloaded from (a mirror of nodejs.org/dist), like nvm's NVM_NODEJS_ORG_MIRROR.
 # HANDS_ON_STOP_AT=sign-in: stop before signing in to GitHub; =copy: stop after it (the automatic checks use them).
+# HANDS_ON_ONLY=finish: after step 5, show only the ending (the automatic checks use it).
 # HANDS_ON_TTY: where the answers are typed (the terminal); the automatic checks give a file of answers.
 set -eu
 
@@ -28,6 +29,50 @@ next() {
   step=$((step + 1))
   say ''
   say "Step $step of $STEPS: $*"
+}
+
+# The finish line (shyden-labs/hands-on#137; Shyden chose design D, 2026-12-13): a boxed banner, then short blocks
+# spaced apart: carry on as normal, the command that starts the AI chosen (shyden-labs/hands-on#125), and the copy's
+# page, read from GitHub (REST API, GET /repos/{owner}/{repo}/pages). Plain ASCII, nothing wider than 80 columns.
+finish() {
+  start="$(node "$COPY/start.mjs" 2>/dev/null)" || start=''
+  page="$(cd "$COPY" 2>/dev/null && gh api 'repos/{owner}/{repo}/pages' --jq .html_url 2>/dev/null)" || page=''
+  say ''
+  say '   +=============================================+'
+  say '   |                                             |'
+  say "   |   \\o/  YOU'RE ALL SET!  Hands-On is ready.  |"
+  say '   |                                             |'
+  say '   +=============================================+'
+  say ''
+  say '   Keep working on your own projects as normal:'
+  say '   every piece you write with your AI counts.'
+  say ''
+  if [ -n "$start" ]; then
+    say '   To start, open a new terminal window and run:'
+    say ''
+    say "       $start"
+  else
+    say '   To start, open a new terminal window and start'
+    say '   your coding AI in your project.'
+  fi
+  say ''
+  if [ -n "$page" ]; then
+    say '   Your progress shows on your page:'
+    say ''
+    say "       $page"
+  else
+    say '   Your progress shows on your page. Its address'
+    say '   is under Settings, Pages, in your hands-on'
+    say '   repository on GitHub.'
+  fi
+  say ''
+  say "   And voilà, you're on your way!"
+  say ''
+  say '   ---------------------------------------------'
+  say '   Pre-release: if something goes wrong, please'
+  say '   report it, with screenshots or a video, at'
+  say '   https://github.com/shyden-labs/hands-on/issues/new?template=bug.yml'
+  say ''
 }
 
 # Every failure says what went wrong and what to do next, then stops.
@@ -288,6 +333,11 @@ export PATH
 if [ -n "$added" ]; then say 'New terminals will find Node and gh.'; else say 'New terminals already find Node and gh.'; fi
 say "Found: node $(node --version), npm $(npm --version), $(gh --version | head -n 1), $(git --version)."
 
+# The checks see the ending alone, over a stand-in copy (shyden-labs/hands-on#137).
+if [ "${HANDS_ON_ONLY:-}" = finish ]; then
+  finish
+  exit 0
+fi
 if [ "${HANDS_ON_STOP_AT:-}" = sign-in ]; then
   say ''
   say 'Stopped before signing in to GitHub, as asked.'
@@ -366,18 +416,4 @@ npm run --silent --no-update-notifier setup <"$TTY" || fail 'the setup did not f
 
 # --- 9. Done --------------------------------------------------------------------------------------------------
 next 'Finished'
-# The command that starts the coding AI chosen in the setup (shyden-labs/hands-on#125); none for another or a chat AI.
-start="$(node "$COPY/start.mjs" 2>/dev/null)" || start=''
-if [ -n "$start" ]; then
-  say "Hands-On is ready, in $COPY. Open a new terminal window and run this command:"
-  say ''
-  say "  $start"
-  say ''
-  say "And voilà, you're on your way!"
-else
-  say "Hands-On is ready, in $COPY. Open a new terminal window so it finds Node and gh, then start your coding AI"
-  say 'in your project: it asks how hands-on you want to be at the start of every session.'
-fi
-say ''
-say 'This is a pre-release: if something goes wrong, please report it, with screenshots or a video, at'
-say 'https://github.com/shyden-labs/hands-on/issues/new?template=bug.yml'
+finish

@@ -10,6 +10,7 @@
 #
 # HANDS_ON_NODE_DIST: where Node is downloaded from (a mirror of nodejs.org/dist), like nvm's NVM_NODEJS_ORG_MIRROR.
 # HANDS_ON_STOP_AT=sign-in: stop before signing in to GitHub; =copy: stop after it (the automatic checks use them).
+# HANDS_ON_ONLY=finish: after step 5, show only the ending (the automatic checks use it).
 # GITHUB_TOKEN: used, when set, to read git's newest release from GitHub's API.
 
 $NodeVersion = '26.15.0'
@@ -256,6 +257,48 @@ function Initialize-HandsOnCopy {
     finally { Pop-Location }
 }
 
+# The finish line (shyden-labs/hands-on#137; Shyden chose design D, 2026-12-13): a boxed banner, then short blocks
+# spaced apart: carry on as normal, the command that starts the AI chosen (shyden-labs/hands-on#125), and the copy's
+# page, read from GitHub (REST API, GET /repos/{owner}/{repo}/pages). Plain ASCII, nothing wider than 80 columns.
+function Show-HandsOnFinish {
+    $copy = $script:HandsOn.Copy
+    $start = & { $ErrorActionPreference = 'Continue'; & node (Join-Path $copy 'start.mjs') 2>$null }
+    if ($LASTEXITCODE -ne 0) { $start = '' }
+    $page = ''
+    if (Test-Path $copy) {
+        Push-Location $copy
+        try {
+            $page = & { $ErrorActionPreference = 'Continue'; & gh api 'repos/{owner}/{repo}/pages' --jq .html_url 2>$null }
+            if ($LASTEXITCODE -ne 0) { $page = '' }
+        }
+        finally { Pop-Location }
+    }
+    $lines = @(
+        '',
+        '   +=============================================+',
+        '   |                                             |',
+        "   |   \o/  YOU'RE ALL SET!  Hands-On is ready.  |",
+        '   |                                             |',
+        '   +=============================================+',
+        '',
+        '   Keep working on your own projects as normal:',
+        '   every piece you write with your AI counts.',
+        ''
+    )
+    if ($start) { $lines += '   To start, open a new window and run:', '', "       $start" }
+    else { $lines += '   To start, open a new window and start', '   your coding AI in your project.' }
+    $lines += ''
+    if ($page) { $lines += '   Your progress shows on your page:', '', "       $page" }
+    else { $lines += '   Your progress shows on your page. Its address', '   is under Settings, Pages, in your hands-on', '   repository on GitHub.' }
+    $lines += '', "   And voil$([char]0x00E0), you're on your way!", '',
+        '   ---------------------------------------------',
+        '   Pre-release: if something goes wrong, please',
+        '   report it, with screenshots or a video, at',
+        '   https://github.com/shyden-labs/hands-on/issues/new?template=bug.yml',
+        ''
+    foreach ($line in $lines) { Write-HandsOnLine $line }
+}
+
 function Install-HandsOn {
     Write-HandsOnStep 'Getting ready'
     Write-HandsOnLine "This installs Hands-On. It puts Node, GitHub's gh tool and git in the folder .hands-on in your home"
@@ -276,6 +319,11 @@ function Install-HandsOn {
     }
     finally { Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue }
     Add-HandsOnPath
+    # The checks see the ending alone, over a stand-in copy (shyden-labs/hands-on#137).
+    if ($env:HANDS_ON_ONLY -eq 'finish') {
+        Show-HandsOnFinish
+        return
+    }
     if ($env:HANDS_ON_STOP_AT -eq 'sign-in') {
         Write-HandsOnLine ''
         Write-HandsOnLine 'Stopped before signing in to GitHub, as asked.'
@@ -290,22 +338,7 @@ function Install-HandsOn {
     Copy-HandsOnRepository
     Initialize-HandsOnCopy
     Write-HandsOnStep 'Finished'
-    # The command that starts the coding AI chosen in the setup (shyden-labs/hands-on#125); none for another or a chat AI.
-    $start = & { $ErrorActionPreference = 'Continue'; & node (Join-Path $copy 'start.mjs') 2>$null }
-    if ($LASTEXITCODE -eq 0 -and $start) {
-        Write-HandsOnLine "Hands-On is ready, in $copy. Open a new window and run this command:"
-        Write-HandsOnLine ''
-        Write-HandsOnLine "  $start"
-        Write-HandsOnLine ''
-        Write-HandsOnLine "And voil$([char]0x00E0), you're on your way!"
-    }
-    else {
-        Write-HandsOnLine "Hands-On is ready, in $copy. Open a new window so it finds Node, gh and git, then start your coding AI"
-        Write-HandsOnLine 'in your project: it asks how hands-on you want to be at the start of every session.'
-    }
-    Write-HandsOnLine ''
-    Write-HandsOnLine 'This is a pre-release: if something goes wrong, please report it, with screenshots or a video, at'
-    Write-HandsOnLine 'https://github.com/shyden-labs/hands-on/issues/new?template=bug.yml'
+    Show-HandsOnFinish
 }
 
 Install-HandsOn
