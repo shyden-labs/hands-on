@@ -63,6 +63,12 @@ describe('the bug report form', () => {
     expect(part('version')).toContain('Not sure');
   });
 
+  // The page shows it beside its bug link (shyden-labs/hands-on#154), and the install in its first lines (#156).
+  it('says the page and the install show the version', () => {
+    expect(part('version')).toMatch(/the page shows it/i);
+    expect(part('version')).toMatch(/the install shows it/i);
+  });
+
   it('offers each coding AI the setup offers, and another', () => {
     expect(part('ai')).toMatch(/^dropdown/);
     for (const ai of ['Claude Code', 'OpenAI Codex', 'Cursor', 'Gemini CLI', 'Antigravity CLI', 'GitHub Copilot', 'Another'])
