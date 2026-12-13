@@ -3,7 +3,10 @@ import { installClaudeCode } from './hooks.ts';
 import { CHOICES, choose, NEEDED, needed, tellTheAi, type Menu, type Wizard } from './setup.ts';
 
 /** What changing the settings needs: the copy's files, the player's machine, a terminal and commands. */
-export type SettingsTools = Pick<Wizard, 'root' | 'home' | 'env' | 'read' | 'save' | 'write' | 'ask' | 'say' | 'run'>;
+export type SettingsTools = Pick<
+  Wizard,
+  'root' | 'home' | 'env' | 'read' | 'save' | 'write' | 'ask' | 'say' | 'run' | 'exists' | 'pause' | 'now'
+>;
 
 interface Player {
   name: string;
