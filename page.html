@@ -119,6 +119,11 @@
       .toc.open {
         transform: none;
         visibility: visible;
+        /* Visible at once as it opens, so focus can go into it; it stays visible while it slides shut. */
+        transition:
+          transform 0.2s ease,
+          width 0.2s ease,
+          visibility 0s;
       }
       .toc-head {
         display: flex;
@@ -216,6 +221,7 @@
       }
       @media (prefers-reduced-motion: reduce) {
         .toc,
+        .toc.open,
         .toc a,
         .toc-scrim,
         body {
