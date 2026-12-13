@@ -12,6 +12,8 @@
 # HANDS_ON_STOP_AT=sign-in: stop before signing in to GitHub; =copy: stop after it; =setup: stop before the setup
 # (the automatic checks use them). HANDS_ON_NEWEST: a folder holding the newest release's code, used instead of
 # downloading it (the automatic checks give the code under test).
+# HANDS_ON_PAGE_WAIT: seconds the finish waits for GitHub to publish the copy's page (3 minutes; the checks use 0).
+# HANDS_ON_OPEN_LOG: a file each page is written to instead of opened (the checks have no browser).
 # HANDS_ON_ONLY=finish: after step 5, show only the ending (the automatic checks use it).
 # GITHUB_TOKEN: used, when set, to read git's newest release from GitHub's API.
 
@@ -184,6 +186,8 @@ function Add-HandsOnPath {
 
 # Opens a page in the browser; the page's address is shown too, for when none opens.
 function Open-HandsOnPage([string]$Url) {
+    # The automatic checks have no browser: HANDS_ON_OPEN_LOG names a file each page is written to instead.
+    if ($env:HANDS_ON_OPEN_LOG) { Add-Content $env:HANDS_ON_OPEN_LOG $Url; return }
     try { Start-Process $Url } catch { Write-HandsOnLine "Open $Url in your browser." }
 }
 
@@ -315,21 +319,29 @@ function Show-HandsOnFinish {
     $start = & { $ErrorActionPreference = 'Continue'; & node (Join-Path $copy 'start.mjs') 2>$null }
     if ($LASTEXITCODE -ne 0) { $start = '' }
     $page = ''
+    $repo = ''
     if (Test-Path $copy) {
         Push-Location $copy
         try {
             $page = & { $ErrorActionPreference = 'Continue'; & gh api 'repos/{owner}/{repo}/pages' --jq .html_url 2>$null }
             if ($LASTEXITCODE -ne 0) { $page = '' }
+            $repo = & { $ErrorActionPreference = 'Continue'; & gh repo view --json url --jq .url 2>$null }
+            if ($LASTEXITCODE -ne 0) { $repo = '' }
         }
         finally { Pop-Location }
     }
+    # Design 4, fireworks, in bold white on green (Shyden, 2026-12-13, shyden-labs/hands-on#168); no colour with
+    # NO_COLOR (no-color.org) or TERM=dumb. Each row is padded so the green makes one block.
+    $colour = -not $env:NO_COLOR -and $env:TERM -ne 'dumb'
+    $esc = [char]27
+    $stars = '  *   .    +    *    .   *    +   .    *   .   +    *', ' .   +   *   .    *   +    .   *    +   *   .   +', '  +   *   .   *    +   .   *    .   +    *   .   *'
+    Write-HandsOnLine ''
+    foreach ($row in @('') + $stars + @('', "          YOU'RE ALL SET!   Hands-On is ready.", '') + $stars[2..0] + @('')) {
+        $padded = $row.PadRight(56)
+        Write-HandsOnLine $(if ($colour) { "   $esc[1;97;42m$padded$esc[0m" } else { "   $padded" })
+    }
+    Invoke-HandsOnFanfare $copy
     $lines = @(
-        '',
-        '   +=============================================+',
-        '   |                                             |',
-        "   |   \o/  YOU'RE ALL SET!  Hands-On is ready.  |",
-        '   |                                             |',
-        '   +=============================================+',
         '',
         '   Keep working on your own projects as normal:',
         '   every piece you write with your AI counts.',
@@ -340,13 +352,61 @@ function Show-HandsOnFinish {
     $lines += ''
     if ($page) { $lines += '   Your progress shows on your page:', '', "       $page" }
     else { $lines += '   Your progress shows on your page. Its address', '   is under Settings, Pages, in your hands-on', '   repository on GitHub.' }
-    $lines += '', "   And voil$([char]0x00E0), you're on your way!", '',
+    $lines += ''
+    foreach ($line in $lines) { Write-HandsOnLine $line }
+    Open-HandsOnCopy $repo $page
+    $lines = @('', "   And voil$([char]0x00E0), you're on your way!", '',
         '   ---------------------------------------------',
         '   Pre-release: if something goes wrong, please',
         '   report it, with screenshots or a video, at',
         '   https://github.com/shyden-labs/hands-on/issues/new?template=bug.yml',
-        ''
+        '')
     foreach ($line in $lines) { Write-HandsOnLine $line }
+}
+
+# The level-up fanfare Shyden chose (shyden-labs/hands-on#168), from the copy's sounds\success.wav with Windows' own
+# sound player, else the console bell. Never with Hands-On's sound off in the copy's choices.json.
+function Invoke-HandsOnFanfare([string]$Copy) {
+    $choices = Join-Path $Copy 'choices.json'
+    if ((Test-Path $choices) -and ((Get-Content $choices -Raw) -match '"sound":\s*false')) { return }
+    $sound = Join-Path $Copy 'sounds\success.wav'
+    try {
+        if (-not (Test-Path $sound)) { throw 'no sound file' }
+        (New-Object System.Media.SoundPlayer $sound).PlaySync()
+    }
+    catch { [Console]::Out.Write([char]7) }
+}
+
+# The new copy's repository, opened at once, and its page once GitHub has published it, which takes a minute or two
+# for a new site: looked at every 10 s, up to HANDS_ON_PAGE_WAIT seconds (3 minutes), then left at its address.
+function Open-HandsOnCopy([string]$Repo, [string]$Page) {
+    # Its address in words too, for a computer with no browser to open it in.
+    if ($Repo) { foreach ($line in '   Your repository on GitHub:', '', "       $Repo", '') { Write-HandsOnLine $line } }
+    if (-not $Page) {
+        if ($Repo) { Write-HandsOnLine '   Opening your repository in your browser.'; Open-HandsOnPage $Repo }
+        return
+    }
+    $wait = if ($env:HANDS_ON_PAGE_WAIT) { [int]$env:HANDS_ON_PAGE_WAIT } else { 180 }
+    $waited = 0
+    for (;;) {
+        try {
+            Invoke-WebRequest -Uri $Page -Method Head -UseBasicParsing -TimeoutSec 10 | Out-Null
+            break
+        }
+        catch {
+            if ($waited -ge $wait) {
+                if ($Repo) { Write-HandsOnLine '   Opening your repository in your browser.'; Open-HandsOnPage $Repo }
+                Write-HandsOnLine '   Your page is not published yet: it shows there in a few minutes.'
+                return
+            }
+            if ($waited -eq 0) { Write-HandsOnLine '   Waiting for GitHub to publish your page (this takes a minute or two)...' }
+            Start-Sleep -Seconds 10
+            $waited += 10
+        }
+    }
+    Write-HandsOnLine '   Opening your repository and your page in your browser.'
+    if ($Repo) { Open-HandsOnPage $Repo }
+    Open-HandsOnPage $Page
 }
 
 function Install-HandsOn {

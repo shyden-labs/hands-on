@@ -178,6 +178,9 @@ case "\$1 \$2" in
     if [ -e $tmp/no-pages ]; then exit 1; fi
     echo https://friend.github.io/hands-on/
     exit 0 ;;
+  # The copy's own address, opened at the finish (shyden-labs/hands-on#168); the exact line, measured on the real gh.
+  'repo view')
+    if [ "\$*" = 'repo view --json url --jq .url' ]; then echo https://github.com/friend/hands-on; exit 0; fi ;;
   'auth login')
     # What gh reads: the terminal makes it wait for Enter; nothing (no input) makes it look for the approval at once.
     if read -r typed; then input="typed \$typed"; else input=none; fi
@@ -225,12 +228,26 @@ git init -q "$copy"
 cp -R "${SRC:-/src}/game" "${SRC:-/src}/start.mjs" "$copy/"
 printf '{"ai":"claude-code"}\n' >"$copy/choices.json"
 [ "$user" = root ] || chown -R "$user" "$copy"
-as_friend "HANDS_ON_ONLY=finish sh '$tmp/install.sh'" >"$tmp/finish.txt" 2>&1 || fail "the ending failed: $(cat "$tmp/finish.txt")"
-for want in '+=====' "YOU'RE ALL SET!" 'Keep working on your own projects as normal' '       claude' \
-  '       https://friend.github.io/hands-on/' "you're on your way!" 'https://github.com/shyden-labs/hands-on/issues/new?template=bug.yml'; do
+# The fireworks finish (shyden-labs/hands-on#168; Shyden, 2026-12-13, design 4): stars above and below YOU'RE ALL SET!
+# in bold white on green, the level-up fanfare (the terminal bell where no player is found), then the copy's repository
+# opened at once and its page once it answers. A stand-in curl answers for the page, as GitHub does once it is published.
+real_curl="$(command -v curl)"
+printf '#!/bin/sh\ncase "$*" in *friend.github.io*) exit 0 ;; esac\nexec %s "$@"\n' "$real_curl" >"$bin/curl"
+chmod 0755 "$bin/curl"
+# A colour terminal, as a player's is: CI's own says TERM=dumb, where the finish rightly shows no colour.
+as_friend "TERM=xterm-256color HANDS_ON_ONLY=finish sh '$tmp/install.sh'" >"$tmp/finish.txt" 2>&1 || fail "the ending failed: $(cat "$tmp/finish.txt")"
+for want in '*   .    +    *    .   *    +   .    *   .   +    *' "YOU'RE ALL SET!" 'Hands-On is ready.' \
+  'Keep working on your own projects as normal' '       claude' '       https://friend.github.io/hands-on/' \
+  'Opening your repository and your page in your browser.' "you're on your way!" \
+  'https://github.com/shyden-labs/hands-on/issues/new?template=bug.yml'; do
   grep -qF -- "$want" "$tmp/finish.txt" || fail "the ending does not show $want: $(cat "$tmp/finish.txt")"
 done
-ending="$(sed -n '/+=====/,$p' "$tmp/finish.txt")"
+grep -q "$(printf '\033')\\[1;97;42m" "$tmp/finish.txt" || fail "the ending is not in bold white on green: $(cat "$tmp/finish.txt")"
+grep -q "$(printf '\007')" "$tmp/finish.txt" || fail 'the ending made no sound: the bell, where no player is found'
+grep -qF 'https://github.com/friend/hands-on' "$tmp/opened.log" || fail "the repository was not opened: $(cat "$tmp/opened.log")"
+grep -qF 'https://friend.github.io/hands-on/' "$tmp/opened.log" || fail "the page was not opened: $(cat "$tmp/opened.log")"
+# Widths are counted without the colour codes, which take no room on the screen.
+ending="$(sed -n '/\*   \.    +/,$p' "$tmp/finish.txt" | sed "s/$(printf '\033')\[[0-9;]*m//g" | tr -d "$(printf '\007')")"
 [ -z "$(printf '%s\n' "$ending" | awk 'length > 80')" ] || fail "a line of the ending is wider than 80 columns: $ending"
 [ "$(printf '%s\n' "$ending" | grep -c '^$')" -ge 6 ] || fail "the ending's blocks are not spaced apart: $ending"
 # A page whose address cannot be read is pointed to, and the ending still finishes.
@@ -238,7 +255,7 @@ ending="$(sed -n '/+=====/,$p' "$tmp/finish.txt")"
 as_friend "HANDS_ON_ONLY=finish sh '$tmp/install.sh'" >"$tmp/nopage.txt" 2>&1 || fail "the ending failed without the page: $(cat "$tmp/nopage.txt")"
 grep -qF 'Settings, Pages' "$tmp/nopage.txt" || fail "without the page's address it did not say where to find it: $(cat "$tmp/nopage.txt")"
 rm -r "$copy" "$tmp/no-pages"
-rm "$bin/gh" "$bin/open" "$bin/xdg-open" "$tmp/never"
+rm "$bin/gh" "$bin/open" "$bin/xdg-open" "$bin/curl" "$tmp/never"
 mv "$bin/gh.real" "$bin/gh"
 # A copy made earlier is brought up to the newest release before its setup runs (shyden-labs/hands-on#138). Its
 # GitHub repository is a bare one here, and a stand-in gh answers for it: the original's newest release is v0.4.0 and

@@ -11,6 +11,7 @@
 # HANDS_ON_STOP_AT=sign-in: stop before signing in to GitHub; =copy: stop after it; =setup: stop before the setup
 # (the automatic checks use them). HANDS_ON_NEWEST: a folder holding the newest release's code, used instead of
 # downloading it (the automatic checks give the code under test).
+# HANDS_ON_PAGE_WAIT: seconds the finish waits for GitHub to publish the copy's page (3 minutes; the checks use 0).
 # HANDS_ON_ONLY=finish: after step 5, show only the ending (the automatic checks use it).
 # HANDS_ON_TTY: where the answers are typed (the terminal); the automatic checks give a file of answers.
 set -eu
@@ -42,18 +43,35 @@ next() {
   say "Step $step of $STEPS: $*"
 }
 
+# Opens a page in the browser, where there is one; the page's address is shown too, for when there is none.
+open_page() {
+  case "$(uname -s)" in
+    Darwin) open "$1" >/dev/null 2>&1 || : ;;
+    *) if command -v xdg-open >/dev/null 2>&1; then xdg-open "$1" >/dev/null 2>&1 || :; fi ;;
+  esac
+}
+
 # The finish line (shyden-labs/hands-on#137; Shyden chose design D, 2026-12-13): a boxed banner, then short blocks
 # spaced apart: carry on as normal, the command that starts the AI chosen (shyden-labs/hands-on#125), and the copy's
 # page, read from GitHub (REST API, GET /repos/{owner}/{repo}/pages). Plain ASCII, nothing wider than 80 columns.
 finish() {
   start="$(node "$COPY/start.mjs" 2>/dev/null)" || start=''
   page="$(cd "$COPY" 2>/dev/null && gh api 'repos/{owner}/{repo}/pages' --jq .html_url 2>/dev/null)" || page=''
+  repo="$(cd "$COPY" 2>/dev/null && gh repo view --json url --jq .url 2>/dev/null)" || repo=''
+  # Design 4, fireworks, in bold white on green (Shyden, 2026-12-13, shyden-labs/hands-on#168); no colour with NO_COLOR
+  # (no-color.org) or TERM=dumb. Each row is padded so the green makes one block.
+  green='' plain=''
+  if [ -z "${NO_COLOR:-}" ] && [ "${TERM:-}" != dumb ]; then
+    green="$(printf '\033[1;97;42m')" plain="$(printf '\033[0m')"
+  fi
+  s1='  *   .    +    *    .   *    +   .    *   .   +    *'
+  s2=' .   +   *   .    *   +    .   *    +   *   .   +'
+  s3='  +   *   .   *    +   .   *    .   +    *   .   *'
   say ''
-  say '   +=============================================+'
-  say '   |                                             |'
-  say "   |   \\o/  YOU'RE ALL SET!  Hands-On is ready.  |"
-  say '   |                                             |'
-  say '   +=============================================+'
+  for row in '' "$s1" "$s2" "$s3" '' "          YOU'RE ALL SET!   Hands-On is ready." '' "$s3" "$s2" "$s1" ''; do
+    printf '   %s%-56s%s\n' "$green" "$row" "$plain"
+  done
+  fanfare
   say ''
   say '   Keep working on your own projects as normal:'
   say '   every piece you write with your AI counts.'
@@ -77,6 +95,8 @@ finish() {
     say '   repository on GitHub.'
   fi
   say ''
+  open_copy "$repo" "$page"
+  say ''
   say "   And voilà, you're on your way!"
   say ''
   say '   ---------------------------------------------'
@@ -84,6 +104,49 @@ finish() {
   say '   report it, with screenshots or a video, at'
   say '   https://github.com/shyden-labs/hands-on/issues/new?template=bug.yml'
   say ''
+}
+
+# The level-up fanfare Shyden chose (shyden-labs/hands-on#168), from the copy's sounds/success.wav: afplay on a Mac,
+# paplay or aplay on Linux, else the terminal bell once. Never with Hands-On's sound off in the copy's choices.json.
+fanfare() {
+  if grep -q '"sound": *false' "$COPY/choices.json" 2>/dev/null; then return 0; fi
+  sound="$COPY/sounds/success.wav"
+  if [ -f "$sound" ]; then
+    case "$(uname -s)" in
+      Darwin) afplay "$sound" 2>/dev/null && return 0 ;;
+      *)
+        paplay "$sound" 2>/dev/null && return 0
+        aplay -q "$sound" 2>/dev/null && return 0
+        ;;
+    esac
+  fi
+  printf '\a'
+}
+
+# The new copy's repository, opened at once, and its page once GitHub has published it, which takes a minute or two
+# for a new site: looked at every 10 s, up to HANDS_ON_PAGE_WAIT seconds (3 minutes), then left at its address.
+open_copy() {
+  repo="$1" page="$2"
+  # Its address in words too, for a computer with no browser to open it in.
+  [ -z "$repo" ] || { say '   Your repository on GitHub:'; say ''; say "       $repo"; say ''; }
+  if [ -z "$page" ]; then
+    [ -z "$repo" ] || { say '   Opening your repository in your browser.'; open_page "$repo"; }
+    return 0
+  fi
+  wait="${HANDS_ON_PAGE_WAIT:-180}" waited=0
+  until curl -fsI -o /dev/null "$page" 2>/dev/null; do
+    if [ "$waited" -ge "$wait" ]; then
+      [ -z "$repo" ] || { say '   Opening your repository in your browser.'; open_page "$repo"; }
+      say '   Your page is not published yet: it shows there in a few minutes.'
+      return 0
+    fi
+    [ "$waited" -gt 0 ] || say '   Waiting for GitHub to publish your page (this takes a minute or two)...'
+    sleep 10
+    waited=$((waited + 10))
+  done
+  say '   Opening your repository and your page in your browser.'
+  [ -z "$repo" ] || open_page "$repo"
+  open_page "$page"
 }
 
 # Every failure says what went wrong and what to do next, then stops.
@@ -362,13 +425,6 @@ if [ "${HANDS_ON_STOP_AT:-}" != copy ] && ! { : <"$TTY"; } 2>/dev/null; then
     'Open a terminal, paste the command there, and press Enter.'
 fi
 
-# Opens a page in the browser, where there is one; the page's address is shown too, for when there is none.
-open_page() {
-  case "$(uname -s)" in
-    Darwin) open "$1" >/dev/null 2>&1 || : ;;
-    *) if command -v xdg-open >/dev/null 2>&1; then xdg-open "$1" >/dev/null 2>&1 || :; fi ;;
-  esac
-}
 
 # --- 6. Signing in to GitHub ----------------------------------------------------------------------------------
 next 'Signing in to GitHub'
