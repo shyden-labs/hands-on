@@ -4,7 +4,11 @@ const SQUARE = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlE
 
 test('only the owner is offered editing, and GitHub refuses a wrong key', async ({ player }) => {
   // Real GitHub answers, so this is the real refusal.
-  await player.route('https://api.github.com/**', (route) => route.continue());
+  // SCRATCH (shyden-labs/hands-on#119, red first): GitHub answering slowly, as it did once on CI. Removed before merge.
+  await player.route('https://api.github.com/**', async (route) => {
+    await new Promise((done) => setTimeout(done, 7000));
+    await route.continue();
+  });
   const change = player.getByRole('button', { name: 'Change picture' });
   const key = player.getByLabel('GitHub key');
   const said = player.locator('#cropSaid');
