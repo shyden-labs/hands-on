@@ -113,7 +113,15 @@ export function follow(tools: Tools & { env: Record<string, string | undefined> 
     say(DAILY[openUpdate(tools, version, () => ['--auto', '--squash']).opening](version));
     return true;
   } catch (error) {
-    say((error as Error).message.trim());
+    const message = (error as Error).message;
+    if (/HTTP 401\b/.test(message)) {
+      say(
+        'GitHub refused the secret HANDS_ON_UPDATE_TOKEN: its token was deleted, revoked or has expired, so no update can be opened. ' +
+          'In your copy, run npm run setup -- --new-token to save a new one.',
+      );
+      return false;
+    }
+    say(message.trim());
     return false;
   }
 }
