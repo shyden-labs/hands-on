@@ -15,7 +15,7 @@ import type { Entry, Grade, Scored } from './types.ts';
 const isOneOf = (list: readonly unknown[], value: unknown) => list.includes(value);
 
 /** The result to record, or an error saying what is wrong with it. */
-function parseResult(json: string, at: string): Entry {
+function parseResult(json: string, at: string, languages: readonly string[]): Entry {
   const given: unknown = JSON.parse(json);
   const e = { ...(given as Record<string, unknown> | null) };
   const topics = e['topics'] ?? [];
@@ -27,7 +27,7 @@ function parseResult(json: string, at: string): Entry {
   need(typeof e['ok'] === 'boolean', 'ok is true or false');
   need(Boolean(e['project'] && e['title']), 'project and title are needed');
   if (e['kind'] === 'code') {
-    need(isOneOf(LANGUAGES, e['language']), `language is one of ${LANGUAGES.join(', ')}`);
+    need(isOneOf(languages, e['language']), `language is one of ${languages.join(', ')}`);
     need(Array.isArray(topics) && topics.every((t) => isOneOf(topicIds, t)), `topics are ${topicIds.join(', ')}`);
     need(Number.isInteger(e['lines']) && Number.isInteger(e['blanks']), 'lines and blanks are whole numbers');
   }
@@ -107,7 +107,10 @@ export function record(to: {
   const wearing = arg === '--badge';
   const adding = arg !== undefined && !checked && !wearing && arg !== '--publish';
   const log = JSON.parse(read('log.json') || '[]') as Entry[];
-  const added = adding ? parseResult(arg, stamp) : undefined;
+  // The game's languages (shyden-labs/hands-on#40): the saved list of the player's projects, else the built-in one.
+  // Recording never scans: the player refreshes the list on request (npm run languages).
+  const languages = (JSON.parse(read('languages.json') || 'null') as string[] | null) ?? LANGUAGES;
+  const added = adding ? parseResult(arg, stamp, languages) : undefined;
   if (added) {
     log.push(added);
     saveLog(at('log.json'), log);

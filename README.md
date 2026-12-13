@@ -78,6 +78,10 @@ Contents, Pull requests and Workflows) and the rule on `main` that waits for the
 To move the copy to the newest version by hand, run `npm run update`. It keeps the results, picture and settings, and
 replaces any other change made to the code; git keeps what was there before.
 
+The game's languages are the ones used in the player's active GitHub projects (pushed to in the last 90 days, not
+forks or archived). The setup reads them once; after starting in a new language, run `npm run languages` in a
+terminal signed in with `gh` to read them again. Recording a result never reads them by itself.
+
 ## Using it with an AI assistant
 
 [`skills/hands-on/SKILL.md`](skills/hands-on/SKILL.md) holds the rules, in the open [Agent Skills](https://agentskills.io)

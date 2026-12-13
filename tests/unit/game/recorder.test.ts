@@ -230,3 +230,22 @@ describe('the whole history (shyden-labs/hands-on#64)', () => {
     expect(entries.map((entry) => entry.title)).toEqual(log.map((entry) => entry.title));
   });
 });
+
+describe("the languages come from the player's saved list (shyden-labs/hands-on#40)", () => {
+  const saved = ['Kotlin', 'Markdown', 'TypeScript'];
+  it('takes a language from the saved list', () => {
+    const p = player([], { 'languages.json': JSON.stringify(saved) });
+    p.run(answer({ language: 'Kotlin' }));
+    expect((JSON.parse(p.read('log.json')) as Entry[]).map((e) => e.language)).toEqual(['Kotlin']);
+  });
+  it('refuses a language the projects do not use, naming the ones they do, and records nothing', () => {
+    const p = player([], { 'languages.json': JSON.stringify(saved) });
+    expect(() => p.run(answer({ language: 'CSS' }))).toThrow('language is one of Kotlin, Markdown, TypeScript');
+    expect(JSON.parse(p.read('log.json'))).toEqual([]);
+  });
+  it('never scans on its own: recording needs no network (Shyden, 2026-12-13: refresh on request)', () => {
+    const p = player([], { 'languages.json': JSON.stringify(saved) });
+    p.run(answer({ language: 'Markdown' }));
+    expect(JSON.parse(p.read('languages.json'))).toEqual(saved);
+  });
+});
