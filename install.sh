@@ -178,6 +178,31 @@ fail() {
 cleanup() { if [ -n "$work" ]; then rm -rf "$work"; fi; }
 trap cleanup EXIT
 
+# A fetch that fails for a moment is tried again within its step, 5 s then 15 s apart, each failure named, and fails at
+# the third (shyden-labs/hands-on#205; industry standard: retries with backoff for transient network failures). Its
+# notes go to the error stream, so a fetch read inside $( ) keeps them on screen.
+again() {
+  what="$1"
+  shift
+  try=1
+  for pause in 5 15 ''; do
+    if "$@"; then return 0; fi
+    [ -n "$pause" ] || return 1
+    printf '%s did not work (try %s of 3); trying again in %s s.\n' "$what" "$try" "$pause" >&2
+    sleep "$pause"
+    try=$((try + 1))
+  done
+}
+
+# Where GitHub sends gh's "latest" link: the newest release, with no API call, so no API limit.
+gh_latest() {
+  if command -v curl >/dev/null 2>&1; then
+    curl --fail --silent --show-error --head --output /dev/null --write-out '%{redirect_url}' https://github.com/cli/cli/releases/latest
+  else
+    wget --max-redirect=0 --server-response --spider https://github.com/cli/cli/releases/latest 2>&1 | sed -n 's/^ *[Ll]ocation: *//p' | tr -d '\r' | grep .
+  fi
+}
+
 # --- Time limits ------------------------------------------------------------------------------------------------
 # Every tool call stops at a stated limit, naming itself, its limit and what was still running, and nothing it started
 # is left running (shyden-labs/hands-on#198, as install.ps1 does for #196). The call runs in the foreground, as it
@@ -253,6 +278,10 @@ limited() {
 trap 'fail "" ""' TERM
 
 download() {
+  again "The download of $1" fetch "$@"
+}
+
+fetch() {
   url="$1"
   into="$2"
   if command -v curl >/dev/null 2>&1; then
@@ -359,11 +388,7 @@ if [ -x "$TOOLS/gh/bin/gh" ]; then
   say 'gh is already installed.'
 else
   # The newest release, from where GitHub sends its "latest" link; no API call, so no API limit.
-  if command -v curl >/dev/null 2>&1; then
-    latest="$(curl --fail --silent --show-error --head --output /dev/null --write-out '%{redirect_url}' https://github.com/cli/cli/releases/latest)" || latest=''
-  else
-    latest="$(wget --max-redirect=0 --server-response --spider https://github.com/cli/cli/releases/latest 2>&1 | sed -n 's/^ *[Ll]ocation: *//p' | tr -d '\r')" || latest=''
-  fi
+  latest="$(again "Finding gh's newest version" gh_latest)" || latest=''
   version="${latest##*/v}"
   case "$version" in
     [0-9]*.[0-9]*.[0-9]*) ;;
