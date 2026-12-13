@@ -2,6 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { RESULTS } from '../../../game/publish.ts';
 import { opener, setUp } from '../../../game/setup.ts';
 
+/** The token pages opened (shyden-labs/hands-on#188), and every other page. */
+const TOKEN_PAGE = 'https://github.com/settings/personal-access-tokens/new?';
+const tokenPages = (opened: string[]) => opened.filter((url) => url.startsWith(TOKEN_PAGE));
+const otherPages = (opened: string[]) => opened.filter((url) => !url.startsWith(TOKEN_PAGE));
+
 interface Setting {
   answers?: string[];
   fails?: Record<string, string>;
@@ -447,6 +452,36 @@ describe('letting new releases reach the copy by themselves', () => {
     expect(ran).toContain('gh secret set HANDS_ON_UPDATE_TOKEN');
   });
 
+  // The token page opens by itself, prefilled, as the app's install page does (shyden-labs/hands-on#188); its address is
+  // still printed, for when no browser opens.
+  it('opens the prefilled new-token page in the browser, and still prints its address', async () => {
+    const { done, opened, said } = copy({});
+    expect(await done).toBe(true);
+    const [page] = tokenPages(opened);
+    expect(tokenPages(opened)).toHaveLength(1);
+    expect(new URL(page ?? 'https://x').searchParams.get('name')).toBe('Hands-On updates');
+    expect(said.some((line) => line.includes(page ?? 'none'))).toBe(true);
+  });
+  it('carries on with the printed address when no browser opens', async () => {
+    const { done, opened, ran } = copy({ openFails: true });
+    expect(await done).toBe(true);
+    expect(tokenPages(opened)).toHaveLength(1);
+    expect(ran).toContain('gh secret set HANDS_ON_UPDATE_TOKEN');
+  });
+  it('opens the new-token page with --new-token too', async () => {
+    const { done, opened } = copy({
+      prints: { 'gh secret list': 'HANDS_ON_UPDATE_TOKEN\n', 'gh variable get': '2027-12-13\n' },
+      args: ['--new-token'],
+    });
+    expect(await done).toBe(true);
+    expect(tokenPages(opened)).toHaveLength(1);
+  });
+  it('opens no token page when the saved token is kept', async () => {
+    const { done, opened } = copy({ prints: { 'gh secret list': 'HANDS_ON_UPDATE_TOKEN\n', 'gh variable get': '2027-12-13\n' } });
+    expect(await done).toBe(true);
+    expect(tokenPages(opened)).toEqual([]);
+  });
+
   it('stops and says what to do when no token is pasted', async () => {
     const { done, ran, said } = copy({ hidden: ['  '] });
     expect(await done).toBe(false);
@@ -501,7 +536,7 @@ describe('letting the page sign its owner in', () => {
     const { done, said, opened, got, paused } = copy({ signIn, installed: [false, false, true] });
     expect(await done).toBe(true);
     expect(said).toContain(`Opening ${INSTALL} so your page can sign you in. If it does not open, go there yourself.`);
-    expect(opened).toEqual([INSTALL]);
+    expect(otherPages(opened)).toEqual([INSTALL]);
     expect(got).toEqual(Array(3).fill('https://sign-in.test/installed?repo=ada/hands-on'));
     expect(paused.length - (await pausesWithout()), 'one 5 s wait between each ask').toBe(2);
     expect(paused.at(-1)).toBe(5);
@@ -512,7 +547,7 @@ describe('letting the page sign its owner in', () => {
   it('opens nothing when the app is already installed, as on a second run', async () => {
     const { done, said, opened } = copy({ signIn, installed: [true] });
     expect(await done).toBe(true);
-    expect(opened).toEqual([]);
+    expect(otherPages(opened)).toEqual([]);
     expect(said).toContain('Done: Letting your page sign you in');
   });
 
@@ -545,7 +580,7 @@ describe('letting the page sign its owner in', () => {
     const { done, said, opened, got } = copy();
     expect(await done).toBe(true);
     expect(said.join('\n')).not.toContain('sign you in');
-    expect([opened, got]).toEqual([[], []]);
+    expect([otherPages(opened), got]).toEqual([[], []]);
   });
 });
 
