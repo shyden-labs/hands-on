@@ -47,7 +47,19 @@ test('on a wide screen, a sidebar lists every section, goes to each, and shows w
   for (const content of await player.locator('main .band > *, main section.band > *').all())
     expect.soft(await overlap(menu, content), 'the menu covers content').toBe(false);
 
-  // A real wheel scroll back up moves the highlight to the section now in view.
+  // A real wheel scroll back up moves the highlight to the section now in view. The page's own smooth jump to the
+  // section ends first: a wheel during it is overtaken by the jump.
+  const moved = () =>
+    player.evaluate(
+      () =>
+        new Promise<number>((done) => {
+          const was = scrollY;
+          setTimeout(() => {
+            done(scrollY - was);
+          }, 150);
+        }),
+    );
+  await expect.poll(moved, 'the jump to the section has finished').toBe(0);
   await player.mouse.move(960, 500);
   await player.mouse.wheel(0, -100_000);
   await expect.poll(() => player.evaluate(() => scrollY)).toBe(0);
