@@ -320,7 +320,7 @@ function Update-HandsOnCopy {
     $newest = $env:HANDS_ON_NEWEST
     $work = $null
     if (-not $newest) {
-        $want = Invoke-HandsOnLimited 'gh release view' 60 { & gh release view --repo $script:HandsOn.Template --json tagName --jq .tagName
+        $want = Invoke-HandsOnLimited 'gh release view' 60 { & gh release view --repo $script:HandsOn.Template --json tagName --jq .tagName }
         if ($LASTEXITCODE -ne 0) { Exit-HandsOn 'the newest version of Hands-On could not be found.' $script:HandsOn.Again }
         $work = Join-Path ([IO.Path]::GetTempPath()) ('hands-on-' + [Guid]::NewGuid())
         $newest = $work
