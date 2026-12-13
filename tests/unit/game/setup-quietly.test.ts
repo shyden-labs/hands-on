@@ -48,4 +48,13 @@ describe('running a command for the wizard', () => {
       /^`gh pr view 7` did not finish within 10 minutes, so it was stopped\.$/,
     );
   });
+  it('takes a shorter limit, named in seconds when it is under a minute', () => {
+    ran.mockImplementationOnce(() => {
+      throw Object.assign(new Error('spawnSync gh ETIMEDOUT'), { code: 'ETIMEDOUT', stderr: '' });
+    });
+    expect(() => quietly('/copy', 2000)('gh', ['pr', 'view', '7'])).toThrow(
+      /^`gh pr view 7` did not finish within 2 seconds, so it was stopped\.$/,
+    );
+    expect(ran).toHaveBeenLastCalledWith('gh', ['pr', 'view', '7'], expect.objectContaining({ timeout: 2000 }));
+  });
 });
