@@ -419,6 +419,11 @@ grep -qE 'gh pr merge 1 --match-head-commit [0-9a-f]{40} --auto --squash' "$tmp/
 [ "$(look log -1 --format=%s)" = 'chore: update to v0.4.0 (Refs shyden-labs/hands-on#66)' ] ||
   fail "the copy's main is not the update: $(look log -1 --format=%s)"
 [ "$(look rev-parse --abbrev-ref HEAD)" = main ] || fail 'the copy was left off its main'
+# Only Hands-On's own lines, and no update branch left behind once it merged (shyden-labs/hands-on#209).
+if grep -nE "^(Switched to|From |To |remote:| \* (tag|\[new branch\])|Already on|Your branch)" "$tmp/brought.txt"; then
+  fail "the update printed git's own lines: $(cat "$tmp/brought.txt")"
+fi
+[ -z "$(look branch --list 'update/*')" ] || fail "the merged update's branch was left in the copy: $(look branch --list 'update/*')"
 [ -f "$copy/setup.mjs" ] || fail "the copy does not hold the newest release's files"
 grep -q 'open-pull-requests-limit: 0' "$copy/.github/dependabot.yml" || fail "the copy's Dependabot version updates were not kept off"
 [ "$(cat "$copy/choices.json")" = '{"ai":"claude-code"}' ] || fail "the player's settings were not kept"
