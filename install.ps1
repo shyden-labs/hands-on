@@ -9,7 +9,9 @@
 # whatever is already done is kept. Written for Windows PowerShell 5.1 and PowerShell 7 alike.
 #
 # HANDS_ON_NODE_DIST: where Node is downloaded from (a mirror of nodejs.org/dist), like nvm's NVM_NODEJS_ORG_MIRROR.
-# HANDS_ON_STOP_AT=sign-in: stop before signing in to GitHub; =copy: stop after it (the automatic checks use them).
+# HANDS_ON_STOP_AT=sign-in: stop before signing in to GitHub; =copy: stop after it; =setup: stop before the setup
+# (the automatic checks use them). HANDS_ON_NEWEST: a folder holding the newest release's code, used instead of
+# downloading it (the automatic checks give the code under test).
 # HANDS_ON_ONLY=finish: after step 5, show only the ending (the automatic checks use it).
 # GITHUB_TOKEN: used, when set, to read git's newest release from GitHub's API.
 
@@ -242,6 +244,44 @@ function Copy-HandsOnRepository {
         }
     }
     finally { Pop-Location }
+    # Made from the template this run, so it is already the newest.
+    $script:HandsOn.Made = $true
+}
+
+# A copy made earlier holds the code of its day, so the setup would ask old questions (shyden-labs/hands-on#138). The
+# newest release's own follow code brings it up to date, the way a copy takes every release: its update pull request,
+# merged once its checks pass. The copy's own follow code may be too old to do that, so it is not the one run.
+function Update-HandsOnCopy {
+    [CmdletBinding(SupportsShouldProcess)]
+    param()
+    if (-not $PSCmdlet.ShouldProcess($script:HandsOn.Copy, 'Bring up to the newest release')) { return }
+    $newest = $env:HANDS_ON_NEWEST
+    $work = $null
+    if (-not $newest) {
+        $want = & gh release view --repo $script:HandsOn.Template --json tagName --jq .tagName
+        if ($LASTEXITCODE -ne 0) { Exit-HandsOn 'the newest version of Hands-On could not be found.' $script:HandsOn.Again }
+        $work = Join-Path ([IO.Path]::GetTempPath()) ('hands-on-' + [Guid]::NewGuid())
+        $newest = $work
+        Invoke-HandsOnChecked 'the newest version of Hands-On could not be downloaded.' $script:HandsOn.Again {
+            & git clone --quiet --depth 1 --branch $want "https://github.com/$($script:HandsOn.Template).git" $newest
+        }
+    }
+    $node = Join-Path $script:HandsOn.Tools 'node\node.exe'
+    # The update is committed as Hands-On, as the daily update is, so it needs no name set in git.
+    $env:HANDS_ON_DIR = $script:HandsOn.Copy
+    foreach ($who in 'AUTHOR', 'COMMITTER') {
+        Set-Item "Env:GIT_$($who)_NAME" 'Hands-On'
+        Set-Item "Env:GIT_$($who)_EMAIL" 'hands-on@users.noreply.github.com'
+    }
+    try {
+        Invoke-HandsOnChecked 'your copy could not be brought up to the newest version.' 'Read the message just above, put that right, then run this again.' {
+            & $node (Join-Path $newest 'follow.mjs') --install
+        }
+    }
+    finally {
+        Remove-Item Env:HANDS_ON_DIR, Env:GIT_AUTHOR_NAME, Env:GIT_AUTHOR_EMAIL, Env:GIT_COMMITTER_NAME, Env:GIT_COMMITTER_EMAIL -ErrorAction SilentlyContinue
+        if ($work) { Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue }
+    }
 }
 
 function Initialize-HandsOnCopy {
@@ -341,6 +381,12 @@ function Install-HandsOn {
         return
     }
     Copy-HandsOnRepository
+    if (-not $script:HandsOn.Made) { Update-HandsOnCopy }
+    if ($env:HANDS_ON_STOP_AT -eq 'setup') {
+        Write-HandsOnLine ''
+        Write-HandsOnLine 'Stopped before setting up your copy, as asked.'
+        return
+    }
     Initialize-HandsOnCopy
     Write-HandsOnStep 'Finished'
     Show-HandsOnFinish

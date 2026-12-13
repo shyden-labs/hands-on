@@ -8,7 +8,9 @@
 # whatever is already done is kept.
 #
 # HANDS_ON_NODE_DIST: where Node is downloaded from (a mirror of nodejs.org/dist), like nvm's NVM_NODEJS_ORG_MIRROR.
-# HANDS_ON_STOP_AT=sign-in: stop before signing in to GitHub; =copy: stop after it (the automatic checks use them).
+# HANDS_ON_STOP_AT=sign-in: stop before signing in to GitHub; =copy: stop after it; =setup: stop before the setup
+# (the automatic checks use them). HANDS_ON_NEWEST: a folder holding the newest release's code, used instead of
+# downloading it (the automatic checks give the code under test).
 # HANDS_ON_ONLY=finish: after step 5, show only the ending (the automatic checks use it).
 # HANDS_ON_TTY: where the answers are typed (the terminal); the automatic checks give a file of answers.
 set -eu
@@ -402,6 +404,8 @@ fi
 
 # --- 7. Your own copy -----------------------------------------------------------------------------------------
 next 'Making your own copy of Hands-On'
+# Set when the copy is made from the template this run, so it is already the newest.
+made=''
 if [ -d "$COPY/.git" ]; then
   say "Your copy is already in $COPY."
 else
@@ -413,7 +417,34 @@ else
   else
     (cd "$HOME" && gh repo create hands-on --template "$TEMPLATE" --public --clone) ||
       fail 'your copy could not be made on GitHub.' "$AGAIN"
+    made=yes
   fi
+fi
+
+# A copy made earlier holds the code of its day, so the setup would ask old questions (shyden-labs/hands-on#138). The
+# newest release's own follow code brings it up to date, the way a copy takes every release: its update pull request,
+# merged once its checks pass. The copy's own follow code may be too old to do that, so it is not the one run.
+bring_up() {
+  newest="${HANDS_ON_NEWEST:-}"
+  if [ -z "$newest" ]; then
+    want="$(gh release view --repo "$TEMPLATE" --json tagName --jq .tagName)" ||
+      fail 'the newest version of Hands-On could not be found.' "$AGAIN"
+    newest="$work/newest"
+    git clone --quiet --depth 1 --branch "$want" "https://github.com/$TEMPLATE.git" "$newest" ||
+      fail 'the newest version of Hands-On could not be downloaded.' "$AGAIN"
+  fi
+  # The update is committed as Hands-On, as the daily update is, so it needs no name set in git.
+  HANDS_ON_DIR="$COPY" GIT_AUTHOR_NAME=Hands-On GIT_AUTHOR_EMAIL=hands-on@users.noreply.github.com \
+    GIT_COMMITTER_NAME=Hands-On GIT_COMMITTER_EMAIL=hands-on@users.noreply.github.com \
+    node "$newest/follow.mjs" --install ||
+    fail 'your copy could not be brought up to the newest version.' 'Read the message just above, put that right, then run this again.'
+}
+[ -n "$made" ] || bring_up
+
+if [ "${HANDS_ON_STOP_AT:-}" = setup ]; then
+  say ''
+  say 'Stopped before setting up your copy, as asked.'
+  exit 0
 fi
 
 # --- 8. Setting it up -----------------------------------------------------------------------------------------
