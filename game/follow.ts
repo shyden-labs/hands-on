@@ -318,3 +318,8 @@ export function bringUp(tools: InstallTools): boolean {
     return false;
   }
 }
+
+/** npm run update: the install's own update by pull request, then this computer's copy refreshed (shyden-labs/hands-on#142). */
+export function updateByHand(tools: InstallTools): boolean {
+  throw new Error(`Not written yet: ${String(tools.env.HOME)}`);
+}
