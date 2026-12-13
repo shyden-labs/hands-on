@@ -281,7 +281,11 @@ grep -qF 'https://friend.github.io/hands-on/' "$tmp/opened.log" || fail "the pag
 # Widths are counted without the colour codes, which take no room on the screen.
 ending="$(sed -n '/\*   \.    +/,$p' "$tmp/finish.txt" | sed "s/$(printf '\033')\[[0-9;]*m//g" | tr -d "$(printf '\007')")"
 [ -z "$(printf '%s\n' "$ending" | awk 'length > 80')" ] || fail "a line of the ending is wider than 80 columns: $ending"
-[ "$(printf '%s\n' "$ending" | grep -c '^$')" -ge 6 ] || fail "the ending's blocks are not spaced apart: $ending"
+# Each block after the fireworks is set apart by a blank line: carry on, the start command, the pre-release line.
+for block in 'Keep working on your own projects as normal' 'To start, open a new terminal window' '---------'; do
+  printf '%s\n' "$ending" | awk -v want="$block" 'index($0, want) { found = 1; spaced = (previous == ""); exit } { previous = $0 } END { exit !(found && spaced) }' ||
+    fail "the block $block is not set apart by a blank line: $ending"
+done
 # A page whose address cannot be read is pointed to, and the ending still finishes.
 : >"$tmp/no-pages"
 as_friend "HANDS_ON_ONLY=finish sh '$tmp/install.sh'" >"$tmp/nopage.txt" 2>&1 || fail "the ending failed without the page: $(cat "$tmp/nopage.txt")"
