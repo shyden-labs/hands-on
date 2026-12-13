@@ -1,6 +1,6 @@
 // A medal's NEW mark clears only when that medal is pressed, never for being shown in a tab (shyden-labs/hands-on#184).
 import type { Page } from '@playwright/test';
-import { expect, test, WIDTHS } from './player.ts';
+import { contrast, expect, test, WIDTHS } from './player.ts';
 
 /** The medals in the open tab that are marked NEW. */
 const fresh = (player: Page) => player.locator('#panel [data-id][aria-label$=", new"]');
@@ -65,6 +65,13 @@ test('each medal tab is as wide with its NEW count as without it', async ({ play
       await player.reload();
       await expect(player.locator('#nav .new').first()).toBeVisible();
       const marked = await tabWidths(player);
+      // The count stays readable and is still said aloud with the tab's name.
+      const counted = player
+        .locator('#nav button')
+        .filter({ has: player.locator('.new') })
+        .first();
+      await expect(counted).toHaveAccessibleName(/\d+ new$/);
+      expect(await contrast(counted.locator('.new'))).toBeGreaterThanOrEqual(4.5);
 
       // A first visit takes every medal won as already seen, so no tab has a count.
       await player.evaluate(() => {
