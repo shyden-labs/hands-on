@@ -54,7 +54,7 @@ page as text, like `pageStore`. The token lives in `sessionStorage` only. `game/
 ## Review Focus
 
 1. A copy's owner whose GitHub login differs in case from the repository owner (`ShydenMcM` vs `shydenmcm`):
-   still the owner. Test in Task 2 (`isOwner`).
+   still the owner: the Worker asks GitHub whether the user can write to the copy, which is case-blind. Test in Task 1.
 2. A page opened in a second tab mid-sign-in (no pending `state` in this tab's `sessionStorage`): says "Sign-in
    did not finish in this tab. Press Sign in with GitHub again." and stays a visitor. Test in Task 2.
 3. A forged `/callback` whose `state` names a repo the app is not installed on, or a malformed repo: 400, no
@@ -138,10 +138,10 @@ Written first; numbered 5 because it is finished last.
     with text "This page cannot sign you in yet." Never any other redirect.
   - `POST /token?repo=` body `{ code, verifier }` (the repository rides in the query, since a CORS preflight has no body) → `Origin` must equal the origin of that repo's `html_url`, else `403`;
     POSTs `client_id`, `client_secret`, `code`, `code_verifier` to `https://github.com/login/oauth/access_token`
-    (`Accept: application/json`); returns `{ token }`, or `401 { error }` with GitHub's `error` value.
+    (`Accept: application/json`); then `GET /repos/{repo}` with the new token: `permissions.push` → `{ token }`; otherwise it revokes the token and answers `403 { error: 'not_owner', login }` (security review, 2026-12-13; spec step 4). A refused swap → `401 { error }` with GitHub's `error` value.
   - `POST /revoke?repo=` body `{ token }` → same Origin check; `DELETE /applications/{CLIENT_ID}/token` with Basic
     auth `CLIENT_ID:CLIENT_SECRET` and `{ access_token }`; `204`.
-  - `GET /installed?repo=` → `{ installed: boolean }` from `GET /repos/{repo}/installation` as the app (JWT).
+  - `GET /installed?repo=` → `{ installed: boolean }`: whether the copy's Pages address can be read as the app, so a private repository is never confirmed.
   - `OPTIONS` on `/token` and `/revoke`: CORS preflight for the checked origin only (`POST`, `Content-Type`).
   - Anything else: `404`.
 - App JWT: `jose` `SignJWT` with `iss: APP_ID`, `iat: now − 60`, `exp: now + 540`, RS256, key from `importPKCS8(APP_KEY)`;
@@ -178,7 +178,7 @@ Written first; numbered 5 because it is finished last.
   throws `Error('Sign-in did not finish in this tab. Press Sign in with GitHub again.')`; POSTs to `/token?repo=`; a non-OK
   answer → throws `Error('GitHub did not sign you in. Press Sign in with GitHub again.')`; keeps the token under
   `hands-on-token`, removes `hands-on-sign-in`, returns the token.
-- `isOwner(login: string, repo: string): boolean` (case-insensitive owner compare).
+- A `403 { error: 'not_owner', login }` from `/token` → `finishSignIn` throws `Error('Signed in as <login>: this page belongs to <owner>.')`, owner being the repository's first part.
 - `signOut(o: { worker: string; repo: string; keep: Storage; ask: typeof fetch }): Promise<void>`: removes `hands-on-token`
   first, then POSTs `/revoke?repo=`; a failed revoke is swallowed (the token still expires in 8 h).
 
@@ -186,7 +186,7 @@ Written first; numbered 5 because it is finished last.
   appendix B vector: verifier `dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk` → challenge
   `E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM`); the authorize address's every parameter; `finishSignIn` with no
   code → null and no fetch; mismatched and missing state → the exact words; `clean` called before the fetch; token
-  kept only in the given `keep`; `isOwner('ShydenMcM','shydenmcm/x')` true, `('a','b/x')` false; `signOut` removes
+  kept only in the given `keep`; a `not_owner` answer → `Signed in as someone-else: this page belongs to ShydenMcM.`; `signOut` removes
   the token even when revoke rejects.
 - [ ] **Step 2:** `npm run test:unit -- tests/unit/game/sign-in.test.ts` → FAIL.
 - [ ] **Step 3: Implement** in `game/sign-in.ts` (the verifier generator takes `crypto.getRandomValues`; tests pass the RFC
@@ -199,7 +199,7 @@ Written first; numbered 5 because it is finished last.
 **Files:**
 - Modify: `game/recorder.ts:100-172` (option `signIn?: { worker: string; clientId: string }`, default
   `SIGN_IN` from `game/sign-in.ts` = `{ worker: 'https://sign-in.hands-on.shyden.co.uk', clientId: '<PROD client id from Task 0>' }`;
-  `D.signIn`; inject `startSignIn, finishSignIn, isOwner, signOut` beside `pageStore`)
+  `D.signIn`; inject `startSignIn, finishSignIn, signOut` beside `pageStore`)
 - Modify: `page.html` (footer link `#signIn`; remove `#keyBox`, the `hands-on-key` code and the `#edit` test; the
   owner's controls switch on from `connect()` after `GET /user`; `localStorage.removeItem('hands-on-key')` on load;
   messages in an `aria-live="polite"` `#signSaid` beside the link)

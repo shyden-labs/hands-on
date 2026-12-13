@@ -54,6 +54,12 @@ anyone until the signed-in account is the page owner's.
 4. The page keeps the token in `sessionStorage` (gone when the tab closes), asks `GET /user`, and shows the owner's
    controls only when the login is the copy's owner (`D.repo`'s owner, compared case-insensitively). Another account
    gets: "Signed in as <login>: this page belongs to <owner>." and stays a visitor.
+   **Changed 2026-12-13, while building (security review):** the Worker gives the token back only to a user who can
+   write to the copy (`permissions.push` on `GET /repos/{repo}` with the new token), and revokes anyone else's at once,
+   answering `403 { error: 'not_owner', login }`. Otherwise a sign-in begun by someone else, naming their own copy,
+   would hand them the token. It also lets an organisation's copy (shyden-labs/hands-on, signed in as ShydenMcM) work,
+   which comparing the login with the repository's owner would not. `/installed` answers from the copy's Pages site,
+   so it confirms no private repository.
 5. **Sign out** forgets the token and asks the Worker to revoke it (`DELETE /applications/{client_id}/token`).
 6. A refused token (401) or a failed step says why in words and leaves the visitor view (WCAG 3.3.1).
 7. The old pasted key (`hands-on-key` in localStorage) is removed on load.

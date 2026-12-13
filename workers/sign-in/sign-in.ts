@@ -57,6 +57,17 @@ export async function handle(request: Request, env: Env, ask: typeof fetch = fet
     const origin = request.headers.get('origin');
     return origin && origin === (await pageOf())?.origin ? origin : null;
   };
+  /** GitHub forgets a token ("Delete an app token", Basic auth with the app's client id and secret). */
+  const revoke = (token: string) =>
+    ask(`${API}/applications/${env.CLIENT_ID}/token`, {
+      method: 'DELETE',
+      headers: {
+        authorization: `Basic ${btoa(`${env.CLIENT_ID}:${env.CLIENT_SECRET}`)}`,
+        accept: 'application/vnd.github+json',
+        'user-agent': 'hands-on-sign-in',
+      },
+      body: JSON.stringify({ access_token: token }),
+    });
   const cors = (origin: string) => ({ 'access-control-allow-origin': origin, vary: 'Origin' });
 
   if (!['GET /callback', 'GET /installed', 'POST /token', 'POST /revoke', 'OPTIONS /token', 'OPTIONS /revoke'].includes(route))
@@ -70,7 +81,8 @@ export async function handle(request: Request, env: Env, ask: typeof fetch = fet
     page.search = new URLSearchParams({ code, state }).toString();
     return Response.redirect(page.href, 302);
   }
-  if (route === 'GET /installed') return Response.json({ installed: (await installation()) !== null });
+  // Whether this copy's page can sign its owner in: asked of its public Pages site, so it confirms no private repository.
+  if (route === 'GET /installed') return Response.json({ installed: (await pageOf()) !== null });
 
   const origin = await ownOrigin();
   if (!origin) return new Response('Not this page.', { status: 403 });
@@ -91,21 +103,19 @@ export async function handle(request: Request, env: Env, ask: typeof fetch = fet
       body: new URLSearchParams({ client_id: env.CLIENT_ID, client_secret: env.CLIENT_SECRET, code, code_verifier: verifier }),
     });
     const { access_token: token, error } = (await swapped.json().catch(() => ({}))) as { access_token?: string; error?: string };
-    return token
-      ? Response.json({ token }, { headers: cors(origin) })
-      : Response.json({ error: error ?? 'refused' }, { status: 401, headers: cors(origin) });
+    if (!token) return Response.json({ error: error ?? 'refused' }, { status: 401, headers: cors(origin) });
+    // A sign-in someone else began could name their own copy; the token goes only to a user who can write to the copy
+    // named, and anyone else's is revoked at once.
+    const copy = await github(`/repos/${repo}`, token);
+    const { permissions } = (copy.ok ? await copy.json() : {}) as { permissions?: { push?: boolean } };
+    if (permissions?.push) return Response.json({ token }, { headers: cors(origin) });
+    const user = await github('/user', token);
+    const { login = '' } = (user.ok ? await user.json() : {}) as { login?: string };
+    await revoke(token);
+    return Response.json({ error: 'not_owner', login }, { status: 403, headers: cors(origin) });
   }
-  // POST /revoke: GitHub forgets the token ("Delete an app token", Basic auth with the app's client id and secret).
   if (typeof body.token !== 'string') return new Response('A token, please.', { status: 400, headers: cors(origin) });
-  await ask(`${API}/applications/${env.CLIENT_ID}/token`, {
-    method: 'DELETE',
-    headers: {
-      authorization: `Basic ${btoa(`${env.CLIENT_ID}:${env.CLIENT_SECRET}`)}`,
-      accept: 'application/vnd.github+json',
-      'user-agent': 'hands-on-sign-in',
-    },
-    body: JSON.stringify({ access_token: body.token }),
-  });
+  await revoke(body.token);
   return new Response(null, { status: 204, headers: cors(origin) });
 }
 

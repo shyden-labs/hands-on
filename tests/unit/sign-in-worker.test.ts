@@ -28,6 +28,8 @@ function gitHub(over: Record<string, () => Response> = {}) {
     [`GET https://api.github.com/repos/${REPO}/pages`]: () => Response.json({ html_url: `${PAGE}/` }),
     'POST https://github.com/login/oauth/access_token': () => Response.json({ access_token: 'ghu_user' }),
     'DELETE https://api.github.com/applications/Iv1.app/token': () => new Response(null, { status: 204 }),
+    [`GET https://api.github.com/repos/${REPO}`]: () => Response.json({ permissions: { push: true } }),
+    'GET https://api.github.com/user': () => Response.json({ login: 'ShydenMcM' }),
     ...over,
   };
   const ask = async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -116,6 +118,37 @@ describe('/token', () => {
     });
   });
 
+  it('checks, with the new token, that its user can write to the copy', async () => {
+    const { ask, seen } = gitHub();
+    await handle(post(`/token?repo=${REPO}`, { code: 'c1', verifier: 'v1' }), ENV, ask);
+    const checked = seen.find((s) => s.url === `https://api.github.com/repos/${REPO}`);
+    expect(checked?.headers.get('authorization')).toBe('Bearer ghu_user');
+  });
+
+  it('keeps the token from anyone who cannot write to the copy, revoking it, and names them', async () => {
+    const { ask, seen } = gitHub({
+      [`GET https://api.github.com/repos/${REPO}`]: () => Response.json({ permissions: { push: false } }),
+      'GET https://api.github.com/user': () => Response.json({ login: 'someone-else' }),
+    });
+    const answer = await handle(post(`/token?repo=${REPO}`, { code: 'c1', verifier: 'v1' }), ENV, ask);
+    expect(answer.status).toBe(403);
+    const said = await answer.text();
+    expect(JSON.parse(said)).toEqual({ error: 'not_owner', login: 'someone-else' });
+    expect(said).not.toContain('ghu_user');
+    const revoked = seen.find((s) => s.method === 'DELETE');
+    expect(JSON.parse(revoked?.body ?? '')).toEqual({ access_token: 'ghu_user' });
+  });
+
+  it('keeps the token when neither the copy nor the user can be read with it', async () => {
+    const { ask } = gitHub({
+      [`GET https://api.github.com/repos/${REPO}`]: () => new Response(null, { status: 404 }),
+      'GET https://api.github.com/user': () => new Response(null, { status: 401 }),
+    });
+    const answer = await handle(post(`/token?repo=${REPO}`, { code: 'c1', verifier: 'v1' }), ENV, ask);
+    expect(answer.status).toBe(403);
+    expect(await answer.json()).toEqual({ error: 'not_owner', login: '' });
+  });
+
   it("refuses a page that is not the copy's own, asking GitHub for no token", async () => {
     const { ask, seen } = gitHub();
     const answer = await handle(post(`/token?repo=${REPO}`, { code: 'c1', verifier: 'v1' }, 'https://evil.test'), ENV, ask);
@@ -180,6 +213,11 @@ describe('/installed', () => {
   it('says the app is installed', async () => {
     const { ask } = gitHub();
     expect(await (await handle(at(`/installed?repo=${REPO}`), ENV, ask)).json()).toEqual({ installed: true });
+  });
+
+  it('says no when the copy has no Pages site, so a private repository stays unconfirmed', async () => {
+    const { ask } = gitHub({ [`GET https://api.github.com/repos/${REPO}/pages`]: () => new Response(null, { status: 404 }) });
+    expect(await (await handle(at(`/installed?repo=${REPO}`), ENV, ask)).json()).toEqual({ installed: false });
   });
 
   it('says the app is not installed', async () => {
