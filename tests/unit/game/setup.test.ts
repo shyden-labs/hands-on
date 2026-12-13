@@ -2,6 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { RESULTS } from '../../../game/publish.ts';
 import { opener, setUp } from '../../../game/setup.ts';
 
+/** The token pages opened (shyden-labs/hands-on#188), and every other page. */
+const TOKEN_PAGE = 'https://github.com/settings/personal-access-tokens/new?';
+const tokenPages = (opened: string[]) => opened.filter((url) => url.startsWith(TOKEN_PAGE));
+const otherPages = (opened: string[]) => opened.filter((url) => !url.startsWith(TOKEN_PAGE));
+
 interface Setting {
   answers?: string[];
   fails?: Record<string, string>;
@@ -449,8 +454,6 @@ describe('letting new releases reach the copy by themselves', () => {
 
   // The token page opens by itself, prefilled, as the app's install page does (shyden-labs/hands-on#188); its address is
   // still printed, for when no browser opens.
-  const tokenPages = (opened: string[]) =>
-    opened.filter((url) => url.startsWith('https://github.com/settings/personal-access-tokens/new?'));
   it('opens the prefilled new-token page in the browser, and still prints its address', async () => {
     const { done, opened, said } = copy({});
     expect(await done).toBe(true);
@@ -533,7 +536,7 @@ describe('letting the page sign its owner in', () => {
     const { done, said, opened, got, paused } = copy({ signIn, installed: [false, false, true] });
     expect(await done).toBe(true);
     expect(said).toContain(`Opening ${INSTALL} so your page can sign you in. If it does not open, go there yourself.`);
-    expect(opened).toEqual([INSTALL]);
+    expect(otherPages(opened)).toEqual([INSTALL]);
     expect(got).toEqual(Array(3).fill('https://sign-in.test/installed?repo=ada/hands-on'));
     expect(paused.length - (await pausesWithout()), 'one 5 s wait between each ask').toBe(2);
     expect(paused.at(-1)).toBe(5);
@@ -544,7 +547,7 @@ describe('letting the page sign its owner in', () => {
   it('opens nothing when the app is already installed, as on a second run', async () => {
     const { done, said, opened } = copy({ signIn, installed: [true] });
     expect(await done).toBe(true);
-    expect(opened).toEqual([]);
+    expect(otherPages(opened)).toEqual([]);
     expect(said).toContain('Done: Letting your page sign you in');
   });
 
@@ -577,7 +580,7 @@ describe('letting the page sign its owner in', () => {
     const { done, said, opened, got } = copy();
     expect(await done).toBe(true);
     expect(said.join('\n')).not.toContain('sign you in');
-    expect([opened, got]).toEqual([[], []]);
+    expect([otherPages(opened), got]).toEqual([[], []]);
   });
 });
 
