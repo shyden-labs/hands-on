@@ -110,11 +110,13 @@ try {
     # Signing in from the link (shyden-labs/hands-on#123): gh waited for Enter before it looked for the approval, so one
     # made by clicking the link was never seen, and the install sat still. No one can type a code here, so a stand-in gh
     # records how it was run; the friend's answers come from a file.
-    $bin = Join-Path $HOME '.hands-on\gh\bin'
+    # The stand-in goes in the node folder, which comes before gh's on the install's PATH: gh itself stays, or the
+    # install would download it again.
+    $bin = Join-Path $HOME '.hands-on\node'
+    $real = Join-Path $HOME '.hands-on\gh\bin\gh.exe'
     $log = Join-Path $env:RUNNER_TEMP 'login.log'
     $tried = Join-Path $env:RUNNER_TEMP 'tried'
     $never = Join-Path $env:RUNNER_TEMP 'never'
-    Move-Item (Join-Path $bin 'gh.exe') (Join-Path $bin 'gh-real.exe')
     $fake = Join-Path $env:RUNNER_TEMP 'fake-gh.py'
     Set-Content $fake @"
 import os, subprocess, sys
@@ -133,7 +135,7 @@ if args[:2] == ['auth', 'login']:
         open(r'$tried', 'w').close()
         sys.exit(1)
     sys.exit(0)
-sys.exit(subprocess.call([r'$(Join-Path $bin 'gh-real.exe')'] + args))
+sys.exit(subprocess.call([r'$real'] + args))
 "@
     Set-Content (Join-Path $bin 'gh.cmd') "@`"$python`" `"$fake`" %*`r`n@exit /b %ERRORLEVEL%"
     # Signed out: the job's token would make gh, and the install, see a sign-in already made.
@@ -159,7 +161,6 @@ sys.exit(subprocess.call([r'$(Join-Path $bin 'gh-real.exe')'] + args))
     if ($refused.Text -notmatch 'signing in to GitHub did not finish') { Exit-Proof "saying no did not stop with the reason: $($refused.Text)" }
     if (@(Get-Content $log).Count -ne 1) { Exit-Proof "after no it signed in again: $((Get-Content $log) -join ' | ')" }
     Remove-Item (Join-Path $bin 'gh.cmd'), $never
-    Move-Item (Join-Path $bin 'gh-real.exe') (Join-Path $bin 'gh.exe')
     $env:GH_TOKEN = $token
     Write-Output "Proven in $Via."
 }
