@@ -181,7 +181,7 @@ describe('setting up a copy', () => {
     expect(asked).toEqual([
       'What name should your page show? ',
       'Which coding AI do you use?\n  1. Claude Code\n  2. OpenAI Codex\n  3. Cursor (now Grok Build)\n  4. Gemini CLI\n  5. Antigravity CLI\n  6. GitHub Copilot\n  7. Another coding AI\n  8. A chat AI that reads no files\nType its number: ',
-      'Paste the token here (it stays hidden as you paste): ',
+      'Paste the token here (it shows as stars): ',
     ]);
   });
   it('saves the defaults for everything it does not ask', async () => {

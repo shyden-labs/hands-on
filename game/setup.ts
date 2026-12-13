@@ -107,7 +107,7 @@ async function saveUpdateToken({ run, say, askHidden, now }: Wizard): Promise<vo
   say('New Hands-On releases reach your copy by themselves, with a token only your copy can use.');
   say(`Open ${page.href}`);
   say('Under "Repository access", pick "Only select repositories" and choose hands-on, then press "Generate token" and copy it.');
-  const token = (await askHidden('Paste the token here (it stays hidden as you paste): ')).trim();
+  const token = (await askHidden('Paste the token here (it shows as stars): ')).trim();
   if (!token) throw new Error('no token was pasted');
   run('gh', ['secret', 'set', TOKEN], token);
   const expires = new Date(now.getTime() + TOKEN_DAYS * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
