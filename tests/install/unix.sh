@@ -13,6 +13,17 @@ fail() {
   exit 1
 }
 
+# Bazzite (shyden-labs/hands-on#106): first, what its published image has, measured, before anything changes.
+if [ "$via" = atomic ]; then
+  echo "== measure: $(grep -E '^(NAME|VERSION)=' /etc/os-release | tr '\n' ' ')"
+  for tool in git curl sudo brew rpm-ostree bootc dnf dnf5 flatpak distrobox; do echo "== measure: $tool $(command -v "$tool" || echo missing)"; done
+  echo "== measure: rpm $(rpm -q git git-core libatomic libstdc++ 2>&1 | tr '\n' ' ')"
+  echo "== measure: homebrew $(find /home/linuxbrew /var/home/linuxbrew /usr/share -maxdepth 1 -iname '*brew*' 2>/dev/null | tr '\n' ' ')"
+  echo "== measure: brew units $(grep -rl -i homebrew /usr/lib/systemd/system /usr/lib/systemd/user 2>/dev/null | tr '\n' ' ')"
+  echo "== measure: markers $(for m in /run/ostree-booted /ostree /sysroot; do [ -e "$m" ] && printf '%s ' "$m"; done)"
+  fail 'Bazzite is measured, not yet proven'
+fi
+
 # What a desktop already has: a downloader and certificates. Nothing the script installs itself.
 if command -v apt-get >/dev/null 2>&1; then
   apt-get update -qq && apt-get install -y -qq curl ca-certificates >/dev/null
