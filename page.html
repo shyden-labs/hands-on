@@ -3176,7 +3176,23 @@
             store = key ? pageStore({ repo: D.repo, key, ask: (url, o) => fetch(url, { ...o, cache: 'no-store' }) }) : null;
           },
           signSaid = (t) => ($('signSaid').textContent = t),
-          leaving = { worker: D.signIn.worker, repo: D.repo, keep: sessionStorage, ask: (url, o) => fetch(url, o) },
+          // Reading storage throws in a sandboxed frame (the claude.ai copy), so the tab's storage is read only when it is
+          // used, and stands in as empty where it cannot be read.
+          tabStore = () => {
+            try {
+              return sessionStorage;
+            } catch {
+              return { getItem: () => null, setItem: () => {}, removeItem: () => {} };
+            }
+          },
+          leaving = {
+            worker: D.signIn.worker,
+            repo: D.repo,
+            get keep() {
+              return tabStore();
+            },
+            ask: (url, o) => fetch(url, o),
+          },
           wears = (id) => {
             worn = id.trim();
             badges();
@@ -3240,7 +3256,7 @@
             signSaid(e.message);
           }
           try {
-            useToken(sessionStorage.getItem('hands-on-token'));
+            useToken(tabStore().getItem('hands-on-token'));
             if (store) await asOwner();
           } catch (e) {
             if (e.refused) await asSignedOut('GitHub signed you out. Sign in again to save.');
