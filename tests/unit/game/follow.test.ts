@@ -291,6 +291,7 @@ describe('the install run again over a copy made earlier', () => {
     const { worked, said, waited } = reinstall({ 'gh pr view update/v0.11.0 --json state': 'OPEN\n' }, { HANDS_ON_UPDATE_WAIT: '30' });
     expect(worked).toBe(false);
     expect(waited).toEqual([10, 10, 10]);
+    expect(said.filter((line) => line.startsWith('Waiting'))).toHaveLength(1);
     expect(said.at(-1)).toBe(
       "Your copy's update has not merged yet: https://github.com/ada/hands-on/pull/7 shows which check is failing. Once it has merged, run this again.",
     );
