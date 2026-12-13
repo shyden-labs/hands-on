@@ -54,8 +54,10 @@
           scroll-behavior: auto;
         }
       }
-      /* The page's sections, and the way back to the top (shyden-labs/hands-on#65): a sidebar where it fits beside the
-         centred content, from about 1,700 pixels wide; narrower, a Sections button opens the same list. */
+      /* The page's sections, and the way back to the top (shyden-labs/hands-on#65). The sections are in Material
+         Design's navigation drawer (shyden-labs/hands-on#200): a full-height panel against the left edge. From 1,200
+         pixels wide, Material 3's large window class, it is open beside the content and folds into a slim strip;
+         narrower, the Sections button slides it out over a dimmed page. */
       .toc-open,
       .to-top {
         position: fixed;
@@ -79,31 +81,78 @@
       .to-top[hidden] {
         display: none;
       }
-      .toc {
-        display: none;
+      .toc-scrim {
         position: fixed;
-        z-index: 20;
-        left: 16px;
-        bottom: 72px;
-        max-height: calc(100vh - 96px);
+        inset: 0;
+        z-index: 21;
+        background: color-mix(in srgb, #000 45%, transparent);
+        opacity: 0;
+        visibility: hidden;
+        transition:
+          opacity 0.2s ease,
+          visibility 0.2s;
+      }
+      .toc-scrim.open {
+        opacity: 1;
+        visibility: visible;
+      }
+      .toc {
+        position: fixed;
+        z-index: 22;
+        inset: 0 auto 0 0;
+        box-sizing: border-box;
+        width: min(280px, calc(100vw - 56px));
         overflow: auto;
-        padding: 12px 8px;
+        padding: 16px 8px;
         background: var(--surface);
-        /* A card, as the page's others are, whose edge stands out 3:1 in light and dark (shyden-labs/hands-on#107). */
-        border: 1px solid color-mix(in srgb, var(--soft) 78%, var(--surface));
-        border-radius: 18px;
-        box-shadow: 0 14px 34px -18px color-mix(in srgb, var(--ink) 40%, transparent);
+        /* Its edge stands out 3:1 in light and dark (shyden-labs/hands-on#107). */
+        border: 0 solid color-mix(in srgb, var(--soft) 78%, var(--surface));
+        border-right-width: 1px;
+        box-shadow: 0 0 34px -12px color-mix(in srgb, var(--ink) 45%, transparent);
+        transform: translateX(-100%);
+        visibility: hidden;
+        transition:
+          transform 0.2s ease,
+          width 0.2s ease,
+          visibility 0.2s;
+      }
+      .toc.open {
+        transform: none;
+        visibility: visible;
+      }
+      .toc-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin: 0 4px 8px 12px;
       }
       .toc-title {
-        margin: 2px 12px 8px;
+        margin: 0;
         color: var(--soft);
         font-size: 12px;
         font-weight: 650;
         letter-spacing: 0.08em;
         text-transform: uppercase;
       }
-      .toc.open {
-        display: block;
+      .toc-fold {
+        display: none;
+        place-items: center;
+        flex: none;
+        width: 44px;
+        height: 44px;
+        padding: 0;
+        border: 0;
+        border-radius: 12px;
+        background: none;
+        color: var(--ink);
+        font: inherit;
+        font-size: 22px;
+        line-height: 1;
+        cursor: pointer;
+      }
+      .toc-fold:hover {
+        background: color-mix(in srgb, var(--accent) 9%, var(--surface));
       }
       .toc ul {
         list-style: none;
@@ -130,22 +179,47 @@
         box-shadow: inset 3px 0 0 var(--accent);
         font-weight: 650;
       }
-      @media (prefers-reduced-motion: reduce) {
-        .toc a {
-          transition: none;
-        }
-      }
-      @media (min-width: 1700px) {
-        .toc-open {
+      @media (min-width: 1200px) {
+        .toc-open,
+        .toc-scrim {
           display: none;
         }
         .toc {
-          display: block;
-          top: 50%;
-          bottom: auto;
-          left: 24px;
-          width: 200px;
-          transform: translateY(-50%);
+          width: 240px;
+          box-shadow: none;
+          transform: none;
+          visibility: visible;
+        }
+        .toc-fold {
+          display: grid;
+        }
+        /* Folded right to left into a strip that keeps only the button to open it again. */
+        .toc.folded {
+          width: 56px;
+          padding-inline: 6px;
+          overflow: hidden;
+        }
+        .toc.folded .toc-head {
+          margin: 0 0 8px;
+        }
+        .toc.folded .toc-title,
+        .toc.folded ul {
+          display: none;
+        }
+        body {
+          padding-left: 240px;
+          transition: padding-left 0.2s ease;
+        }
+        body.toc-folded {
+          padding-left: 56px;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .toc,
+        .toc a,
+        .toc-scrim,
+        body {
+          transition: none;
         }
       }
       body {
@@ -1988,10 +2062,18 @@
         <div class="stages" id="stages"></div>
       </details>
     </header>
-    <button type="button" class="toc-open" id="tocOpen" aria-expanded="false" aria-controls="toc">Sections</button>
+    <button type="button" class="toc-open" id="tocOpen" aria-expanded="false" aria-controls="toc">
+      <span aria-hidden="true">☰ </span>Sections
+    </button>
+    <div class="toc-scrim" id="tocScrim"></div>
     <nav class="toc" id="toc" aria-label="On this page">
-      <p class="toc-title" aria-hidden="true">On this page</p>
-      <ul>
+      <div class="toc-head">
+        <p class="toc-title" aria-hidden="true">On this page</p>
+        <button type="button" class="toc-fold" id="tocFold" aria-expanded="true" aria-controls="tocList" aria-label="Sections menu">
+          «
+        </button>
+      </div>
+      <ul id="tocList">
         <li><a href="#streak">Streak</a></li>
         <li><a href="#achievements">Medals</a></li>
         <li><a href="#badges">Badges</a></li>
@@ -3130,18 +3212,35 @@
           tocOpen = $('tocOpen'),
           toTop = $('toTop'),
           links = [...toc.querySelectorAll('a')],
+          tocFold = $('tocFold'),
+          tocScrim = $('tocScrim'),
+          // Narrower screens: the drawer slides out over a dimmed page, and focus goes into it (shyden-labs/hands-on#200).
           showList = (open) => {
             toc.classList.toggle('open', open);
+            tocScrim.classList.toggle('open', open);
             tocOpen.setAttribute('aria-expanded', String(open));
+            if (open) links[0].focus();
+          },
+          closeList = () => {
+            if (!toc.classList.contains('open')) return;
+            showList(false);
+            tocOpen.focus();
           };
         tocOpen.addEventListener('click', () => showList(!toc.classList.contains('open')));
+        tocScrim.addEventListener('click', closeList);
         toc.addEventListener('click', (event) => {
           if (event.target.closest('a')) showList(false);
         });
         document.addEventListener('keydown', (event) => {
-          if (event.key !== 'Escape' || !toc.classList.contains('open')) return;
-          showList(false);
-          tocOpen.focus();
+          if (event.key === 'Escape') closeList();
+        });
+        // Wide screens: the drawer folds right to left into a strip, and opens again.
+        tocFold.addEventListener('click', () => {
+          const folded = !toc.classList.contains('folded');
+          toc.classList.toggle('folded', folded);
+          document.body.classList.toggle('toc-folded', folded);
+          tocFold.setAttribute('aria-expanded', String(!folded));
+          tocFold.textContent = folded ? '»' : '«';
         });
         toTop.addEventListener('click', () => {
           scrollTo({ top: 0 });
