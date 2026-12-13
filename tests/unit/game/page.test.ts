@@ -3,9 +3,10 @@ import { expect, it } from 'vitest';
 
 const page = readFileSync('page.html', 'utf8');
 
-it('offers a copy of the template in place of a prompt', () => {
-  expect(page).toContain('href="https://github.com/shyden-labs/hands-on/generate"');
-  expect(page).toContain('Use this template');
+it('offers one way to make your own, Get started, in place of a prompt (shyden-labs/hands-on#112)', () => {
+  expect(page).toContain('<a class="cta" href="https://github.com/shyden-labs/hands-on/blob/main/docs/install.md">Get started</a>');
+  expect(page.match(/class="cta"/g)).toHaveLength(1);
+  expect(page).not.toMatch(/Use this template|hands-on\/generate/);
   expect(page).not.toMatch(/D\.prompt|id="recipe"|Copy the prompt/);
 });
 it('names the player it is built for, and no one else', () => {
