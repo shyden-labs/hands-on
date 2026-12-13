@@ -87,10 +87,20 @@
         bottom: 72px;
         max-height: calc(100vh - 96px);
         overflow: auto;
-        padding: 10px 14px;
+        padding: 12px 8px;
         background: var(--surface);
-        border: 1px solid var(--soft);
-        border-radius: 14px;
+        /* A card, as the page's others are, whose edge stands out 3:1 in light and dark (shyden-labs/hands-on#107). */
+        border: 1px solid color-mix(in srgb, var(--soft) 78%, var(--surface));
+        border-radius: 18px;
+        box-shadow: 0 14px 34px -18px color-mix(in srgb, var(--ink) 40%, transparent);
+      }
+      .toc-title {
+        margin: 2px 12px 8px;
+        color: var(--soft);
+        font-size: 12px;
+        font-weight: 650;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
       }
       .toc.open {
         display: block;
@@ -100,19 +110,30 @@
         margin: 0;
         padding: 0;
       }
+      .toc li + li {
+        margin-top: 2px;
+      }
       .toc a {
         display: block;
-        padding: 8px 10px;
-        border-left: 3px solid transparent;
+        padding: 8px 12px;
+        border-radius: 10px;
         color: var(--ink);
         text-decoration: none;
+        transition: background-color 0.15s ease;
       }
       .toc a:hover {
-        text-decoration: underline;
+        background: color-mix(in srgb, var(--accent) 9%, var(--surface));
       }
+      /* The section in view: a tinted pill with an accent bar on its left. */
       .toc a[aria-current] {
-        border-left-color: var(--accent);
+        background: color-mix(in srgb, var(--accent) 15%, var(--surface));
+        box-shadow: inset 3px 0 0 var(--accent);
         font-weight: 650;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .toc a {
+          transition: none;
+        }
       }
       @media (min-width: 1700px) {
         .toc-open {
@@ -123,10 +144,8 @@
           top: 50%;
           bottom: auto;
           left: 24px;
-          width: 190px;
+          width: 200px;
           transform: translateY(-50%);
-          background: none;
-          border: 0;
         }
       }
       body {
@@ -1892,6 +1911,7 @@
     </header>
     <button type="button" class="toc-open" id="tocOpen" aria-expanded="false" aria-controls="toc">Sections</button>
     <nav class="toc" id="toc" aria-label="On this page">
+      <p class="toc-title" aria-hidden="true">On this page</p>
       <ul>
         <li><a href="#streak">Streak</a></li>
         <li><a href="#achievements">Medals</a></li>

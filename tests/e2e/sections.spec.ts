@@ -38,10 +38,34 @@ test('on a wide screen, a sidebar lists every section, goes to each, and shows w
   await expect(menu.getByRole('link')).toHaveText(SECTIONS.map(([name]) => name));
   await expect(player.getByRole('button', { name: 'Sections' })).toBeHidden();
   for (const link of await menu.getByRole('link').all()) expect.soft(await contrast(link), 'a menu link').toBeGreaterThanOrEqual(4.5);
+  // It is a card like the page's others, not loose text on the page (shyden-labs/hands-on#107; Shyden, 2026-12-13:
+  // "looks ugly, like random floating text"): its own background, a border that stands out, rounded corners, a heading.
+  const card = await menu.evaluate((el) => {
+    const style = getComputedStyle(el);
+    return {
+      fill: style.backgroundColor,
+      round: Number.parseFloat(style.borderTopLeftRadius),
+      edge: Number.parseFloat(style.borderTopWidth),
+    };
+  });
+  expect.soft(card.fill, 'the sidebar has its own background').not.toMatch(/^(transparent|rgba\(0, 0, 0, 0\))$/);
+  expect.soft(card.edge, 'the sidebar has a border').toBeGreaterThanOrEqual(1);
+  expect.soft(card.round, 'the sidebar has rounded corners').toBeGreaterThanOrEqual(12);
+  expect.soft(await contrast(menu, true), 'the border stands out (WCAG 1.4.11)').toBeGreaterThanOrEqual(3);
+  const heading = menu.getByText('On this page', { exact: true });
+  await expect.soft(heading).toBeVisible();
+  if (await heading.count()) expect.soft(await contrast(heading), 'the heading').toBeGreaterThanOrEqual(4.5);
 
   await menu.getByRole('link', { name: 'Recent work' }).click();
   await expect.poll(() => inView(player, 'recent')).toBe(true);
   await expect(menu.getByRole('link', { name: 'Recent work' })).toHaveAttribute('aria-current', 'true');
+  // The section in view is a tinted pill, and a link under the mouse is tinted too.
+  const fill = (name: string) => menu.getByRole('link', { name }).evaluate((el) => getComputedStyle(el).backgroundColor);
+  expect.soft(await fill('Recent work'), 'the current section is a tinted pill').not.toMatch(/^(transparent|rgba\(0, 0, 0, 0\))$/);
+  expect.soft(await contrast(menu.getByRole('link', { name: 'Recent work' })), 'the current section').toBeGreaterThanOrEqual(4.5);
+  await menu.getByRole('link', { name: 'Badges' }).hover();
+  await expect.poll(() => fill('Badges'), 'a link under the mouse is tinted').not.toMatch(/^(transparent|rgba\(0, 0, 0, 0\))$/);
+  expect.soft(await contrast(menu.getByRole('link', { name: 'Badges' })), 'a link under the mouse').toBeGreaterThanOrEqual(4.5);
   // It stays in view while scrolling, and covers none of the content.
   await expect(menu).toBeInViewport();
   for (const content of await player.locator('main .band > *, main section.band > *').all())
