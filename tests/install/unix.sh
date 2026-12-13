@@ -13,19 +13,27 @@ fail() {
   exit 1
 }
 
-# Bazzite (shyden-labs/hands-on#106): first, what its published image has, measured, before anything changes.
+# Bazzite, a Fedora Atomic desktop (shyden-labs/hands-on#106). Measured on its published image, 2026-12-13: git
+# (git-core), libatomic and libstdc++ come with it; Homebrew is unpacked at first boot (brew-setup.service), so not
+# here. A booted Atomic system has /run/ostree-booted, which a container does not: it is made here. Its read-only
+# system refuses dnf, so stand-ins for every system package tool record any call, and the install must make none.
 if [ "$via" = atomic ]; then
-  echo "== measure: $(grep -E '^(NAME|VERSION)=' /etc/os-release | tr '\n' ' ')"
-  for tool in git curl sudo brew rpm-ostree bootc dnf dnf5 flatpak distrobox; do echo "== measure: $tool $(command -v "$tool" || echo missing)"; done
-  echo "== measure: rpm $(rpm -q git git-core libatomic libstdc++ 2>&1 | tr '\n' ' ')"
-  echo "== measure: homebrew $(find /home/linuxbrew /var/home/linuxbrew /usr/share -maxdepth 1 -iname '*brew*' 2>/dev/null | tr '\n' ' ')"
-  echo "== measure: brew units $(grep -rl -i homebrew /usr/lib/systemd/system /usr/lib/systemd/user 2>/dev/null | tr '\n' ' ')"
-  echo "== measure: markers $(for m in /run/ostree-booted /ostree /sysroot; do [ -e "$m" ] && printf '%s ' "$m"; done)"
-  fail 'Bazzite is measured, not yet proven'
+  : >/run/ostree-booted
+  mkdir -p /opt/refused
+  for tool in dnf dnf5 yum rpm-ostree; do
+    printf '#!/bin/sh\necho "%s $*" >>/tmp/refused.log\nexit 1\n' "$tool" >"/opt/refused/$tool"
+    chmod 0755 "/opt/refused/$tool"
+  done
+  : >/tmp/refused.log
+  chmod 0666 /tmp/refused.log
+  PATH="/opt/refused:$PATH"
+  export PATH
 fi
 
-# What a desktop already has: a downloader and certificates. Nothing the script installs itself.
-if command -v apt-get >/dev/null 2>&1; then
+# What a desktop already has: a downloader and certificates. Nothing the script installs itself. Bazzite has both.
+if [ "$via" = atomic ]; then
+  :
+elif command -v apt-get >/dev/null 2>&1; then
   apt-get update -qq && apt-get install -y -qq curl ca-certificates >/dev/null
   [ "$via" = sudo ] && apt-get install -y -qq sudo >/dev/null
 elif command -v dnf >/dev/null 2>&1; then
@@ -37,7 +45,9 @@ elif command -v apk >/dev/null 2>&1; then
   [ "$via" = doas ] && apk add -q doas
 fi
 
-[ "$via" = mac ] || for tool in git node gh; do
+clean='git node gh'
+[ "$via" = atomic ] && clean='node gh'
+[ "$via" = mac ] || for tool in $clean; do
   if command -v "$tool" >/dev/null 2>&1; then fail "the clean machine already has $tool"; fi
 done
 
@@ -45,6 +55,12 @@ user=root
 case "$via" in
   root | mac) ;;
   sudo)
+    useradd -m friend
+    echo 'friend ALL=(ALL) NOPASSWD: ALL' >/etc/sudoers.d/friend
+    user=friend
+    ;;
+  atomic)
+    # The desktop's own user, an administrator as Bazzite's first user is.
     useradd -m friend
     echo 'friend ALL=(ALL) NOPASSWD: ALL' >/etc/sudoers.d/friend
     user=friend
@@ -60,8 +76,11 @@ esac
 home="$HOME"
 [ "$user" = root ] || home="$(eval "echo ~$user")"
 
+# On Bazzite every run has the stand-ins first on its PATH, as su may reset it.
+first=''
+[ "$via" = atomic ] && first="PATH=\"/opt/refused:\$PATH\"; export PATH; "
 as_friend() {
-  if [ "$user" = root ]; then sh -c "$1"; else su "$user" -c "$1"; fi
+  if [ "$user" = root ]; then sh -c "$first$1"; else su "$user" -c "$first$1"; fi
 }
 
 cp "${SRC:-/src}/install.sh" "$tmp/install.sh"
@@ -118,4 +137,14 @@ as_friend "GH_TOKEN='$GH_TOKEN' HANDS_ON_STOP_AT=copy sh '$tmp/install.sh'" >"$t
 grep -q 'Stopped before making your copy' "$tmp/signed.txt" || fail "it did not stop after signing in: $(cat "$tmp/signed.txt")"
 helper="$(as_friend "$terminal 'git config --global --get-all credential.https://github.com.helper'")" || helper=''
 case "$helper" in *'gh auth git-credential'*) ;; *) fail "git does not use gh's sign-in for GitHub: $helper" ;; esac
+if [ "$via" = atomic ]; then
+  [ ! -s /tmp/refused.log ] || fail "the install ran a system package tool on a read-only system: $(cat /tmp/refused.log)"
+  # Without git, it still runs no dnf, and says in plain words what to type instead.
+  rpm -e --nodeps git-core >/dev/null 2>&1 || fail 'git could not be taken away to try it'
+  if as_friend "HANDS_ON_STOP_AT=sign-in sh '$tmp/install.sh'" >"$tmp/nogit.txt" 2>&1; then
+    fail 'it carried on without git'
+  fi
+  [ ! -s /tmp/refused.log ] || fail "without git it ran a system package tool: $(cat /tmp/refused.log)"
+  grep -q 'brew install git' "$tmp/nogit.txt" || fail "it did not say how to get git: $(cat "$tmp/nogit.txt")"
+fi
 echo "Proven on this system, run as $via."
