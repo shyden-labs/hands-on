@@ -46,17 +46,25 @@ while (-not (Test-NetConnection 127.0.0.1 -Port 8000 -InformationLevel Quiet -Wa
 $url = 'http://127.0.0.1:8000/install.ps1'
 function Invoke-Pasted([string]$Name, [string]$Answers = '') {
     $out = Join-Path $env:RUNNER_TEMP "$Name.txt"
+    $err = Join-Path $env:RUNNER_TEMP "$Name-errors.txt"
     # What the friend types: nothing, or the answers in this file.
     if (-not $Answers) { $Answers = Join-Path $env:RUNNER_TEMP 'nothing.txt'; Set-Content $Answers '' }
     # A window opened by hand gets the system's module folders; this test runs inside PowerShell 7, whose own
     # folders would stop Windows PowerShell 5.1 finding its built-in commands.
     $env:PSModulePath = [Environment]::GetEnvironmentVariable('PSModulePath', 'Machine')
     $process = switch ($Via) {
-        'cmd' { Start-Process cmd.exe -ArgumentList "/d /c powershell -ExecutionPolicy ByPass -c `"irm $url | iex`"" -Wait -PassThru -NoNewWindow -RedirectStandardOutput $out -RedirectStandardInput $Answers }
-        'powershell' { Start-Process powershell.exe -ArgumentList "-NoProfile -Command `"irm $url | iex`"" -Wait -PassThru -NoNewWindow -RedirectStandardOutput $out -RedirectStandardInput $Answers }
-        'pwsh' { Start-Process pwsh.exe -ArgumentList "-NoProfile -Command `"irm $url | iex`"" -Wait -PassThru -NoNewWindow -RedirectStandardOutput $out -RedirectStandardInput $Answers }
+        'cmd' { Start-Process cmd.exe -ArgumentList "/d /c powershell -ExecutionPolicy ByPass -c `"irm $url | iex`"" -PassThru -NoNewWindow -RedirectStandardOutput $out -RedirectStandardError $err -RedirectStandardInput $Answers }
+        'powershell' { Start-Process powershell.exe -ArgumentList "-NoProfile -Command `"irm $url | iex`"" -PassThru -NoNewWindow -RedirectStandardOutput $out -RedirectStandardError $err -RedirectStandardInput $Answers }
+        'pwsh' { Start-Process pwsh.exe -ArgumentList "-NoProfile -Command `"irm $url | iex`"" -PassThru -NoNewWindow -RedirectStandardOutput $out -RedirectStandardError $err -RedirectStandardInput $Answers }
     }
-    [pscustomobject]@{ Code = $process.ExitCode; Text = (Get-Content $out -Raw) }
+    # Holding the handle keeps the exit code readable once the process ends (Start-Process without -Wait).
+    $null = $process.Handle
+    # A run that stops moving fails at a stated ceiling, naming what it last printed, never waits for the job's limit.
+    if (-not $process.WaitForExit(240000)) {
+        & taskkill.exe /T /F /PID $process.Id | Out-Null
+        Exit-Proof "the $Name run did not finish within 240 s. It had printed: $(Get-Content $out -Raw) Errors: $(Get-Content $err -Raw)"
+    }
+    [pscustomobject]@{ Code = $process.ExitCode; Text = "$(Get-Content $out -Raw)$(Get-Content $err -Raw)" }
 }
 
 $env:HANDS_ON_STOP_AT = 'sign-in'
