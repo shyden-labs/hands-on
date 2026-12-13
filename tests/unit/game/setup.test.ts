@@ -125,8 +125,11 @@ describe('setting up a copy', () => {
     ]);
     // The languages of the player's active GitHub projects, read once here (shyden-labs/hands-on#40); none in this copy.
     expect(files['languages.json']).toBe('[]\n');
-    expect(said.at(-2)).toContain('Ready, Ada');
-    expect(said.at(-1)).toBe('Change your name, coding AI, hands-on mode, notifications and more at any time: npm run settings');
+    const ready = said.findIndex((line) => line.includes('Ready, Ada'));
+    expect(ready, 'it says it is ready').toBeGreaterThan(-1);
+    expect(said[ready + 1]).toBe('Change your name, coding AI, hands-on mode, notifications and more at any time: npm run settings');
+    // Then, last, what the change to the AI backed up: Codex's file was new here (shyden-labs/hands-on#165).
+    expect(said.slice(ready + 2)).toEqual(['New, so nothing to back up (to undo, delete it):', '  ~/.codex/AGENTS.md']);
   });
   it.each(['https://github.com/shyden-labs/hands-on.git', 'git@github.com:shyden-labs/hands-on.git'])(
     'changes nothing in the original, %s',
@@ -184,12 +187,13 @@ describe('setting up a copy', () => {
     expect(said.at(-1)).toContain(why);
   });
 
-  it('asks only the name and the coding AI, then the token (shyden-labs/hands-on#90)', async () => {
+  it('asks only the name and the coding AI, then whether to change the AI, then the token (shyden-labs/hands-on#90, shyden-labs/hands-on#165)', async () => {
     const { asked, done } = copy();
     await done;
     expect(asked).toEqual([
       'What name should your page show? ',
       'Which coding AI do you use?\n  1. Claude Code\n  2. OpenAI Codex\n  3. Cursor (now Grok Build)\n  4. Gemini CLI\n  5. Antigravity CLI\n  6. GitHub Copilot\n  7. Another coding AI\n  8. A chat AI that reads no files\nType its number: ',
+      'Change your AI now? (y/n) ',
       'Paste the token here (it shows as stars): ',
     ]);
   });

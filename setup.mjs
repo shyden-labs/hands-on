@@ -19,6 +19,8 @@ const worked = await setUp({
     writeFileSync(path, text);
   },
   ask: terminal.ask,
+  exists: existsSync,
+  pause: terminal.pause,
   askHidden: terminal.askHidden,
   now: new Date(),
   say: (line) => void process.stdout.write(`${line}\n`),

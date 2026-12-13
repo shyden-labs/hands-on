@@ -22,6 +22,9 @@ const worked = await changeSettings({
     writeFileSync(join(root, name), text);
   },
   ask: terminal.ask,
+  exists: existsSync,
+  pause: terminal.pause,
+  now: new Date(),
   say: (line) => void process.stdout.write(`${line}\n`),
   run: quietly(root),
 });

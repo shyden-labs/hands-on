@@ -1,5 +1,6 @@
 // The setup wizard's steps: makes a fresh copy of this repository belong to its new owner.
 
+import { agreeToChange, aiFiles, backUp, backupReport, LEFT_AS_IT_WAS, type Backup } from './consent.ts';
 import { installClaudeCode } from './hooks.ts';
 import { Buffer } from 'node:buffer';
 import { execFileSync } from 'node:child_process';
@@ -56,6 +57,9 @@ export interface Wizard {
 }
 
 const because = (error: unknown) => (error as Error).message.trim();
+
+/** A step that ran says Done; one the player said no to gives back 'skipped', and says Skipped. */
+const SKIPPED = 'skipped';
 
 /** Said when a required question gets Enter alone: only optional questions move on (shyden-labs/hands-on#140). */
 export const NEEDED = 'This one needs an answer.';
@@ -327,7 +331,11 @@ export async function setUp(wizard: Wizard): Promise<boolean> {
   }
   const name = await askName(wizard);
   const choices = defaultChoices(name, await choose(wizard, 'Which coding AI do you use?', AIS));
-  const steps: [what: string, step: () => void | Promise<void>][] = [
+  // Before the AI's own files change, a warning, a wait and a yes, and a backup (shyden-labs/hands-on#165).
+  const files = aiFiles(choices.ai, wizard);
+  let agreed = files.length === 0;
+  let backups: Backup[] = [];
+  const steps: [what: string, step: () => unknown][] = [
     ['Sign in to GitHub first, with: gh auth login. Checking it', () => run('gh', ['auth', 'status'])],
     [
       'Reading the languages in your active GitHub projects',
@@ -346,8 +354,15 @@ export async function setUp(wizard: Wizard): Promise<boolean> {
     ],
     [
       'Telling your AI to use Hands-On every session',
-      () => {
+      async () => {
+        if (!agreed) agreed = await agreeToChange(wizard, files);
+        if (!agreed) {
+          say(LEFT_AS_IT_WAS);
+          return SKIPPED;
+        }
+        backups = backUp(wizard, files);
         tellTheAi(wizard, choices.ai);
+        return undefined;
       },
     ],
     ...(choices.ai === 'claude-code'
@@ -355,10 +370,12 @@ export async function setUp(wizard: Wizard): Promise<boolean> {
           [
             'Installing the Hands-On hooks',
             () => {
+              if (!agreed) return SKIPPED;
               installClaudeCode(wizard);
               say("Claude Code's own alerts are off: Hands-On alerts you when your choices allow it.");
+              return undefined;
             },
-          ] as [string, () => void | Promise<void>],
+          ] as [string, () => unknown],
         ]
       : []),
     [
@@ -390,15 +407,18 @@ export async function setUp(wizard: Wizard): Promise<boolean> {
     ['Publishing the page', () => run('node', ['record.mjs', '--publish'])],
   ];
   for (const [what, step] of steps) {
+    let result: unknown;
     try {
-      await step();
+      result = await Promise.resolve(step());
     } catch (error) {
       say(`${what} did not work: ${because(error)}. Put that right, then run this again.`);
       return false;
     }
-    say(`Done: ${what.replace(/^.*\. /, '')}`);
+    say(`${result === SKIPPED ? 'Skipped' : 'Done'}: ${what.replace(/^.*\. /, '')}`);
   }
   say(`Ready, ${name}. Your page is being built: its address is under Settings, Pages, in your repository on GitHub.`);
   say('Change your name, coding AI, hands-on mode, notifications and more at any time: npm run settings');
+  // Last, so it is the thing seen at the end: what was backed up, and where (shyden-labs/hands-on#165).
+  for (const line of backupReport(backups, wizard.home)) say(line);
   return true;
 }
