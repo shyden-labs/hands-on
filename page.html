@@ -2954,9 +2954,7 @@
         };
         // A tab always keeps room for its count, so showing or clearing one never moves the tabs (shyden-labs/hands-on#216).
         const tabCount = (n) =>
-          n
-            ? `<span class="new" style="color: #ff7aa8 !important">${n}<span class="sr"> new</span></span>`
-            : '<span class="room" aria-hidden="true"></span>';
+          n ? `<span class="new" style="color: #ff7aa8 !important">${n}</span>` : '<span class="room" aria-hidden="true"></span>';
         const nav = () =>
           ($('nav').innerHTML = secs
             .map(
