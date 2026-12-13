@@ -248,6 +248,8 @@ sys.exit(subprocess.call([r'$real'] + args))
     & git -C $copy add -A
     & git -C $copy -c user.name=Friend -c user.email=friend@example.com commit -q -m 'An old copy'
     & git -C $copy push -q --set-upstream origin main 2>$null
+    # Left on an update branch never pushed, as an earlier run that stopped leaves it (shyden-labs/hands-on#160).
+    & git -C $copy switch -q -c update/v0.4.0
     Set-Content (Join-Path $copy 'choices.json') '{"ai":"claude-code"}'
     $bringer = Join-Path $env:RUNNER_TEMP 'bring-gh.py'
     # Each line it answers is one the real gh was measured to accept, 2026-12-13 (shyden-labs/hands-on#161): a field

@@ -7,6 +7,11 @@ export interface Asker {
   ask: (question: string) => Promise<string>;
   /** Asks for a secret: each character typed or pasted shows as a star, never as itself. */
   askHidden: (question: string) => Promise<string>;
+  /**
+   * Waits, counting the seconds down on one line, and throws away whatever is typed meanwhile, so an answer typed in a
+   * hurry is not taken (shyden-labs/hands-on#165). Ctrl-C still stops it.
+   */
+  pause: (seconds: number) => Promise<void>;
   /** Lets the terminal go once every question is asked. */
   close: () => void;
 }
@@ -66,6 +71,27 @@ export function terminalAsker(input: Readable & { isTTY?: boolean }, output: Nod
         return await once(question);
       } finally {
         hiding = undefined;
+      }
+    },
+    pause: async (seconds) => {
+      const keys = input as Readable & { isTTY?: boolean; setRawMode?: (raw: boolean) => void };
+      // Every key, as it is pressed: in raw mode Ctrl-C is a key, so it is passed on as the stop it is.
+      const drop = (chunk: Buffer | string) => {
+        if (chunk.toString().includes(String.fromCharCode(3))) process.kill(process.pid, 'SIGINT');
+      };
+      if (keys.isTTY) keys.setRawMode?.(true);
+      input.on('data', drop);
+      input.resume();
+      try {
+        for (let left = seconds; left > 0; left -= 1) {
+          output.write(`\r  ${left}... `);
+          await new Promise((done) => setTimeout(done, 1000));
+        }
+        output.write('\r        \r');
+      } finally {
+        input.off('data', drop);
+        input.pause();
+        if (keys.isTTY) keys.setRawMode?.(false);
       }
     },
     close: () => {

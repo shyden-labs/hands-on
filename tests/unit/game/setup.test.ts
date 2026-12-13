@@ -13,6 +13,8 @@ interface Setting {
   hidden?: string[];
   /** What a command prints, by how it starts. */
   prints?: Record<string, string>;
+  /** The answer to the warning before the AI is changed (shyden-labs/hands-on#165): yes unless a test says. */
+  consent?: string;
 }
 /** The copy's Dependabot file as it comes from the original, with version updates on (shyden-labs/hands-on#98). */
 const DEPENDABOT_AT = '/code/hands-on/.github/dependabot.yml';
@@ -28,13 +30,15 @@ function copy({
   env = {},
   hidden = ['github_pat_secret'],
   prints = {},
+  consent = 'y',
 }: Setting = {}) {
   const disk: Record<string, string> = { [DEPENDABOT_AT]: DEPENDABOT_ON, ...outside };
   const ran: string[] = [];
   const asked: string[] = [];
   const said: string[] = [];
   const files: Record<string, string> = {};
-  const replies = [...answers];
+  const replies = [...answers, consent];
+  const paused: number[] = [];
   const pastes = [...hidden];
   /** Everything a command was given to read, by the command. */
   const given: Record<string, string> = {};
@@ -52,7 +56,12 @@ function copy({
     home: '/home/ada',
     env,
     read: (path: string) => disk[path] ?? '',
+    exists: (path: string) => path in disk,
     save: (path: string, text: string) => void (disk[path] = text),
+    pause: (seconds: number) => {
+      paused.push(seconds);
+      return Promise.resolve();
+    },
     ask: (question) => {
       asked.push(question);
       // A question the test gives no answer for fails by name, never loops on empty answers.
@@ -74,7 +83,7 @@ function copy({
       return Object.entries(output).find(([start]) => call.startsWith(start))?.[1] ?? '';
     },
   });
-  return { asked, ran, said, files, disk, given, done: setting };
+  return { asked, ran, said, files, disk, given, paused, done: setting };
 }
 
 /** What the wizard saves for everything it does not ask, for a player who picked OpenAI Codex (shyden-labs/hands-on#90). */
@@ -116,8 +125,11 @@ describe('setting up a copy', () => {
     ]);
     // The languages of the player's active GitHub projects, read once here (shyden-labs/hands-on#40); none in this copy.
     expect(files['languages.json']).toBe('[]\n');
-    expect(said.at(-2)).toContain('Ready, Ada');
-    expect(said.at(-1)).toBe('Change your name, coding AI, hands-on mode, notifications and more at any time: npm run settings');
+    const ready = said.findIndex((line) => line.includes('Ready, Ada'));
+    expect(ready, 'it says it is ready').toBeGreaterThan(-1);
+    expect(said[ready + 1]).toBe('Change your name, coding AI, hands-on mode, notifications and more at any time: npm run settings');
+    // Then, last, what the change to the AI backed up: Codex's file was new here (shyden-labs/hands-on#165).
+    expect(said.slice(ready + 2)).toEqual(['New, so nothing to back up (to undo, delete it):', '  ~/.codex/AGENTS.md']);
   });
   it.each(['https://github.com/shyden-labs/hands-on.git', 'git@github.com:shyden-labs/hands-on.git'])(
     'changes nothing in the original, %s',
@@ -175,12 +187,13 @@ describe('setting up a copy', () => {
     expect(said.at(-1)).toContain(why);
   });
 
-  it('asks only the name and the coding AI, then the token (shyden-labs/hands-on#90)', async () => {
+  it('asks only the name and the coding AI, then whether to change the AI, then the token (shyden-labs/hands-on#90, shyden-labs/hands-on#165)', async () => {
     const { asked, done } = copy();
     await done;
     expect(asked).toEqual([
       'What name should your page show? ',
       'Which coding AI do you use?\n  1. Claude Code\n  2. OpenAI Codex\n  3. Cursor (now Grok Build)\n  4. Gemini CLI\n  5. Antigravity CLI\n  6. GitHub Copilot\n  7. Another coding AI\n  8. A chat AI that reads no files\nType its number: ',
+      'Change your AI now? (y/n) ',
       'Paste the token here (it shows as stars): ',
     ]);
   });
@@ -244,6 +257,43 @@ describe('setting up a copy', () => {
     expect(said).toContain('Done: Installing the Hands-On hooks');
     expect(said.join('\n')).toContain("Claude Code's own alerts are off: Hands-On alerts you when your choices allow it.");
   });
+  // Shyden, 2026-12-13: warn, wait, get a yes, back up, and say at the end what was backed up (shyden-labs/hands-on#165).
+  it('warns and waits before it changes the AI, and changes none of its files on a no', async () => {
+    const before = '# My rules\n';
+    const { asked, disk, said, paused, done } = copy({
+      answers: ['Ada', '1'],
+      consent: 'n',
+      outside: { '/home/ada/.claude/CLAUDE.md': before },
+    });
+    expect(await done).toBe(true);
+    expect(asked).toContain('Change your AI now? (y/n) ');
+    expect(paused).toEqual([5]);
+    expect(said.join('\n')).toMatch(/WARNING/);
+    expect(disk['/home/ada/.claude/CLAUDE.md']).toBe(before);
+    expect(disk['/home/ada/.claude/settings.json']).toBeUndefined();
+    expect(Object.keys(disk).filter((path) => path.includes('/.hands-on/backups/'))).toEqual([]);
+    expect(said).toContain('Your coding AI was left as it was. To add Hands-On to it later, run npm run settings in your copy.');
+  });
+
+  it("backs up the AI's files before changing them, and says at the end what it backed up and where", async () => {
+    const before = '# My rules\n';
+    const { disk, said, done } = copy({ answers: ['Ada', '1'], outside: { '/home/ada/.claude/CLAUDE.md': before } });
+    expect(await done).toBe(true);
+    expect(disk['/home/ada/.hands-on/backups/2026-12-12T10-00-00Z/.claude/CLAUDE.md']).toBe(before);
+    const report = said.indexOf('Backed up before the change:');
+    expect(report, 'the report is said').toBeGreaterThan(-1);
+    expect(report, 'after every step').toBeGreaterThan(said.findLastIndex((line) => line.startsWith('Done: ')));
+    expect(said.slice(report)).toContain('  ~/.claude/CLAUDE.md');
+    expect(said.slice(report)).toContain('  ~/.claude/settings.json');
+  });
+
+  it('asks nothing for an AI whose files it does not change', async () => {
+    const { asked, paused, done } = copy({ answers: ['Ada', '7'] });
+    expect(await done).toBe(true);
+    expect(asked).not.toContain('Change your AI now? (y/n) ');
+    expect(paused).toEqual([]);
+  });
+
   it('installs no hooks for an AI they are not made for yet', async () => {
     const { disk, said, done } = copy();
     expect(await done).toBe(true);

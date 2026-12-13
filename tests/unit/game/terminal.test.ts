@@ -1,6 +1,6 @@
 // How the setup wizard asks its questions (shyden-labs/hands-on#87), with streams standing in for the terminal.
 import { PassThrough } from 'node:stream';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { terminalAsker } from '../../../game/terminal.ts';
 
 /** Streams that act as a terminal does: what is typed is echoed back, unless the asker hides it. */
@@ -82,5 +82,68 @@ describe('asking in a terminal', () => {
     close();
     expect(t.shown()).not.toMatch(/github|pat|secre|x/);
     expect(screen(t.shown())).toBe(`Paste the token: ${'*'.repeat(17)}\n`);
+  });
+});
+
+// The wait before the warning takes an answer (shyden-labs/hands-on#165); proven in a real pseudo-terminal by
+// tests/integration/pause.test.ts, and here with stand-in streams and the clock.
+describe('the wait before an answer', () => {
+  function keys(isTTY: boolean) {
+    const raw: boolean[] = [];
+    const input = Object.assign(new PassThrough(), { isTTY, setRawMode: (on: boolean) => void raw.push(on) });
+    const output = new PassThrough();
+    let shown = '';
+    output.on('data', (chunk: Buffer) => (shown += chunk.toString()));
+    return { input, output, raw, shown: () => shown };
+  }
+
+  it('counts the seconds down, and throws away what is typed meanwhile', async () => {
+    vi.useFakeTimers();
+    try {
+      const t = keys(true);
+      const { pause, ask, close } = terminalAsker(t.input, t.output);
+      const waiting = pause(2);
+      t.input.write('yes\r');
+      await vi.advanceTimersByTimeAsync(2000);
+      await waiting;
+      expect(t.shown()).toContain('2... ');
+      expect(t.shown()).toContain('1... ');
+      expect(t.raw).toEqual([true, false]);
+      const answer = ask('Answer? ');
+      t.input.write('no\r');
+      expect(await answer).toBe('no');
+      close();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('passes Ctrl-C on as a stop while it waits', async () => {
+    vi.useFakeTimers();
+    const kill = vi.spyOn(process, 'kill').mockImplementation(() => true);
+    try {
+      const t = keys(true);
+      const waiting = terminalAsker(t.input, t.output).pause(1);
+      t.input.write(String.fromCharCode(3));
+      await vi.advanceTimersByTimeAsync(1000);
+      await waiting;
+      expect(kill).toHaveBeenCalledWith(process.pid, 'SIGINT');
+    } finally {
+      kill.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it('leaves a stream that is not a terminal as it is', async () => {
+    vi.useFakeTimers();
+    try {
+      const t = keys(false);
+      const waiting = terminalAsker(t.input, t.output).pause(1);
+      await vi.advanceTimersByTimeAsync(1000);
+      await waiting;
+      expect(t.raw).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
