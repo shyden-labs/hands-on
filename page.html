@@ -95,6 +95,10 @@
       .toc-scrim.open {
         opacity: 1;
         visibility: visible;
+        /* There at once, so a click on it closes the drawer however soon it comes. */
+        transition:
+          opacity 0.2s ease,
+          visibility 0s;
       }
       .toc {
         position: fixed;
@@ -224,6 +228,7 @@
         .toc.open,
         .toc a,
         .toc-scrim,
+        .toc-scrim.open,
         body {
           transition: none;
         }
