@@ -142,6 +142,8 @@ export function bringUp(tools: InstallTools): boolean {
       say(closed(url()));
       return false;
     }
+    // Back on main at once, so a run that stops while it waits leaves the copy as it found it.
+    run('git', ['switch', 'main']);
     const looks = Math.ceil((Number(env['HANDS_ON_UPDATE_WAIT']) || WAIT_SECONDS) / POLL_SECONDS);
     for (let look = 0; ; look += 1) {
       const state = run('gh', ['pr', 'view', branch, '--json', 'state', '--jq', '.state']).trim();
@@ -157,7 +159,6 @@ export function bringUp(tools: InstallTools): boolean {
       if (look === 0) say("Waiting for your copy's checks before updating it (this takes a few minutes).");
       wait(POLL_SECONDS);
     }
-    run('git', ['switch', 'main']);
     run('git', ['pull', '--ff-only']);
     say(`Your copy is now on ${version}.`);
     return true;

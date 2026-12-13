@@ -260,9 +260,10 @@ describe('the install run again over a copy made earlier', () => {
       'gh pr create --head update/v0.11.0 --title chore: update to v0.11.0 (Refs shyden-labs/hands-on#66) --body ' + BODY,
       'gh repo view --json autoMergeAllowed --jq .autoMergeAllowed',
       'gh pr merge update/v0.11.0 --auto --squash',
-      POLL,
-      POLL,
+      // Back on main at once, so a run that stops while it waits leaves the copy as it found it.
       'git switch main',
+      POLL,
+      POLL,
       'git pull --ff-only',
     ]);
     expect(waited).toEqual([10]);
