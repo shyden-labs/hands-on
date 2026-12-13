@@ -136,10 +136,10 @@ Written first; numbered 5 because it is finished last.
   - `GET /callback?code&state` → repo = `state` after its first `.`, must match `^[\w-]+\/[\w.-]+$`; asks as the app
     for `GET /repos/{repo}/pages`; `302` to `html_url` + `?code=…&state=…`. Bad repo, no install (404), or no Pages: `400`
     with text "This page cannot sign you in yet." Never any other redirect.
-  - `POST /token` body `{ code, verifier, repo }` → `Origin` must equal the origin of that repo's `html_url`, else `403`;
+  - `POST /token?repo=` body `{ code, verifier }` (the repository rides in the query, since a CORS preflight has no body) → `Origin` must equal the origin of that repo's `html_url`, else `403`;
     POSTs `client_id`, `client_secret`, `code`, `code_verifier` to `https://github.com/login/oauth/access_token`
     (`Accept: application/json`); returns `{ token }`, or `401 { error }` with GitHub's `error` value.
-  - `POST /revoke` body `{ token, repo }` → same Origin check; `DELETE /applications/{CLIENT_ID}/token` with Basic
+  - `POST /revoke?repo=` body `{ token }` → same Origin check; `DELETE /applications/{CLIENT_ID}/token` with Basic
     auth `CLIENT_ID:CLIENT_SECRET` and `{ access_token }`; `204`.
   - `GET /installed?repo=` → `{ installed: boolean }` from `GET /repos/{repo}/installation` as the app (JWT).
   - `OPTIONS` on `/token` and `/revoke`: CORS preflight for the checked origin only (`POST`, `Content-Type`).
@@ -175,12 +175,12 @@ Written first; numbered 5 because it is finished last.
   `https://github.com/login/oauth/authorize?client_id&redirect_uri=<worker>/callback&state&code_challenge&code_challenge_method=S256`.
 - `finishSignIn(o: { worker: string; repo: string; href: string; keep: Storage; ask: typeof fetch; clean: (url: string) => void }): Promise<string | null>`:
   no `code` → `null`; calls `clean` with the address minus `code` and `state` first; pending missing or `state` differs →
-  throws `Error('Sign-in did not finish in this tab. Press Sign in with GitHub again.')`; POSTs to `/token`; a non-OK
+  throws `Error('Sign-in did not finish in this tab. Press Sign in with GitHub again.')`; POSTs to `/token?repo=`; a non-OK
   answer → throws `Error('GitHub did not sign you in. Press Sign in with GitHub again.')`; keeps the token under
   `hands-on-token`, removes `hands-on-sign-in`, returns the token.
 - `isOwner(login: string, repo: string): boolean` (case-insensitive owner compare).
 - `signOut(o: { worker: string; repo: string; keep: Storage; ask: typeof fetch }): Promise<void>`: removes `hands-on-token`
-  first, then POSTs `/revoke`; a failed revoke is swallowed (the token still expires in 8 h).
+  first, then POSTs `/revoke?repo=`; a failed revoke is swallowed (the token still expires in 8 h).
 
 - [ ] **Step 1: Write the failing tests:** verifier is 43 base64url chars and the challenge is its SHA-256 (RFC 7636
   appendix B vector: verifier `dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk` → challenge
