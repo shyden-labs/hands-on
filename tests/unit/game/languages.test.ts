@@ -85,13 +85,14 @@ describe("the languages in the player's active GitHub projects", () => {
 describe('refreshing the saved languages, on request (shyden-labs/hands-on#40; Shyden, 2026-12-13)', () => {
   it('scans and saves the list as JSON', () => {
     const saved: string[] = [];
-    const found = refreshLanguages(
-      () => '',
-      NOW,
-      (text) => saved.push(text),
-    );
-    expect(found).toEqual([]);
-    expect(saved).toEqual(['[]\n']);
+    const run = (command: string, args: string[]) => {
+      const call = [command, ...args].join(' ');
+      if (call === LIST) return JSON.stringify(repo('ada/game'));
+      if (call.startsWith('gh api repos/ada/game/languages')) return 'TypeScript\nCSS\n';
+      return '';
+    };
+    expect(refreshLanguages(run, NOW, (text) => saved.push(text))).toEqual(['CSS', 'TypeScript']);
+    expect(saved).toEqual(['["CSS","TypeScript"]\n']);
   });
   it('saves nothing when the scan fails, and says what it was reading', () => {
     const saved: string[] = [];
