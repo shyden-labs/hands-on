@@ -92,6 +92,20 @@ const DAILY: Record<Opening, (version: string) => string> = {
   closed: (version) => `The update to ${version} was closed without merging, so it is left alone. npm run update takes it by hand.`,
 };
 
+/**
+ * Says why the update check failed, and gives back false. On GitHub Actions the line is an error annotation, shown at the
+ * top of the run GitHub emails the owner about (shyden-labs/hands-on#183).
+ */
+function failed(say: Tools['say'], env: Record<string, string | undefined>, line: string): false {
+  if (env['GITHUB_ACTIONS'] === 'true') {
+    const escaped = line.replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A');
+    say(`::error title=Update check failed::${escaped}`);
+  } else {
+    say(line);
+  }
+  return false;
+}
+
 /** Looks for a newer release and opens its update. Returns whether it worked. */
 export function follow(tools: Tools & { env: Record<string, string | undefined> }): boolean {
   const { say, run, env } = tools;
@@ -101,8 +115,11 @@ export function follow(tools: Tools & { env: Record<string, string | undefined> 
       return true;
     }
     if (!env['HANDS_ON_UPDATE_TOKEN']) {
-      say('The secret HANDS_ON_UPDATE_TOKEN is missing or empty, so no update can be opened. Run npm run setup in your copy to make it.');
-      return false;
+      return failed(
+        say,
+        env,
+        'The secret HANDS_ON_UPDATE_TOKEN is missing or empty, so no update can be opened. Run npm run setup in your copy to make it.',
+      );
     }
     const version = liveVersion(run);
     const mine = copyVersion(run);
@@ -115,14 +132,14 @@ export function follow(tools: Tools & { env: Record<string, string | undefined> 
   } catch (error) {
     const message = (error as Error).message;
     if (/HTTP 401\b/.test(message)) {
-      say(
+      return failed(
+        say,
+        env,
         'GitHub refused the secret HANDS_ON_UPDATE_TOKEN: its token was deleted, revoked or has expired, so no update can be opened. ' +
           'In your copy, run npm run setup -- --new-token to save a new one.',
       );
-      return false;
     }
-    say(message.trim());
-    return false;
+    return failed(say, env, message.trim());
   }
 }
 
