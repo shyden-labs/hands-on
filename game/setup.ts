@@ -155,7 +155,7 @@ function savedTokenExpiry(run: Wizard['run']): Date | undefined {
   }
 }
 
-async function saveUpdateToken({ run, say, askHidden, now, args }: Wizard): Promise<void> {
+async function saveUpdateToken({ run, say, askHidden, now, args, open }: Wizard): Promise<void> {
   // Running the setup again keeps a token with more than 30 days left (shyden-labs/hands-on#96).
   const saved = savedTokenExpiry(run);
   if (!args.includes('--new-token') && saved && saved.getTime() - now.getTime() > 30 * 24 * 60 * 60 * 1000) {
@@ -168,7 +168,13 @@ async function saveUpdateToken({ run, say, askHidden, now, args }: Wizard): Prom
   for (const [field, value] of Object.entries(fields)) page.searchParams.set(field, value);
   for (const permission of ['contents', 'pull_requests', 'workflows']) page.searchParams.set(permission, 'write');
   say('New Hands-On releases reach your copy by themselves, with a token only your copy can use.');
+  // It opens by itself, as the app's install page does (shyden-labs/hands-on#188); the address is printed for when not.
   say(`Open ${page.href}`);
+  try {
+    open(page.href);
+  } catch {
+    // No browser here: the address is printed above.
+  }
   say('Under "Repository access", pick "Only select repositories" and choose hands-on, then press "Generate token" and copy it.');
   const token = (await askHidden('Paste the token here (it shows as stars): ')).trim();
   if (!token) throw new Error('no token was pasted');
