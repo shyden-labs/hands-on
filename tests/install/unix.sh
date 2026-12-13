@@ -119,7 +119,21 @@ grep -q 'Move or rename that folder' "$tmp/folder.txt" || fail "the folder was n
 as_friend "rm -r '$home/hands-on'"
 
 # From scratch, up to the sign-in.
-as_friend "HANDS_ON_STOP_AT=sign-in sh '$tmp/install.sh'" || fail 'the install stopped with an error'
+as_friend "HANDS_ON_STOP_AT=sign-in sh '$tmp/install.sh'" >"$tmp/scratch.txt" 2>&1 || fail "the install stopped with an error: $(cat "$tmp/scratch.txt")"
+
+# The install names its version, and its bug link sends it with the system (shyden-labs/hands-on#156). Taken from the
+# repository it is no release; stamped as the release workflow stamps it, it names that release.
+system=Linux
+[ "$via" = mac ] && system=macOS
+form='https://github.com/shyden-labs/hands-on/issues/new?template=bug.yml'
+grep -qF 'This is Hands-On from outside a release.' "$tmp/scratch.txt" || fail "an install from the repository did not say it is no release: $(cat "$tmp/scratch.txt")"
+grep -qF "$form&system-version=$system" "$tmp/scratch.txt" || fail "the bug link does not send the system: $(cat "$tmp/scratch.txt")"
+cp "$tmp/install.sh" "$tmp/stamped.sh"
+sh "${SRC:-/src}/scripts/stamp-version.sh" v9.8.7 "$tmp/stamped.sh" || fail 'the install could not be stamped with a version'
+chmod 0755 "$tmp/stamped.sh"
+as_friend "HANDS_ON_STOP_AT=sign-in sh '$tmp/stamped.sh'" >"$tmp/stamped.txt" 2>&1 || fail "the stamped install failed: $(cat "$tmp/stamped.txt")"
+grep -qF 'This is Hands-On v9.8.7.' "$tmp/stamped.txt" || fail "a release's install did not name its version: $(cat "$tmp/stamped.txt")"
+grep -qF "$form&version=v9.8.7&system-version=$system" "$tmp/stamped.txt" || fail "the bug link does not send the version: $(cat "$tmp/stamped.txt")"
 
 # A new terminal finds all four, Node at the pinned version.
 # A Mac's Terminal starts an interactive zsh; a Linux desktop's login reads ~/.profile.
