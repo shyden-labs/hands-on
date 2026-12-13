@@ -19,14 +19,14 @@ fail() {
 # system refuses dnf, so stand-ins for every system package tool record any call, and the install must make none.
 if [ "$via" = atomic ]; then
   : >/run/ostree-booted
-  mkdir -p /opt/refused
+  mkdir -p /tmp/refused
   for tool in dnf dnf5 yum rpm-ostree; do
-    printf '#!/bin/sh\necho "%s $*" >>/tmp/refused.log\nexit 1\n' "$tool" >"/opt/refused/$tool"
-    chmod 0755 "/opt/refused/$tool"
+    printf '#!/bin/sh\necho "%s $*" >>/tmp/refused.log\nexit 1\n' "$tool" >"/tmp/refused/$tool"
+    chmod 0755 "/tmp/refused/$tool"
   done
   : >/tmp/refused.log
   chmod 0666 /tmp/refused.log
-  PATH="/opt/refused:$PATH"
+  PATH="/tmp/refused:$PATH"
   export PATH
 fi
 
@@ -78,7 +78,7 @@ home="$HOME"
 
 # On Bazzite every run has the stand-ins first on its PATH, as su may reset it.
 first=''
-[ "$via" = atomic ] && first="PATH=\"/opt/refused:\$PATH\"; export PATH; "
+[ "$via" = atomic ] && first="PATH=\"/tmp/refused:\$PATH\"; export PATH; "
 as_friend() {
   if [ "$user" = root ]; then sh -c "$first$1"; else su "$user" -c "$first$1"; fi
 }
