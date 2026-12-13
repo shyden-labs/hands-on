@@ -20,8 +20,21 @@ const LIMIT_MS = 10 * 60 * 1000;
 /** A time limit in words: seconds under a minute, else minutes. */
 const inWords = (ms: number) => (ms < 60_000 ? String(ms / 1000) + ' seconds' : String(ms / 60_000) + ' minutes');
 
+/** A test can shorten the limit with this, to watch a real install stop on a hung call (shyden-labs/hands-on#175). */
+const LIMIT_SETTING = 'HANDS_ON_CALL_LIMIT_SECONDS';
+
+/** The limit set in the environment, else 10 minutes; anything but a whole number of seconds above 0 is refused. */
+function limitSet(): number {
+  const value = process.env[LIMIT_SETTING];
+  if (!value) return LIMIT_MS;
+  if (!/^[1-9]\d*$/.test(value)) {
+    throw new Error(`${LIMIT_SETTING} must be a whole number of seconds above 0, not ${JSON.stringify(value)}.`);
+  }
+  return Number(value) * 1000;
+}
+
 /** Runs commands in the copy, each stopped after `limitMs` (10 minutes in the install) naming itself. */
-export function quietly(root: string, limitMs = LIMIT_MS): Wizard['run'] {
+export function quietly(root: string, limitMs = limitSet()): Wizard['run'] {
   return (command, args, input) => {
     try {
       // Input, such as a secret, goes in on stdin so it never shows in the list of running commands.
