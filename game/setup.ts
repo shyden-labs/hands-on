@@ -47,6 +47,10 @@ export interface Wizard {
   read: (path: string) => string;
   /** Saves a file outside the copy by absolute path, making its folders. */
   save: (path: string, text: string) => void;
+  /** Whether a file outside the copy is there, by absolute path. */
+  exists: (path: string) => boolean;
+  /** Waits, throwing away whatever is typed meanwhile (shyden-labs/hands-on#165). */
+  pause: (seconds: number) => Promise<void>;
   /** Runs a command, giving it input to read when there is some, and throws what it said if it fails. */
   run: (command: string, args: string[], input?: string) => string;
 }
