@@ -1,0 +1,160 @@
+// Sign in with GitHub on a copy's page (shyden-labs/hands-on#185; plan docs/superpowers/plans/2026-12-13-sign-in-with-github.md,
+// Task 5). The real Worker (workers/sign-in/sign-in.ts) answers on https://sign-in.test, in this process; GitHub is
+// stood in, in the browser and for the Worker. The page is served from https://pages.test, as GitHub Pages serves a
+// copy, so CORS sees a real origin.
+import { createHash, generateKeyPairSync } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import type { Page, Route } from '@playwright/test';
+import type { Env } from '../../workers/sign-in/sign-in.ts';
+import { contrast, expect, test } from './player.ts';
+
+const PAGES = 'https://pages.test/';
+const WORKER = 'https://sign-in.test';
+const CLIENT_ID = 'Iv1.test';
+const SQUARE = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+const APP_KEY = generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ type: 'pkcs8', format: 'pem' });
+const base64url = (bytes: Buffer) => bytes.toString('base64url');
+
+/** What the stand-in GitHub saw, and how it answers. */
+interface GitHub {
+  login: string;
+  refuseSaves: boolean;
+  challenge: string;
+  saved: string[];
+  revoked: string[];
+}
+
+/** GitHub as the Worker meets it: the app's own calls, the code swap and the revoke. */
+const forWorker = (github: GitHub) => async (input: RequestInfo | URL, init?: RequestInit) => {
+  const request = new Request(input, init);
+  const { pathname } = new URL(request.url);
+  const json = (body: unknown, status = 200) => Response.json(body, { status });
+  if (request.url.startsWith('https://github.com/login/oauth/access_token')) {
+    const sent = new URLSearchParams(await request.text());
+    const verified =
+      base64url(
+        createHash('sha256')
+          .update(sent.get('code_verifier') ?? '')
+          .digest(),
+      ) === github.challenge;
+    return verified && sent.get('code') === 'c1' ? json({ access_token: 'ghu_owner' }) : json({ error: 'bad_verification_code' });
+  }
+  if (pathname === '/repos/shyden-labs/hands-on/installation') return json({ id: 7 });
+  if (pathname === '/app/installations/7/access_tokens') return json({ token: 'ghs_app' }, 201);
+  if (pathname === '/repos/shyden-labs/hands-on/pages') return json({ html_url: PAGES });
+  if (pathname === `/applications/${CLIENT_ID}/token` && request.method === 'DELETE') {
+    github.revoked.push(((await request.json()) as { access_token: string }).access_token);
+    return new Response(null, { status: 204 });
+  }
+  return json({ message: 'Not Found' }, 404);
+};
+
+/** Serves the built page at https://pages.test, and stands in for GitHub and the Worker. */
+async function standIn(player: Page, over: Partial<GitHub> = {}): Promise<GitHub> {
+  const github: GitHub = { login: 'shyden-labs', refuseSaves: false, challenge: '', saved: [], revoked: [], ...over };
+  const built = readFileSync(fileURLToPath(player.url()), 'utf8');
+  await player.route(`${PAGES}**`, (route) => route.fulfill({ contentType: 'text/html', body: built }));
+  await player.route('https://github.com/login/oauth/authorize**', async (route) => {
+    const asked = new URL(route.request().url()).searchParams;
+    expect.soft(asked.get('client_id')).toBe(CLIENT_ID);
+    expect.soft(asked.get('redirect_uri')).toBe(`${WORKER}/callback`);
+    expect.soft(asked.get('code_challenge_method')).toBe('S256');
+    github.challenge = asked.get('code_challenge') ?? '';
+    const back = `${WORKER}/callback?code=c1&state=${encodeURIComponent(asked.get('state') ?? '')}`;
+    await route.fulfill({ status: 302, headers: { location: back } });
+  });
+  await player.route(`${WORKER}/**`, async (route: Route) => {
+    const asked = route.request();
+    const { handle } = (await import('../../workers/sign-in/sign-in.ts')) as {
+      handle: (request: Request, env: Env, ask: typeof fetch) => Promise<Response>;
+    };
+    const request = new Request(asked.url(), {
+      method: asked.method(),
+      headers: await asked.allHeaders(),
+      body: asked.postData() ?? null,
+    });
+    const env: Env = { CLIENT_ID, CLIENT_SECRET: 'secret', APP_ID: '1', APP_KEY };
+    const answer = await handle(request, env, forWorker(github));
+    await route.fulfill({
+      status: answer.status,
+      headers: Object.fromEntries(answer.headers),
+      body: Buffer.from(await answer.arrayBuffer()),
+    });
+  });
+  await player.route('https://api.github.com/**', async (route) => {
+    const asked = route.request();
+    const { pathname } = new URL(asked.url());
+    if (pathname === '/user') return route.fulfill({ json: { login: github.login } });
+    if (asked.method() === 'PUT') {
+      if (github.refuseSaves) return route.fulfill({ status: 401, json: { message: 'Bad credentials' } });
+      github.saved.push(pathname.split('/').at(-1) ?? '');
+      return route.fulfill({ status: 201, json: {} });
+    }
+    return route.fulfill({ status: 404, json: { message: 'Not Found' } });
+  });
+  await player.goto(PAGES);
+  return github;
+}
+
+const signIn = (player: Page) => player.getByRole('link', { name: 'Sign in with GitHub' });
+const signOut = (player: Page) => player.getByRole('button', { name: 'Sign out' });
+const change = (player: Page) => player.getByRole('button', { name: 'Change picture' });
+const wearButtons = (player: Page) => player.getByRole('button', { name: /^Wear / });
+
+test('only the signed-in owner can edit, and signing out takes the controls away', async ({ player }) => {
+  const github = await standIn(player);
+  await expect(change(player)).toBeHidden();
+  await expect(wearButtons(player)).toHaveCount(0);
+  await player.goto(`${PAGES}#edit`);
+  await player.reload();
+  await expect(change(player), '#edit is retired').toBeHidden();
+  await expect(signIn(player)).toBeVisible();
+
+  await signIn(player).click();
+  await expect(signOut(player)).toBeVisible();
+  await expect(change(player), 'the controls appear with no reload').toBeVisible();
+  expect(player.url(), 'the address keeps no code or state').toBe(PAGES);
+
+  await wearButtons(player).first().click();
+  await expect(player.locator('#badgeSaid')).toContainText('Now wearing');
+  expect(github.saved, 'wearing needs no picture first').toEqual(['badge.txt']);
+
+  await change(player).click();
+  const choosing = player.waitForEvent('filechooser');
+  await player.getByText('Upload a picture').click();
+  await (await choosing).setFiles({ name: 'me.png', mimeType: 'image/png', buffer: SQUARE });
+  await player.locator('#keep').click();
+  await expect(player.locator('#crop')).toBeHidden();
+  expect(github.saved).toEqual(['badge.txt', 'photo.jpg']);
+  await expect(player.locator('#keyBox')).toHaveCount(0);
+
+  for (const colorScheme of ['light', 'dark'] as const)
+    await test.step(colorScheme, async () => {
+      await player.emulateMedia({ colorScheme });
+      expect.soft(await contrast(signOut(player))).toBeGreaterThanOrEqual(4.5);
+    });
+
+  await signOut(player).click();
+  await expect(signIn(player)).toBeVisible();
+  await expect(change(player)).toBeHidden();
+  await expect(wearButtons(player)).toHaveCount(0);
+  expect(github.revoked).toEqual(['ghu_owner']);
+});
+
+test('another account stays a visitor', async ({ player }) => {
+  await standIn(player, { login: 'someone-else' });
+  await signIn(player).click();
+  await expect(player.locator('#signSaid')).toHaveText('Signed in as someone-else: this page belongs to shyden-labs.');
+  await expect(change(player)).toBeHidden();
+  await expect(wearButtons(player)).toHaveCount(0);
+});
+
+test('a refused token signs the owner out, saying why', async ({ player }) => {
+  await standIn(player, { refuseSaves: true });
+  await signIn(player).click();
+  await wearButtons(player).first().click();
+  await expect(player.locator('#signSaid')).toHaveText('GitHub signed you out. Sign in again to save.');
+  await expect(signIn(player)).toBeVisible();
+  await expect(change(player)).toBeHidden();
+});

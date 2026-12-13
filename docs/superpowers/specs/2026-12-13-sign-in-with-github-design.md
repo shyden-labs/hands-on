@@ -63,7 +63,7 @@ changes.
 
 ## Setup (game/setup.ts)
 
-A step "Letting your page sign you in" opens the app's install page for the copy (through #188's opener, address printed
+A step "Letting your page sign you in" opens the app's install page for the copy (through shyden-labs/hands-on#188's opener, address printed
 too), then waits until the app is installed on the copy, read back through the Worker's `/installed?repo=` (which asks
 GitHub as the app); a rerun with it installed skips the step. The page's built data (`D`) gains the Worker's address.
 

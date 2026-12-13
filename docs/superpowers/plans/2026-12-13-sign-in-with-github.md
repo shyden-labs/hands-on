@@ -3,7 +3,7 @@
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
 > Steps use checkbox (`- [ ]`) syntax for tracking. Strict TDD: every test is seen failing before its code exists;
 > the e2e test (Task 5) is seen failing ON CI, by name, before Tasks 1 to 4's code is written (global rule,
-> shyden.co.uk#1080). Branch: `185-sign-in` in this checkout (no worktrees). Run unit, lint and type checks on the
+> shyden-labs/shyden.co.uk#1080). Branch: `185-sign-in` in this checkout (no worktrees). Run unit, lint and type checks on the
 > laptop; e2e is CI's.
 
 **Goal:** A copy's page offers "Sign in with GitHub"; only its signed-in owner sees Wear and Change picture, with no
@@ -119,8 +119,8 @@ Written first; numbered 5 because it is finished last.
 - [ ] **Step 3: A third, `a refused token signs the owner out`:** the stand-in answers 401 to the save; the page says
   "GitHub signed you out. Sign in again to save." and shows "Sign in with GitHub".
 - [ ] **Step 4: Commit the tests alone** (plus the empty `signIn` option type so it compiles), push `185-sign-in`, open a
-  **draft** PR titled `feat: Sign in with GitHub on every copy's page (Refs #185)`, and read each new test failing by
-  name in the e2e job's log. Record the run id on #185.
+  **draft** PR titled `feat: Sign in with GitHub on every copy's page (Refs shyden-labs/hands-on#185)`, and read each new test failing by
+  name in the e2e job's log. Record the run id on shyden-labs/hands-on#185.
 
 ### Task 1: The sign-in Worker
 
@@ -160,7 +160,7 @@ Written first; numbered 5 because it is finished last.
   `{ "pattern": "sign-in.hands-on.shyden.co.uk", "custom_domain": true }`).
 - [ ] **Step 4:** the same command → PASS; `npm run typecheck && npm run lint` clean.
 - [ ] **Step 5: Mutate once** (flip the Origin check, drop the repo pattern): the matching tests go red; restore.
-- [ ] **Step 6: Commit** `feat: the sign-in Worker swaps a code for a token, for a copy's own page only (Refs #185)`.
+- [ ] **Step 6: Commit** `feat: the sign-in Worker swaps a code for a token, for a copy's own page only (Refs shyden-labs/hands-on#185)`.
 
 ### Task 2: The page's sign-in helpers
 
@@ -192,7 +192,7 @@ Written first; numbered 5 because it is finished last.
 - [ ] **Step 3: Implement** in `game/sign-in.ts` (the verifier generator takes `crypto.getRandomValues`; tests pass the RFC
   bytes through a stubbed `crypto`).
 - [ ] **Step 4:** PASS; typecheck and lint clean. **Step 5:** mutate the state compare; red; restore.
-- [ ] **Step 6: Commit** `feat: the page signs in with PKCE and keeps the token for the tab only (Refs #185)`.
+- [ ] **Step 6: Commit** `feat: the page signs in with PKCE and keeps the token for the tab only (Refs shyden-labs/hands-on#185)`.
 
 ### Task 3: The page uses them
 
@@ -210,7 +210,7 @@ Written first; numbered 5 because it is finished last.
   `repo: ''` has no visible `#signIn`; the built page contains no `hands-on-key` save, no `#edit` and no `keyBox`;
   the four helpers are in the page's script.
 - [ ] **Step 2:** FAIL. **Step 3:** implement. **Step 4:** PASS, typecheck, lint.
-- [ ] **Step 5: Commit** `feat: the page signs its owner in, and #edit and the pasted key are gone (Refs #185)`.
+- [ ] **Step 5: Commit** `feat: the page signs its owner in, and #edit and the pasted key are gone (Refs shyden-labs/hands-on#185)`.
 
 ### Task 4: The setup opens the app's install page
 
@@ -225,7 +225,7 @@ Written first; numbered 5 because it is finished last.
   naming "the Hands-On app was not installed on <owner>/<name> within 10 minutes"; installed already → no `open`;
   `open` throwing still prints the address and waits.
 - [ ] **Step 2:** FAIL. **Step 3:** implement (the install address measured in Task 0 Step 4). **Step 4:** PASS.
-- [ ] **Step 5: Commit** `feat: the setup has the Hands-On app installed on the copy (Refs #185)`.
+- [ ] **Step 5: Commit** `feat: the setup has the Hands-On app installed on the copy (Refs shyden-labs/hands-on#185)`.
 
 ### Task 6: Deploys
 
@@ -243,8 +243,8 @@ Written first; numbered 5 because it is finished last.
 - [ ] **Step 5: Commit**, push; e2e now green on CI by name; PR ready for review; squash-merge when every check is
   green on the head SHA. DEV deploys; measure `dev-sign-in` answering behind Access.
 
-### Task 7: Measured (keeps #185 open until done)
+### Task 7: Measured (keeps shyden-labs/hands-on#185 open until done)
 
-- [ ] Shyden signs in on DEV with a DEV-built page and wears a badge (evidence on #185).
+- [ ] Shyden signs in on DEV with a DEV-built page and wears a badge (evidence on shyden-labs/hands-on#185).
 - [ ] At the next release, after Shyden's approval: he signs in on https://progress.shyden.co.uk and on a fresh
-  install's page, wears a badge, signs out; screenshots on #185. Then #185 closes and #187 is unblocked.
+  install's page, wears a badge, signs out; screenshots on shyden-labs/hands-on#185. Then shyden-labs/hands-on#185 closes and shyden-labs/hands-on#187 is unblocked.
