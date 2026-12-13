@@ -222,7 +222,13 @@ sys.exit(subprocess.call([r'$real'] + args))
     # The fireworks finish (shyden-labs/hands-on#168; Shyden, 2026-12-13, design 4), in bold white on green.
     foreach ($want in '*   .    +    *    .   *    +   .    *   .   +    *', "YOU'RE ALL SET!", 'Hands-On is ready.',
         'Keep working on your own projects as normal', '       claude', '       https://friend.github.io/hands-on/',
-        "you're on your way!", 'https://github.com/shyden-labs/hands-on/issues/new?template=bug.yml') {
+        "you're on your way!", 'https://github.com/shyden-labs/hands-on/issues/new?template=bug.yml',
+        'Updates come by themselves once a day (on by default).', 'In your hands-on folder, run:',
+        '       gh workflow run follow-releases       (update now)',
+        '       gh workflow disable follow-releases   (turn updates off)',
+        '       gh workflow enable follow-releases    (turn them on again)',
+        'Or use the Actions tab of your hands-on repository on GitHub.',
+        'https://github.com/shyden-labs/hands-on/blob/main/docs/using.md') {
         if (-not $finish.Text.Contains($want)) { Exit-Proof "the ending does not show $($want): $($finish.Text)" }
     }
     if (-not $finish.Text.Contains("$([char]27)[1;97;42m")) { Exit-Proof "the ending is not in bold white on green: $($finish.Text)" }
