@@ -201,10 +201,12 @@ describe('setting up a copy', () => {
     await done;
     expect(choices(files)['ai']).toBe(ai);
   });
-  it('asks again until the AI is chosen, and when a number is not on the list', async () => {
-    const { asked, done, files } = copy({ answers: ['Ada', '', '9', 'two', ' 2 '] });
+  it('asks again until the name and the AI are given, saying an answer is needed, and when a number is not on the list', async () => {
+    const { asked, done, files, said } = copy({ answers: ['', 'Ada', '', '9', 'two', ' 2 '] });
     await done;
+    expect(asked.filter((q) => q.startsWith('What name should your page show?'))).toHaveLength(2);
     expect(asked.filter((q) => q.startsWith('Which coding AI'))).toHaveLength(4);
+    expect(said.filter((line) => line === 'This one needs an answer.')).toHaveLength(2);
     expect(choices(files)).toMatchObject({ ai: 'codex', mode: 'ask' });
   });
   it('never publishes the choices', () => {
