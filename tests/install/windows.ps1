@@ -204,7 +204,7 @@ sys.exit(subprocess.call([r'$real'] + args))
     if ($nopage.Code -ne 0) { Exit-Proof "the ending failed without the page: $($nopage.Text)" }
     if (-not $nopage.Text.Contains('Settings, Pages')) { Exit-Proof "without the page's address it did not say where to find it: $($nopage.Text)" }
     Remove-Item Env:HANDS_ON_ONLY
-    Remove-Item -Recurse $copy, $nopages
+    Remove-Item -Recurse -Force $copy, $nopages
     Remove-Item (Join-Path $bin 'gh.cmd'), $never
     $env:GH_TOKEN = $token
     Write-Output "Proven in $Via."
