@@ -109,6 +109,34 @@ if as_friend "HANDS_ON_NODE_DIST='file://$tmp/mirror' HANDS_ON_STOP_AT=sign-in s
 fi
 grep -q 'did not match' "$tmp/bad.txt" || fail "the wrong checksum was not named: $(cat "$tmp/bad.txt")"
 as_friend "test ! -e '$home/.hands-on/node/bin/node'" || fail 'the bad download was left installed'
+# A checksum that does not match is never tried again (shyden-labs/hands-on#205).
+if grep -q 'trying again' "$tmp/bad.txt"; then fail "a download with the wrong checksum was tried again: $(cat "$tmp/bad.txt")"; fi
+# A download that fails for a moment is tried again, a pause apart, naming each failure (shyden-labs/hands-on#205): a
+# stand-in curl refuses the first two fetches of the checksum list, then the real one answers.
+flaky="$tmp/flaky"
+mkdir -p "$flaky"
+cat >"$flaky/curl" <<STANDIN
+#!/bin/sh
+case "\$*" in
+  *SHASUMS256.txt*)
+    count="\$(cat $flaky/count 2>/dev/null || echo 0)"
+    if [ "\$count" -lt 2 ]; then
+      echo \$((count + 1)) >$flaky/count
+      echo 'curl: (56) stand-in: the connection was reset' >&2
+      exit 56
+    fi ;;
+esac
+exec $(command -v curl) "\$@"
+STANDIN
+chmod 0777 "$flaky"
+chmod 0755 "$flaky/curl"
+if as_friend "PATH='$flaky':\"\$PATH\"; export PATH; HANDS_ON_NODE_DIST='file://$tmp/mirror' HANDS_ON_STOP_AT=sign-in sh '$tmp/install.sh'" >"$tmp/flaky.txt" 2>&1; then
+  fail "the flaky download run carried on past a bad checksum: $(cat "$tmp/flaky.txt")"
+fi
+for want in 'trying again in 5 s' 'trying again in 15 s' 'did not match'; do
+  grep -qF -- "$want" "$tmp/flaky.txt" || fail "a download that failed for a moment did not show $want: $(cat "$tmp/flaky.txt")"
+done
+rm -r "$flaky"
 
 # A folder called hands-on that is not a copy is never written into.
 as_friend "mkdir -p '$home/hands-on' && touch '$home/hands-on/mine.txt'"
