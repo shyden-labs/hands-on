@@ -1,6 +1,6 @@
 import { generateKeyPairSync } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { handle, type Env } from '../../workers/sign-in/sign-in.ts';
+import worker, { handle, type Env } from '../../workers/sign-in/sign-in.ts';
 
 /**
  * The sign-in Worker (shyden-labs/hands-on#185; plan docs/superpowers/plans/2026-12-13-sign-in-with-github.md,
@@ -68,6 +68,7 @@ describe('/callback', () => {
     ['no repository', 's1'],
     ['a repository with no owner', 's1.hands-on'],
     ['a path that climbs', 's1.a/b/../c'],
+    ['a name of dots alone', 's1.a/..'],
     ['an address', 's1.https://evil.test/x'],
   ])('refuses %s, and redirects nowhere', async (_case, state) => {
     const { ask, seen } = gitHub();
@@ -81,6 +82,13 @@ describe('/callback', () => {
   it('refuses a repository the app is not installed on', async () => {
     const { ask } = gitHub({ [`GET https://api.github.com/repos/${REPO}/installation`]: () => new Response(null, { status: 404 }) });
     const answer = await handle(callback(`s1.${REPO}`), ENV, ask);
+    expect(answer.status).toBe(400);
+    expect(answer.headers.get('location')).toBeNull();
+  });
+
+  it('refuses a callback with no code', async () => {
+    const { ask } = gitHub();
+    const answer = await handle(at(`/callback?state=${encodeURIComponent(`s1.${REPO}`)}`), ENV, ask);
     expect(answer.status).toBe(400);
     expect(answer.headers.get('location')).toBeNull();
   });
@@ -126,9 +134,33 @@ describe('/token', () => {
     const { ask } = gitHub();
     expect((await handle(post(`/token?repo=${REPO}`, { code: 'c1' }), ENV, ask)).status).toBe(400);
   });
+
+  it('refuses a body that is not JSON', async () => {
+    const { ask } = gitHub();
+    const request = at(`/token?repo=${REPO}`, { method: 'POST', headers: { origin: PAGE }, body: 'not json' });
+    expect((await handle(request, ENV, ask)).status).toBe(400);
+  });
+
+  it('says refused when GitHub answers with no JSON', async () => {
+    const { ask } = gitHub({ 'POST https://github.com/login/oauth/access_token': () => new Response('down', { status: 502 }) });
+    const answer = await handle(post(`/token?repo=${REPO}`, { code: 'c1', verifier: 'v1' }), ENV, ask);
+    expect(answer.status).toBe(401);
+    expect(await answer.json()).toEqual({ error: 'refused' });
+  });
+
+  it("refuses every page when the app's own token is refused", async () => {
+    const { ask } = gitHub({ 'POST https://api.github.com/app/installations/7/access_tokens': () => new Response(null, { status: 401 }) });
+    expect((await handle(post(`/token?repo=${REPO}`, { code: 'c1', verifier: 'v1' }), ENV, ask)).status).toBe(403);
+  });
 });
 
 describe('/revoke', () => {
+  it('refuses a body with no token', async () => {
+    const { ask, seen } = gitHub();
+    expect((await handle(post(`/revoke?repo=${REPO}`, {}), ENV, ask)).status).toBe(400);
+    expect(seen.some((s) => s.method === 'DELETE')).toBe(false);
+  });
+
   it('asks GitHub, as the app, to forget the token', async () => {
     const { ask, seen } = gitHub();
     const answer = await handle(post(`/revoke?repo=${REPO}`, { token: 'ghu_user' }), ENV, ask);
@@ -167,6 +199,10 @@ describe('preflight and the rest', () => {
     expect(ours.headers.get('access-control-allow-methods')).toBe('POST');
     expect(ours.headers.get('access-control-allow-headers')).toBe('Content-Type');
     expect((await asking('https://evil.test')).headers.get('access-control-allow-origin')).toBeNull();
+  });
+
+  it('answers as a Worker, through its default export', async () => {
+    expect((await worker.fetch(at('/'), ENV)).status).toBe(404);
   });
 
   it('knows no other address', async () => {
