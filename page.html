@@ -1373,8 +1373,22 @@
         margin-left: 10px;
         vertical-align: 0.1em;
       }
-      .nav .new {
-        padding: 4px 8px;
+      .nav .new,
+      .nav .room {
+        box-sizing: border-box;
+        font:
+          750 13px/1 'Instrument Sans',
+          system-ui,
+          sans-serif;
+        /* Room for four digits: there are fewer than 10,000 medals, so no count is wider. */
+        min-width: calc(4ch + 12px);
+        padding: 4px 6px;
+        text-align: center;
+        font-variant-numeric: tabular-nums;
+      }
+      .nav .room {
+        display: inline-block;
+        visibility: hidden;
       }
       .sr {
         position: absolute;
@@ -2938,11 +2952,14 @@
             `</div></div>`,
           ].join('');
         };
+        // A tab always keeps room for its count, so showing or clearing one never moves the tabs (shyden-labs/hands-on#216).
+        const tabCount = (n) =>
+          n ? `<span class="new">${n}<span class="sr"> new</span></span>` : '<span class="room" aria-hidden="true"></span>';
         const nav = () =>
           ($('nav').innerHTML = secs
             .map(
               (x) =>
-                `<button type="button">${icon(FACES[x])}${x}${mark(A.filter((a) => news.has(a.id) && a.tab === x).length).replace(' new', '<span class="sr"> new</span>')}</button>`,
+                `<button type="button">${icon(FACES[x])}${x}${tabCount(A.filter((a) => news.has(a.id) && a.tab === x).length)}</button>`,
             )
             .join(''));
         $('seg').innerHTML = views.map((x) => `<button type="button">${x}</button>`).join('');
