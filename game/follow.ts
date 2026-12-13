@@ -281,6 +281,13 @@ export function bringUp(tools: InstallTools): boolean {
       wait(POLL_SECONDS);
     }
     run('git', ['pull', '--ff-only']);
+    // Squash-merged, so git does not see the branch as merged: it is deleted by name, as GitHub deleted its own copy
+    // (shyden-labs/hands-on#209). A branch already gone changes nothing.
+    try {
+      run('git', ['branch', '-D', branch]);
+    } catch {
+      // Nothing to clean up.
+    }
     say(`Your copy is now on ${version}.`);
     return true;
   } catch (error) {
