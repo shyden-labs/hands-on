@@ -255,7 +255,7 @@ describe('setting up a copy', () => {
     expect(disk['/home/ada/.codex/AGENTS.md']).toBeUndefined();
   });
   it('gives GitHub Copilot an instructions file that applies everywhere', async () => {
-    const { disk, done } = copy({ answers: ['Ada', '5'] });
+    const { disk, done } = copy({ answers: ['Ada', '6'] });
     await done;
     expect(disk['/home/ada/.copilot/instructions/hands-on.instructions.md']).toBe(`---\napplyTo: '**'\n---\n\n${LINE}\n`);
   });
@@ -266,8 +266,8 @@ describe('setting up a copy', () => {
     expect(said.join('\n')).toContain(`Settings, Rules, User Rules: ${LINE}`);
   });
   it.each([
-    ['6', 'your AI'],
-    ['7', 'your chat'],
+    ['7', 'your AI'],
+    ['8', 'your chat'],
   ])('with AI number %s, writes nothing outside the copy and says what to add', async (pick, where) => {
     const { disk, done, said } = copy({ answers: ['Ada', pick] });
     expect(await done).toBe(true);

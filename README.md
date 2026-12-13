@@ -59,7 +59,9 @@ Or, by hand:
    how hands-on to be by default, notifications and the sound). The answers about the AI stay on your
    machine, in `choices.json`, and are never published.
 4. The wizard tells your AI to use Hands-On at the start of every session, in its own instructions file (Claude Code,
-   OpenAI Codex, Gemini CLI, GitHub Copilot or Cursor, now Grok Build). For any other AI, it prints the line to add yourself.
+   OpenAI Codex, Gemini CLI, Antigravity CLI, GitHub Copilot or Cursor, now Grok Build). For any other AI, it prints the
+   line to add yourself. Antigravity CLI shares Gemini CLI's file, `~/.gemini/GEMINI.md`; that is untested: no real
+   Antigravity session has read it yet.
 5. For Claude Code, it also installs the Hands-On hooks in `~/.claude/settings.json`, keeping any already there: one
    makes Claude ask how hands-on to be at the start of every session, the other alerts you only when your choices allow
    it. Claude Code's own alerts are turned off, because a hook cannot stop them. The hooks are untested: no real Claude
