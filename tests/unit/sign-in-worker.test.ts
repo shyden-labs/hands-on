@@ -223,6 +223,12 @@ describe('/installed', () => {
     expect(await (await handle(at(`/installed?repo=${REPO}`), ENV, ask)).json()).toEqual({ installed: false });
   });
 
+  it('refuses a question that names no repository', async () => {
+    const { ask, seen } = gitHub();
+    expect((await handle(at('/installed'), ENV, ask)).status).toBe(400);
+    expect(seen).toEqual([]);
+  });
+
   it('says the app is not installed', async () => {
     const { ask } = gitHub({ [`GET https://api.github.com/repos/${REPO}/installation`]: () => new Response(null, { status: 404 }) });
     expect(await (await handle(at(`/installed?repo=${REPO}`), ENV, ask)).json()).toEqual({ installed: false });

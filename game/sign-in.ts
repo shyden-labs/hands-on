@@ -30,10 +30,10 @@ export async function startSignIn({
   random?: <T extends Uint8Array<ArrayBuffer>>(bytes: T) => T;
 }): Promise<void> {
   const base64url = (bytes: Uint8Array) =>
-    btoa(String.fromCharCode(...bytes))
+    btoa(String.fromCodePoint(...bytes))
       .replaceAll('+', '-')
       .replaceAll('/', '_')
-      .replace(/=+$/, '');
+      .replaceAll('=', '');
   const verifier = base64url(random(new Uint8Array(32)));
   // The repository rides in the state, so the Worker knows which copy's page to send the browser back to.
   const state = `${base64url(random(new Uint8Array(16)))}.${repo}`;
