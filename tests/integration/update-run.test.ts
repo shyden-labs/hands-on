@@ -21,7 +21,8 @@ function copyWhoseGhSays(complaint: string): { dir: string; path: string } {
   cpSync(join(root, 'game'), join(copy, 'game'), { recursive: true });
   writeFileSync(join(copy, '.gitignore'), 'bin/\n');
   const git = (...args: string[]) => spawnSync('git', args, { cwd: copy, encoding: 'utf8' });
-  git('init', '--quiet');
+  // A copy's branch is main, as the template's is, whatever git's own default.
+  git('init', '--quiet', '--initial-branch', 'main');
   git('remote', 'add', 'origin', 'https://github.com/someone/hands-on.git');
   git('add', '.');
   git('-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '--quiet', '--message', 'copy');
