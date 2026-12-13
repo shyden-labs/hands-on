@@ -159,11 +159,14 @@ sys.exit(subprocess.call([r'$real'] + args))
     Remove-Item Env:GH_TOKEN
     $yes = Join-Path $env:RUNNER_TEMP 'yes.txt'
     $no = Join-Path $env:RUNNER_TEMP 'no.txt'
-    Set-Content $yes 'y'
+    # Enter alone first: a yes or no question needs an answer, so it is asked again (shyden-labs/hands-on#140).
+    Set-Content $yes '', 'y'
     Set-Content $no 'n'
     $retried = Invoke-Pasted 'retried' $yes
     if ($retried.Code -ne 0) { Exit-Proof "the sign-in tried again did not finish: $($retried.Text)" }
     if ($retried.Text -notmatch 'Try again with a new code') { Exit-Proof "a failed sign-in was not offered again: $($retried.Text)" }
+    if (-not $retried.Text.Contains('Try again with a new code? (y/n)')) { Exit-Proof "trying again is not asked as a yes or no: $($retried.Text)" }
+    if (-not $retried.Text.Contains('This one needs an answer.')) { Exit-Proof "Enter alone did not ask again: $($retried.Text)" }
     $logins = @(Get-Content $log)
     if ($logins.Count -ne 2) { Exit-Proof "it did not sign in twice: $($logins -join ' | ')" }
     foreach ($login in $logins) {

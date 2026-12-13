@@ -175,7 +175,8 @@ esac
 exec "$bin/gh.real" "\$@"
 EOF
 chmod 0755 "$bin/gh" "$bin/open" "$bin/xdg-open"
-printf 'y\n' >"$tmp/yes"
+# Enter alone first: a yes or no question needs an answer, so it is asked again (shyden-labs/hands-on#140).
+printf '\ny\n' >"$tmp/yes"
 printf 'n\n' >"$tmp/no"
 : >"$tmp/login.log"
 : >"$tmp/opened.log"
@@ -185,6 +186,8 @@ chmod 0777 "$tmp"
 as_friend "HANDS_ON_TTY='$tmp/yes' HANDS_ON_STOP_AT=copy sh '$tmp/install.sh'" >"$tmp/retried.txt" 2>&1 ||
   fail "the sign-in tried again did not finish: $(cat "$tmp/retried.txt")"
 grep -q 'Try again with a new code' "$tmp/retried.txt" || fail "a failed sign-in was not offered again: $(cat "$tmp/retried.txt")"
+grep -q 'Try again with a new code? (y/n)' "$tmp/retried.txt" || fail "trying again is not asked as a yes or no: $(cat "$tmp/retried.txt")"
+grep -q 'This one needs an answer.' "$tmp/retried.txt" || fail "Enter alone did not ask again: $(cat "$tmp/retried.txt")"
 [ "$(grep -c . "$tmp/login.log")" = 2 ] || fail "it did not sign in twice: $(cat "$tmp/login.log")"
 while read -r login; do
   case "$login" in *'--web'*'--scopes workflow'*'input=none') ;; *) fail "gh was run to wait for Enter, or without the workflow scope: $login" ;; esac
