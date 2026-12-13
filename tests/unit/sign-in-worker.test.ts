@@ -125,7 +125,7 @@ describe('/token', () => {
     expect(checked?.headers.get('authorization')).toBe('Bearer ghu_user');
   });
 
-  it('keeps the token from anyone who cannot write to the copy, revoking it, and names them', async () => {
+  it('keeps the token from anyone who cannot write to the copy, revoking it, and does not name them', async () => {
     const { ask, seen } = gitHub({
       [`GET https://api.github.com/repos/${REPO}`]: () => Response.json({ permissions: { push: false } }),
       'GET https://api.github.com/user': () => Response.json({ login: 'someone-else' }),
@@ -133,20 +133,23 @@ describe('/token', () => {
     const answer = await handle(post(`/token?repo=${REPO}`, { code: 'c1', verifier: 'v1' }), ENV, ask);
     expect(answer.status).toBe(403);
     const said = await answer.text();
-    expect(JSON.parse(said)).toEqual({ error: 'not_owner', login: 'someone-else' });
+    expect(JSON.parse(said)).toEqual({ error: 'not_owner' });
     expect(said).not.toContain('ghu_user');
+    expect(
+      seen.some((s) => s.url.endsWith('/user')),
+      'whoever began the sign-in learns no name',
+    ).toBe(false);
     const revoked = seen.find((s) => s.method === 'DELETE');
     expect(JSON.parse(revoked?.body ?? '')).toEqual({ access_token: 'ghu_user' });
   });
 
-  it('keeps the token when neither the copy nor the user can be read with it', async () => {
+  it('keeps the token when the copy cannot be read with it', async () => {
     const { ask } = gitHub({
       [`GET https://api.github.com/repos/${REPO}`]: () => new Response(null, { status: 404 }),
-      'GET https://api.github.com/user': () => new Response(null, { status: 401 }),
     });
     const answer = await handle(post(`/token?repo=${REPO}`, { code: 'c1', verifier: 'v1' }), ENV, ask);
     expect(answer.status).toBe(403);
-    expect(await answer.json()).toEqual({ error: 'not_owner', login: '' });
+    expect(await answer.json()).toEqual({ error: 'not_owner' });
   });
 
   it("refuses a page that is not the copy's own, asking GitHub for no token", async () => {

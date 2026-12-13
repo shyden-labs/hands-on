@@ -109,10 +109,9 @@ export async function handle(request: Request, env: Env, ask: typeof fetch = fet
     const copy = await github(`/repos/${repo}`, token);
     const { permissions } = (copy.ok ? await copy.json() : {}) as { permissions?: { push?: boolean } };
     if (permissions?.push) return Response.json({ token }, { headers: cors(origin) });
-    const user = await github('/user', token);
-    const { login = '' } = (user.ok ? await user.json() : {}) as { login?: string };
+    // Nor is the account named: whoever began the sign-in would learn who followed it.
     await revoke(token);
-    return Response.json({ error: 'not_owner', login }, { status: 403, headers: cors(origin) });
+    return Response.json({ error: 'not_owner' }, { status: 403, headers: cors(origin) });
   }
   if (typeof body.token !== 'string') return new Response('A token, please.', { status: 400, headers: cors(origin) });
   await revoke(body.token);

@@ -53,10 +53,11 @@ anyone until the signed-in account is the page owner's.
    `https://github.com/login/oauth/access_token`, and returns the token. CORS allows only that copy's Pages origin.
 4. The page keeps the token in `sessionStorage` (gone when the tab closes), asks `GET /user`, and shows the owner's
    controls only when the login is the copy's owner (`D.repo`'s owner, compared case-insensitively). Another account
-   gets: "Signed in as <login>: this page belongs to <owner>." and stays a visitor.
+   gets: "This GitHub account cannot change this page: it belongs to <owner>." (changed 2026-12-13 from naming the
+   login, which the security review showed would tell whoever began a sign-in who followed it) and stays a visitor.
    **Changed 2026-12-13, while building (security review):** the Worker gives the token back only to a user who can
    write to the copy (`permissions.push` on `GET /repos/{repo}` with the new token), and revokes anyone else's at once,
-   answering `403 { error: 'not_owner', login }`. Otherwise a sign-in begun by someone else, naming their own copy,
+   answering `403 { error: 'not_owner' }` (no login: whoever began the sign-in would learn who followed it). Otherwise a sign-in begun by someone else, naming their own copy,
    would hand them the token. It also lets an organisation's copy (shyden-labs/hands-on, signed in as ShydenMcM) work,
    which comparing the login with the repository's owner would not. `/installed` answers from the copy's Pages site,
    so it confirms no private repository.

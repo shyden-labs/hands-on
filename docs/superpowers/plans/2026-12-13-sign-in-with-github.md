@@ -115,7 +115,7 @@ Written first; numbered 5 because it is finished last.
   5. Light and dark: contrast of the Sign out link and any message ≥ 4.5 (`contrast()` from `player.ts`).
   6. Sign out: controls gone, "Sign in with GitHub" back, the stand-in saw `DELETE` of the token.
 - [ ] **Step 2: A second test, `another account stays a visitor`:** stand-in `/user` answers `someone-else`; the page
-  says "Signed in as someone-else: this page belongs to shyden-labs." and shows no controls.
+  says "This GitHub account cannot change this page: it belongs to shyden-labs." and shows no controls.
 - [ ] **Step 3: A third, `a refused token signs the owner out`:** the stand-in answers 401 to the save; the page says
   "GitHub signed you out. Sign in again to save." and shows "Sign in with GitHub".
 - [ ] **Step 4: Commit the tests alone** (plus the empty `signIn` option type so it compiles), push `185-sign-in`, open a
@@ -138,7 +138,7 @@ Written first; numbered 5 because it is finished last.
     with text "This page cannot sign you in yet." Never any other redirect.
   - `POST /token?repo=` body `{ code, verifier }` (the repository rides in the query, since a CORS preflight has no body) → `Origin` must equal the origin of that repo's `html_url`, else `403`;
     POSTs `client_id`, `client_secret`, `code`, `code_verifier` to `https://github.com/login/oauth/access_token`
-    (`Accept: application/json`); then `GET /repos/{repo}` with the new token: `permissions.push` → `{ token }`; otherwise it revokes the token and answers `403 { error: 'not_owner', login }` (security review, 2026-12-13; spec step 4). A refused swap → `401 { error }` with GitHub's `error` value.
+    (`Accept: application/json`); then `GET /repos/{repo}` with the new token: `permissions.push` → `{ token }`; otherwise it revokes the token and answers `403 { error: 'not_owner' }` (no login: whoever began the sign-in would learn who followed it) (security review, 2026-12-13; spec step 4). A refused swap → `401 { error }` with GitHub's `error` value.
   - `POST /revoke?repo=` body `{ token }` → same Origin check; `DELETE /applications/{CLIENT_ID}/token` with Basic
     auth `CLIENT_ID:CLIENT_SECRET` and `{ access_token }`; `204`.
   - `GET /installed?repo=` → `{ installed: boolean }`: whether the copy's Pages address can be read as the app, so a private repository is never confirmed.
@@ -178,7 +178,7 @@ Written first; numbered 5 because it is finished last.
   throws `Error('Sign-in did not finish in this tab. Press Sign in with GitHub again.')`; POSTs to `/token?repo=`; a non-OK
   answer → throws `Error('GitHub did not sign you in. Press Sign in with GitHub again.')`; keeps the token under
   `hands-on-token`, removes `hands-on-sign-in`, returns the token.
-- A `403 { error: 'not_owner', login }` from `/token` → `finishSignIn` throws `Error('Signed in as <login>: this page belongs to <owner>.')`, owner being the repository's first part.
+- A `403 { error: 'not_owner' }` (no login: whoever began the sign-in would learn who followed it) from `/token` → `finishSignIn` throws `Error('This GitHub account cannot change this page: it belongs to <owner>.')`, owner being the repository's first part.
 - `signOut(o: { worker: string; repo: string; keep: Storage; ask: typeof fetch }): Promise<void>`: removes `hands-on-token`
   first, then POSTs `/revoke?repo=`; a failed revoke is swallowed (the token still expires in 8 h).
 
@@ -186,7 +186,7 @@ Written first; numbered 5 because it is finished last.
   appendix B vector: verifier `dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk` → challenge
   `E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM`); the authorize address's every parameter; `finishSignIn` with no
   code → null and no fetch; mismatched and missing state → the exact words; `clean` called before the fetch; token
-  kept only in the given `keep`; a `not_owner` answer → `Signed in as someone-else: this page belongs to ShydenMcM.`; `signOut` removes
+  kept only in the given `keep`; a `not_owner` answer → `This GitHub account cannot change this page: it belongs to ShydenMcM.`; `signOut` removes
   the token even when revoke rejects.
 - [ ] **Step 2:** `npm run test:unit -- tests/unit/game/sign-in.test.ts` → FAIL.
 - [ ] **Step 3: Implement** in `game/sign-in.ts` (the verifier generator takes `crypto.getRandomValues`; tests pass the RFC

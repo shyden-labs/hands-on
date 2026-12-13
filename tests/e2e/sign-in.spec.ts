@@ -45,7 +45,6 @@ const forWorker = (github: GitHub) => async (input: RequestInfo | URL, init?: Re
   if (pathname === '/repos/shyden-labs/hands-on/pages') return json({ html_url: PAGES });
   // The Worker gives the token only to someone who can write to the copy.
   if (pathname === '/repos/shyden-labs/hands-on') return json({ permissions: { push: github.login === 'shyden-labs' } });
-  if (pathname === '/user') return json({ login: github.login });
   if (pathname === `/applications/${CLIENT_ID}/token` && request.method === 'DELETE') {
     github.revoked.push(((await request.json()) as { access_token: string }).access_token);
     return new Response(null, { status: 204 });
@@ -148,7 +147,7 @@ test('only the signed-in owner can edit, and signing out takes the controls away
 test('another account stays a visitor', async ({ player }) => {
   await standIn(player, { login: 'someone-else' });
   await signIn(player).click();
-  await expect(player.locator('#signSaid')).toHaveText('Signed in as someone-else: this page belongs to shyden-labs.');
+  await expect(player.locator('#signSaid')).toHaveText('This GitHub account cannot change this page: it belongs to shyden-labs.');
   await expect(change(player)).toBeHidden();
   await expect(wearButtons(player)).toHaveCount(0);
 });
