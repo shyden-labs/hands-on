@@ -696,3 +696,16 @@ describe('opening an address in the browser', () => {
     expect(opener(platform, 'https://x.test')).toEqual(command);
   });
 });
+
+// A step that fails stops the wizard with its own message, never a stack trace (shyden-labs/hands-on#23).
+describe('a step of the setup that fails', () => {
+  it.each([
+    ['its first call', 'git remote get-url origin'],
+    ['a call to GitHub later on', 'gh repo view'],
+  ])('at %s: says why and stops, instead of throwing', async (_, call) => {
+    const why = `\`${call}\` did not finish within 3 seconds, so it was stopped.`;
+    const { done, said } = copy({ fails: { [call]: why } });
+    await expect(done).resolves.toBe(false);
+    expect(said.at(-1)).toBe(why);
+  });
+});
