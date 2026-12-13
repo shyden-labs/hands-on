@@ -208,6 +208,99 @@ sys.exit(subprocess.call([r'$real'] + args))
     if (-not $nopage.Text.Contains('Settings, Pages')) { Exit-Proof "without the page's address it did not say where to find it: $($nopage.Text)" }
     Remove-Item Env:HANDS_ON_ONLY
     Remove-Item -Recurse -Force $copy, $nopages
+
+    # A copy made earlier is brought up to the newest release before its setup runs (shyden-labs/hands-on#138). Its
+    # GitHub repository is a bare one here, and a stand-in gh answers for it: the original's newest release is v0.4.0
+    # and the copy's own v0.1.0; the update's pull request is open on the first look and merged on the next, when the
+    # stand-in moves the bare repository's main to it, as GitHub's merge would. HANDS_ON_NEWEST gives the code under test
+    # as the newest release's, and HANDS_ON_STOP_AT=setup stops before the setup, which asks questions.
+    $origin = Join-Path $env:RUNNER_TEMP 'friend-hands-on.git'
+    $looked = Join-Path $env:RUNNER_TEMP 'looked'
+    $stuck = Join-Path $env:RUNNER_TEMP 'never-merges'
+    $newest = Join-Path $env:RUNNER_TEMP 'copy-newest'
+    $calls = Join-Path $env:RUNNER_TEMP 'gh.log'
+    & git init -q --bare $origin
+    & git --git-dir=$origin symbolic-ref HEAD refs/heads/main
+    & git init -q $copy
+    & git -C $copy symbolic-ref HEAD refs/heads/main
+    & git -C $copy remote add origin $origin
+    New-Item -ItemType Directory -Force (Join-Path $copy '.github') | Out-Null
+    Set-Content (Join-Path $copy 'README.md') 'An old copy'
+    Set-Content (Join-Path $copy '.gitignore') '/choices.json'
+    Set-Content (Join-Path $copy '.github\dependabot.yml') "  - package-ecosystem: 'npm'", '    open-pull-requests-limit: 10'
+    & git -C $copy add -A
+    & git -C $copy -c user.name=Friend -c user.email=friend@example.com commit -q -m 'An old copy'
+    & git -C $copy push -q --set-upstream origin main 2>$null
+    Set-Content (Join-Path $copy 'choices.json') '{"ai":"claude-code"}'
+    $bringer = Join-Path $env:RUNNER_TEMP 'bring-gh.py'
+    Set-Content $bringer @"
+import os, subprocess, sys
+args = sys.argv[1:]
+with open(r'$calls', 'a') as calls:
+    calls.write('gh ' + ' '.join(args) + '\n')
+if args[:2] in (['auth', 'status'], ['auth', 'setup-git'], ['pr', 'create'], ['pr', 'merge']):
+    sys.exit(0)
+if args[:2] == ['release', 'view']:
+    print('v0.4.0' if args[2:3] == ['--repo'] or os.path.exists(r'$newest') else 'v0.1.0')
+    sys.exit(0)
+if args[:2] == ['pr', 'list']:
+    print('[]')
+    sys.exit(0)
+if args[:2] == ['repo', 'view']:
+    print('true')
+    sys.exit(0)
+if args[:2] == ['pr', 'view']:
+    if args[4:5] == ['url']:
+        print('https://github.com/friend/hands-on/pull/1')
+        sys.exit(0)
+    if os.path.exists(r'$stuck') or not os.path.exists(r'$looked'):
+        open(r'$looked', 'w').close()
+        print('OPEN')
+        sys.exit(0)
+    subprocess.check_call(['git', '--git-dir=' + r'$origin', 'update-ref', 'refs/heads/main', 'refs/heads/update/v0.4.0'])
+    print('MERGED')
+    sys.exit(0)
+sys.exit(subprocess.call([r'$real'] + args))
+"@
+    Set-Content (Join-Path $bin 'gh.cmd') "@`"$python`" `"$bringer`" %*`r`n@exit /b %ERRORLEVEL%"
+    Set-Content $calls ''
+    $env:HANDS_ON_STOP_AT = 'setup'
+    $env:HANDS_ON_NEWEST = $root
+    $brought = Invoke-Pasted 'brought'
+    if ($brought.Code -ne 0) { Exit-Proof "the install over an older copy failed: $($brought.Text)" }
+    foreach ($want in 'Your copy is on v0.1.0; the newest is v0.4.0. Updating it first.', "Waiting for your copy's checks",
+        'Your copy is now on v0.4.0.', 'Stopped before setting up your copy, as asked.') {
+        if (-not $brought.Text.Contains($want)) { Exit-Proof "the install over an older copy did not say $($want): $($brought.Text)" }
+    }
+    if (-not (Get-Content $calls -Raw).Contains('gh pr merge update/v0.4.0 --auto --squash')) { Exit-Proof "the update was not set to merge itself: $(Get-Content $calls -Raw)" }
+    $last = & git -C $copy log -1 --format=%s
+    if ($last -ne 'chore: update to v0.4.0 (Refs shyden-labs/hands-on#66)') { Exit-Proof "the copy's main is not the update: $last" }
+    if ((& git -C $copy rev-parse --abbrev-ref HEAD) -ne 'main') { Exit-Proof 'the copy was left off its main' }
+    if (-not (Test-Path (Join-Path $copy 'setup.mjs'))) { Exit-Proof "the copy does not hold the newest release's files" }
+    if ((Get-Content (Join-Path $copy '.github\dependabot.yml') -Raw) -notmatch 'open-pull-requests-limit: 0') { Exit-Proof "the copy's Dependabot version updates were not kept off" }
+    if ((Get-Content (Join-Path $copy 'choices.json') -Raw).Trim() -ne '{"ai":"claude-code"}') { Exit-Proof "the player's settings were not kept" }
+    # Already on the newest release: nothing is opened, and it goes straight on.
+    Set-Content $newest ''
+    Set-Content $calls ''
+    $fresh = Invoke-Pasted 'newest'
+    if ($fresh.Code -ne 0) { Exit-Proof "the install over a new copy failed: $($fresh.Text)" }
+    if (-not $fresh.Text.Contains('Your copy is on the newest version, v0.4.0.')) { Exit-Proof "a new copy was not said to be new: $($fresh.Text)" }
+    if ((Get-Content $calls -Raw) -match 'gh pr') { Exit-Proof "a new copy was updated again: $(Get-Content $calls -Raw)" }
+    # An update that never merges stops the install, naming the update, before the setup runs old code.
+    Remove-Item $newest
+    Set-Content $stuck ''
+    $env:HANDS_ON_UPDATE_WAIT = '10'
+    $held = Invoke-Pasted 'stuck'
+    if ($held.Code -eq 0) { Exit-Proof "the install carried on with an update that did not merge: $($held.Text)" }
+    foreach ($want in "Your copy's update has not merged yet: https://github.com/friend/hands-on/pull/1",
+        'your copy could not be brought up to the newest version') {
+        if (-not $held.Text.Contains($want)) { Exit-Proof "a stuck update did not say $($want): $($held.Text)" }
+    }
+    if ($held.Text.Contains('Setting up your copy')) { Exit-Proof 'the setup ran after the update failed' }
+    if ((& git -C $copy rev-parse --abbrev-ref HEAD) -ne 'main') { Exit-Proof 'a stuck update left the copy off its main' }
+    Remove-Item Env:HANDS_ON_STOP_AT, Env:HANDS_ON_NEWEST, Env:HANDS_ON_UPDATE_WAIT
+    Remove-Item -Recurse -Force $copy, $origin, $stuck, $looked
+
     Remove-Item (Join-Path $bin 'gh.cmd'), $never
     $env:GH_TOKEN = $token
     Write-Output "Proven in $Via."
