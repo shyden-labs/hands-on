@@ -167,7 +167,14 @@ waiting() {
   fi
 }
 began="$(date +%s)"
-if as_friend "HANDS_ON_STOP_AT=sign-in sh '$tmp/install.sh'" >"$tmp/hung.txt" 2>&1; then
+# This check's own ceiling is 180 s: a run still going then fails here, naming it, not at the job's time limit.
+as_friend "HANDS_ON_STOP_AT=sign-in sh '$tmp/install.sh'" >"$tmp/hung.txt" 2>&1 &
+run=$!
+while kill -0 "$run" 2>/dev/null; do
+  [ $(($(date +%s) - began)) -lt 180 ] || fail "the install was still running 180 s after a git that never answers: $(cat "$tmp/hung.txt")"
+  sleep 2
+done
+if wait "$run"; then
   rm "$hung"
   fail "the install carried on past a git that never answers: $(cat "$tmp/hung.txt")"
 fi
