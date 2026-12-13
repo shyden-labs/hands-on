@@ -31,15 +31,23 @@ test('pressing a medal opens its details under it, on screen, and closes them ag
         await expect(details.locator('.which b')).toHaveText(name);
         await expect(medal).toHaveAttribute('aria-expanded', 'true');
         await expect(medal).toHaveAttribute('aria-controls', (await details.getAttribute('id')) ?? 'missing');
-        // Right under the medal's own row, pointing at it, and fully on screen without scrolling by hand.
-        const [m, d] = [await medal.boundingBox(), await details.boundingBox()];
-        if (!m || !d) throw new Error('the medal or its details have no box');
-        expect.soft(d.y - (m.y + m.height), 'the details start just under the medal').toBeGreaterThanOrEqual(0);
-        expect.soft(d.y - (m.y + m.height), 'the details start just under the medal').toBeLessThanOrEqual(24);
-        const middle = m.x + m.width / 2;
-        expect.soft(middle >= d.x && middle <= d.x + d.width, 'the details sit beneath the medal').toBe(true);
+        // Fully on screen without scrolling by hand, once the page has finished its own smooth scroll.
         await expect(details).toBeInViewport({ ratio: 1 });
         await expect(medal).toBeInViewport();
+        // Right under the medal's own row, pointing at it: both measured in the same frame.
+        const { gap, beneath } = await details.evaluate(
+          (about, id) => {
+            const pressed = document.querySelector(`[data-id="${id}"]`);
+            if (!pressed) throw new Error('the medal is gone');
+            const [m, d] = [pressed.getBoundingClientRect(), about.getBoundingClientRect()];
+            const middle = m.left + m.width / 2;
+            return { gap: d.top - m.bottom, beneath: middle >= d.left && middle <= d.right };
+          },
+          (await medal.getAttribute('data-id')) ?? '',
+        );
+        expect.soft(gap, 'the details start just under the medal').toBeGreaterThanOrEqual(0);
+        expect.soft(gap, 'the details start just under the medal').toBeLessThanOrEqual(24);
+        expect.soft(beneath, 'the details sit beneath the medal').toBe(true);
         expect.soft(await contrast(details.locator('.which b')), `${name}: the name`).toBeGreaterThanOrEqual(4.5);
         expect.soft(await contrast(details.locator('p')), `${name}: the description`).toBeGreaterThanOrEqual(4.5);
         expect.soft(await contrast(details, true), `${name}: the bubble's edge (WCAG 1.4.11)`).toBeGreaterThanOrEqual(3);
