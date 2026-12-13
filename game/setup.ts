@@ -53,6 +53,8 @@ export interface Wizard {
   root: string;
   home: string;
   env: Record<string, string | undefined>;
+  /** What follows npm run setup --: --new-token replaces a saved update token (shyden-labs/hands-on#183). */
+  args: string[];
   /** Reads a file outside the copy by absolute path: empty when there is none. */
   read: (path: string) => string;
   /** Saves a file outside the copy by absolute path, making its folders. */
@@ -111,10 +113,10 @@ function savedTokenExpiry(run: Wizard['run']): Date | undefined {
   }
 }
 
-async function saveUpdateToken({ run, say, askHidden, now }: Wizard): Promise<void> {
+async function saveUpdateToken({ run, say, askHidden, now, args }: Wizard): Promise<void> {
   // Running the setup again keeps a token with more than 30 days left (shyden-labs/hands-on#96).
   const saved = savedTokenExpiry(run);
-  if (saved && saved.getTime() - now.getTime() > 30 * 24 * 60 * 60 * 1000) {
+  if (!args.includes('--new-token') && saved && saved.getTime() - now.getTime() > 30 * 24 * 60 * 60 * 1000) {
     say(`The update token is already saved, and lasts until ${saved.toISOString().slice(0, 10)}.`);
     return;
   }
