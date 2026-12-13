@@ -212,10 +212,14 @@ Written first; numbered 5 because it is finished last.
 - [ ] **Step 2:** FAIL. **Step 3:** implement. **Step 4:** PASS, typecheck, lint.
 - [ ] **Step 5: Commit** `feat: the page signs its owner in, and #edit and the pasted key are gone (Refs shyden-labs/hands-on#185)`.
 
+**Built 2026-12-13:** `SIGN_IN` is `{ worker, clientId: '', app: '' }` until Task 0 makes the PROD app; a page with
+no client id shows no Sign in link, and the setup leaves its install step out, so `main` stays releasable meanwhile.
+Task 0 fills `clientId` and `app` (the app's address name, `github.com/apps/<app>`).
+
 ### Task 4: The setup opens the app's install page
 
 **Files:**
-- Modify: `game/setup.ts` (`Wizard.open(url: string): void`; a step after "Turning on GitHub Pages":
+- Modify: `game/setup.ts` (`Wizard.open(url: string): void`, `Wizard.get(url: string): Promise<unknown>`, `opener(platform, url)`; the repository read from git's origin; a step after "Turning on GitHub Pages":
   `'Letting your page sign you in'`), `setup.mjs` (the real `open`)
 - Test: `tests/unit/game/setup.test.ts`
 
