@@ -23,3 +23,9 @@ it('uploads coverage only from the original', () => {
 it('pings the daily heartbeat only from the original', () => {
   expect(jobsOf('daily.yml')['token-expiry']?.with?.['heartbeat']).toBe(`\${{ ${ORIGINAL} }}`);
 });
+
+// A copy's setup makes its first release itself, so the original's release job would only fail there, finding that
+// release made already (shyden-labs/hands-on#190).
+it('makes releases with their install scripts only in the original', () => {
+  expect(jobsOf('release-assets.yml')['release']?.if).toBe(ORIGINAL);
+});
