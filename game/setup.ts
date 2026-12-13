@@ -185,6 +185,7 @@ const AIS: Menu = [
   ['OpenAI Codex', 'codex'],
   ['Cursor (now Grok Build)', 'cursor'],
   ['Gemini CLI', 'gemini-cli'],
+  ['Antigravity CLI', 'antigravity'],
   ['GitHub Copilot', 'copilot'],
   ['Another coding AI', 'other'],
   ['A chat AI that reads no files', 'chat'],
@@ -248,7 +249,9 @@ function instructionsFor(ai: string, { home, env }: Pick<Wizard, 'home' | 'env'>
       return { path: `${home}/.claude/CLAUDE.md` };
     case 'codex':
       return { path: `${env['CODEX_HOME'] ?? `${home}/.codex`}/AGENTS.md` };
+    // Antigravity CLI reads the same always-on file, with no front matter (antigravity.google/docs/rules).
     case 'gemini-cli':
+    case 'antigravity':
       return { path: `${home}/.gemini/GEMINI.md` };
     case 'copilot':
       return { path: `${home}/.copilot/instructions/hands-on.instructions.md`, head: "---\napplyTo: '**'\n---\n\n" };
@@ -261,14 +264,15 @@ function instructionsFor(ai: string, { home, env }: Pick<Wizard, 'home' | 'env'>
 
 /**
  * The command that starts each coding AI in a terminal, from each tool's own documentation (read 2026-12-13):
- * code.claude.com/docs/en/quickstart, github.com/openai/codex, cursor.com/cli, github.com/google-gemini/gemini-cli and
- * github.com/github/copilot-cli. Another coding AI, or a chat AI, has no one command (shyden-labs/hands-on#125).
+ * code.claude.com/docs/en/quickstart, github.com/openai/codex, cursor.com/cli, github.com/google-gemini/gemini-cli,
+ * antigravity.google/docs/cli/getting-started and github.com/github/copilot-cli. Another coding AI, or a chat AI, has no one command (shyden-labs/hands-on#125).
  */
 const START = new Map<unknown, string>([
   ['claude-code', 'claude'],
   ['codex', 'codex'],
   ['cursor', 'agent'],
   ['gemini-cli', 'gemini'],
+  ['antigravity', 'agy'],
   ['copilot', 'copilot'],
 ]);
 

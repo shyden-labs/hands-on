@@ -11,6 +11,7 @@ describe('the command that starts the coding AI', () => {
     ['codex', 'codex'], // https://github.com/openai/codex
     ['cursor', 'agent'], // https://cursor.com/cli
     ['gemini-cli', 'gemini'], // https://github.com/google-gemini/gemini-cli
+    ['antigravity', 'agy'], // https://antigravity.google/docs/cli/getting-started
     ['copilot', 'copilot'], // https://github.com/github/copilot-cli
   ])('for %s is %s', (ai, command) => {
     expect(startCommand(saved(ai))).toBe(command);
