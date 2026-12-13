@@ -2295,13 +2295,17 @@
             },
             heat = (n) => Math.min(3, Math.floor((D.days[n] || 0) / D.dayTarget)),
             HEATS = ['lit fire', 'bright fire', 'blazing fire'];
-          let h = '<span></span><span>Mon</span><span></span><span>Wed</span><span></span><span>Fri</span><span></span><span></span>',
-            last = '';
+          // A month's name heads the week that holds its 1st, as GitHub's contribution graph does, so this month is named
+          // over its own fires and a month only partly in view at the far left is not (shyden-labs/hands-on#144). A 1st in
+          // the last week is named one week earlier, where the name still fits.
+          const names = new Map();
+          for (let w = 0; w < WEEKS; w++)
+            for (let d = 0; d < 7; d++)
+              if (say(begin + w * 7 + d, { day: 'numeric' }) === '1')
+                names.set(Math.min(w, WEEKS - 2), say(begin + w * 7 + d, { month: 'short' }));
+          let h = '<span></span><span>Mon</span><span></span><span>Wed</span><span></span><span>Fri</span><span></span><span></span>';
           for (let w = 0; w < WEEKS; w++) {
-            const m = say(begin + w * 7, { month: 'short' }),
-              label = m !== last && w < WEEKS - 2;
-            last = m;
-            h += `<span>${label ? m : ''}</span>`;
+            h += `<span>${names.get(w) || ''}</span>`;
             for (let d = 0; d < 7; d++) {
               const n = begin + w * 7 + d;
               h +=
