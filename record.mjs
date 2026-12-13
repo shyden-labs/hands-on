@@ -23,18 +23,6 @@ const search = (path) =>
   });
 
 const root = import.meta.dirname;
-/** The release this checkout is, if it is exactly one: the page shows it (shyden-labs/hands-on#154). */
-function release() {
-  try {
-    return execFileSync('git', ['describe', '--tags', '--exact-match', '--match', 'v*'], {
-      cwd: root,
-      encoding: 'utf8',
-      stdio: 'pipe',
-    }).trim();
-  } catch {
-    return '';
-  }
-}
 const args = process.argv.slice(2);
 const said = record({
   root,
@@ -43,7 +31,8 @@ const said = record({
   logs: `${homedir()}/.claude/projects`,
   search,
   repo: process.env['GITHUB_REPOSITORY'] ?? '',
-  version: process.env['HANDS_ON_VERSION'] || release(),
+  // Set by .github/workflows/pages.yml to the release it builds; a page built anywhere else is no release.
+  version: process.env['HANDS_ON_VERSION'] ?? '',
 });
 if (args.length) {
   said.push(

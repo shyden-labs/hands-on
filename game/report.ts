@@ -28,7 +28,8 @@ export function reportLink(version: string, agent: Agent): string {
       [/Edg\/(\d+)/, 'Edge'],
       [/Firefox\/(\d+)/, 'Firefox'],
       [/Chrome\/(\d+)/, 'Chrome'],
-      [/Version\/([\d.]+).*Safari/, 'Safari'],
+      // Safari alone says Version/; Chrome and Edge, whose user agents also say Safari, are found first.
+      [/Version\/([\d.]+)/, 'Safari'],
     ] as const
   )
     .map(([pattern, name]) => {
