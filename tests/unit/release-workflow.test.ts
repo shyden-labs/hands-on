@@ -23,10 +23,13 @@ it('creates the pre-release from the pushed tag with install.sh and install.ps1 
   expect(runs).toEqual([
     // The annotated tag itself, whose message is the notes, whatever the checkout fetched.
     'git fetch --depth 1 origin "+refs/tags/$TAG:refs/tags/$TAG"',
+    // Each install script names its release and sends it with a bug report (shyden-labs/hands-on#156).
+    'sh scripts/stamp-version.sh "$TAG" install.sh install.ps1',
     'gh release create "$TAG" install.sh install.ps1 --prerelease --verify-tag --title "$TAG" --notes-from-tag',
   ]);
   const steps = Object.values(release.jobs)[0]?.steps.filter((s) => s.run) ?? [];
   expect(steps.map((s) => s.env)).toEqual([
+    { TAG: '${{ github.ref_name }}' },
     { TAG: '${{ github.ref_name }}' },
     { GH_TOKEN: '${{ github.token }}', TAG: '${{ github.ref_name }}' },
   ]);
