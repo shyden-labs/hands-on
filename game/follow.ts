@@ -214,9 +214,59 @@ function progress(checks: Check[], seconds: number): string {
 
 const closed = (url: string) => `Your copy's update was closed without merging: ${url}. Reopen it, and run this again once it has merged.`;
 
+/** The names of the update's failed checks, joined, or '' when none has failed. */
+const failedNames = (checks: Check[]) =>
+  checks
+    .filter(isFailed)
+    .map((check) => (check.__typename === 'CheckRun' ? check.name : check.context))
+    .join(', ');
+
+/** Waits for the update to merge, saying how far its checks are. Returns whether it merged. */
+function waitForMerge({ say, run, env, wait }: InstallTools, number: number, url: (number: number) => string): boolean {
+  const looks = Math.ceil((Number(env['HANDS_ON_UPDATE_WAIT']) || WAIT_SECONDS) / POLL_SECONDS);
+  for (let look = 0; ; look += 1) {
+    const state = run('gh', ['pr', 'view', String(number), '--json', 'state', '--jq', '.state']).trim();
+    if (state === 'MERGED') return true;
+    if (state === 'CLOSED') {
+      say(closed(url(number)));
+      return false;
+    }
+    if (look === looks) {
+      say(`Your copy's update has not merged yet: ${url(number)} shows which check is failing. Once it has merged, run this again.`);
+      return false;
+    }
+    if (look === 0) {
+      say(`Waiting for your copy's checks before updating it (this takes a few minutes). Watch them at ${url(number)}/checks`);
+    } else {
+      const checks = checksOf(run, number);
+      const names = failedNames(checks);
+      if (names) {
+        say(
+          `Your copy's update cannot merge, as these checks failed: ${names}. See ${url(number)}/checks, and once it has merged, run this again.`,
+        );
+        return false;
+      }
+      say(progress(checks, look * POLL_SECONDS));
+    }
+    wait(POLL_SECONDS);
+  }
+}
+
+/**
+ * Deletes the merged update's branch from the copy. Squash-merged, so git does not see it as merged: it goes by name, as
+ * GitHub deleted its own copy (shyden-labs/hands-on#209). A branch already gone changes nothing.
+ */
+function dropBranch(run: InstallTools['run'], branch: string): void {
+  try {
+    run('git', ['branch', '-D', branch]);
+  } catch {
+    // Nothing to clean up.
+  }
+}
+
 /** Brings a copy made earlier up to the newest release, by its own update pull request. Returns whether it is. */
 export function bringUp(tools: InstallTools): boolean {
-  const { say, run, env, wait } = tools;
+  const { say, run } = tools;
   try {
     if (isOriginal(run)) {
       say('This is the original, not a copy of it.');
@@ -252,42 +302,9 @@ export function bringUp(tools: InstallTools): boolean {
     if (opening === 'open') setToMerge(run, number, pushedHead(run, branch), merge);
     // Back on main at once, so a run that stops while it waits leaves the copy as it found it.
     run('git', ['switch', 'main']);
-    const looks = Math.ceil((Number(env['HANDS_ON_UPDATE_WAIT']) || WAIT_SECONDS) / POLL_SECONDS);
-    for (let look = 0; ; look += 1) {
-      const state = run('gh', ['pr', 'view', String(number), '--json', 'state', '--jq', '.state']).trim();
-      if (state === 'MERGED') break;
-      if (state === 'CLOSED') {
-        say(closed(url(number)));
-        return false;
-      }
-      if (look === looks) {
-        say(`Your copy's update has not merged yet: ${url(number)} shows which check is failing. Once it has merged, run this again.`);
-        return false;
-      }
-      if (look === 0) {
-        say(`Waiting for your copy's checks before updating it (this takes a few minutes). Watch them at ${url(number)}/checks`);
-      } else {
-        const checks = checksOf(run, number);
-        const failed = checks.filter(isFailed);
-        if (failed.length > 0) {
-          const names = failed.map((check) => (check.__typename === 'CheckRun' ? check.name : check.context)).join(', ');
-          say(
-            `Your copy's update cannot merge, as these checks failed: ${names}. See ${url(number)}/checks, and once it has merged, run this again.`,
-          );
-          return false;
-        }
-        say(progress(checks, look * POLL_SECONDS));
-      }
-      wait(POLL_SECONDS);
-    }
+    if (!waitForMerge(tools, number, url)) return false;
     run('git', ['pull', '--ff-only']);
-    // Squash-merged, so git does not see the branch as merged: it is deleted by name, as GitHub deleted its own copy
-    // (shyden-labs/hands-on#209). A branch already gone changes nothing.
-    try {
-      run('git', ['branch', '-D', branch]);
-    } catch {
-      // Nothing to clean up.
-    }
+    dropBranch(run, branch);
     say(`Your copy is now on ${version}.`);
     return true;
   } catch (error) {
