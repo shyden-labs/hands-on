@@ -28,6 +28,11 @@ jobs:
         env:
           TAG: ${{ github.ref_name }}
         run: git fetch --depth 1 origin "+refs/tags/$TAG:refs/tags/$TAG"
+      # Each install script names its release and sends it with a bug report (shyden-labs/hands-on#156).
+      - name: Stamp the install scripts with this release
+        env:
+          TAG: ${{ github.ref_name }}
+        run: sh scripts/stamp-version.sh "$TAG" install.sh install.ps1
       # No --repo: gh refuses it with --notes-from-tag (measured on v0.3.1).
       - name: Make the pre-release with install.sh and install.ps1 attached
         env:

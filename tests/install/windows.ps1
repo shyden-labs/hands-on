@@ -77,6 +77,23 @@ try {
     if ($bad.Text -notmatch 'did not match') { Exit-Proof "the wrong checksum was not named: $($bad.Text)" }
     if (Test-Path (Join-Path $HOME '.hands-on\node\node.exe')) { Exit-Proof 'the bad download was left installed' }
 
+    # The install names its version, and its bug link sends it with the system (shyden-labs/hands-on#156). Taken from
+    # the repository it is no release; stamped as the release workflow stamps it (with Git's own sh), it names that release.
+    $form = 'https://github.com/shyden-labs/hands-on/issues/new?template=bug.yml'
+    $plain = Invoke-Pasted 'plain'
+    if ($plain.Code -ne 0) { Exit-Proof "the install stopped with an error: $($plain.Text)" }
+    if (-not $plain.Text.Contains('This is Hands-On from outside a release.')) { Exit-Proof "an install from the repository did not say it is no release: $($plain.Text)" }
+    if (-not $plain.Text.Contains("$form&system-version=Windows")) { Exit-Proof "the bug link does not send the system: $($plain.Text)" }
+    $unstamped = Join-Path $env:RUNNER_TEMP 'unstamped.ps1'
+    Copy-Item (Join-Path $served 'install.ps1') $unstamped
+    & (Join-Path $env:ProgramFiles 'Git\bin\sh.exe') (Join-Path $root 'scripts/stamp-version.sh') v9.8.7 ((Join-Path $served 'install.ps1') -replace '\\', '/')
+    if ($LASTEXITCODE -ne 0) { Exit-Proof 'the install could not be stamped with a version' }
+    $stamped = Invoke-Pasted 'stamped'
+    Copy-Item $unstamped (Join-Path $served 'install.ps1') -Force
+    if ($stamped.Code -ne 0) { Exit-Proof "the stamped install failed: $($stamped.Text)" }
+    if (-not $stamped.Text.Contains('This is Hands-On v9.8.7.')) { Exit-Proof "a release's install did not name its version: $($stamped.Text)" }
+    if (-not $stamped.Text.Contains("$form&version=v9.8.7&system-version=Windows")) { Exit-Proof "the bug link does not send the version: $($stamped.Text)" }
+
     # A folder called hands-on that is not a copy is never written into.
     New-Item -ItemType Directory -Force (Join-Path $HOME 'hands-on') | Out-Null
     Set-Content (Join-Path $HOME 'hands-on\mine.txt') 'mine'
