@@ -176,6 +176,8 @@ export function progress(log: Entry[], held: Held = {}) {
     alternatives: 0,
     keptMine: 0,
     keptClaude: 0,
+    topCombos: 0,
+    bests: 0,
     actions: 0,
     languages: 0,
     projects: 0,
@@ -218,6 +220,9 @@ export function progress(log: Entry[], held: Held = {}) {
   let combo = 0;
   let lastDay = '';
   let today = 0;
+  // The best day before today began, and the day a best was last broken, for the personal-best medals.
+  let bestBefore = 0;
+  let beatOn = '';
   let missed = false;
   let missDay = '';
   let mixToday = new Set<string>();
@@ -314,6 +319,7 @@ export function progress(log: Entry[], held: Held = {}) {
   /** Starts a day's counts at its first right answer. */
   const startDay = (day: string, facts: Facts) => {
     if (day === lastDay) return;
+    bestBefore = m.bestDay;
     const date = new Date(`${day}T00:00Z`);
     m.days++;
     mixToday = new Set();
@@ -339,6 +345,10 @@ export function progress(log: Entry[], held: Held = {}) {
     const n = dayNo(day);
     const weekday = weekdayOf(n);
     m.bestDay = Math.max(m.bestDay, ++today);
+    if (bestBefore > 0 && today > bestBefore && beatOn !== day) {
+      m.bests++;
+      beatOn = day;
+    }
     days[n] = today;
     langToday.add(e.language);
     m.langDay = Math.max(m.langDay, langToday.size);
@@ -472,7 +482,10 @@ export function progress(log: Entry[], held: Held = {}) {
     const counts = e.at >= COMBO_FROM;
     const bonus = counts && !e.given ? comboBonus(combo) : 0;
     const base = e.given ? 1 : 10;
+    const was = combo;
     if (counts) combo = e.ok ? combo + Number(!e.given) : 0;
+    // The top combo is 10 in a row, where the bonus stops growing: a run counts once, when it gets there.
+    if (was < 10 && combo === 10) m.topCombos++;
     return e.ok ? Math.round(base * level * (1 + bonus / 100)) : 0;
   };
 

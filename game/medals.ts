@@ -664,6 +664,15 @@ Object.assign(ART, {
   'season-all': ['#e8e0ff', '#3a2a7a', many(4, (i) => turn(i * 90, dot(50, 30, 9, pick([B, N, Y, O], i)))) + dot(50, 50, 7, W)],
   break: ['#c8f0ff', '#14506b', line('M24 76H76', S, 4) + tile('T', '#1f7aa8', W, 22)],
 } satisfies Record<string, Picture>);
+// Play style (shyden-labs/hands-on#41): a lightning bolt for the top combo, and a bar rising past the old best line.
+Object.assign(ART, {
+  combo: ['#fff0a8', '#7a4a00', fill('M56 18L30 56h17l-5 26 28-40H52Z', Y) + line('M56 18L30 56h17l-5 26 28-40H52Z', O, 3)],
+  bests: [
+    '#c8f5dc',
+    '#0e5a36',
+    box(26, 54, 12, 24, 3, S) + box(44, 44, 12, 34, 3, S) + box(62, 28, 12, 50, 3, N) + line('M22 42H80', R, 3) + starAt(68, 20, 7, Y),
+  ],
+} satisfies Record<string, Picture>);
 /** A day of the week by its letter, all or part of the week by how many days, and every day so many times by that number. */
 function dayWord(tail: string): string {
   if (tail === 'all') return '7';

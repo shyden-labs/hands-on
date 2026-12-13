@@ -61,6 +61,9 @@ describe('every new medal', () => {
     'nofreeze',
     'anniversary',
     'seasons',
+    // The play-style ladders of shyden-labs/hands-on#41: play-style.test.ts.
+    'combo',
+    'bests',
     ...TOPICS.slice(16).map(([id]) => `topic-${id}`),
   ]);
   const added = ACHIEVEMENTS.filter((a) => !a.hidden && !old.has(a.id) && !later.has(a.card));
