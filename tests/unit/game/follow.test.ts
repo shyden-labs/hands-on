@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { afterMerge, follow } from '../../../game/follow.ts';
+import { afterMerge, bringUp, follow } from '../../../game/follow.ts';
 
 const BODY = 'The newest Hands-On release. It merges by itself once the checks pass. Your results, picture and settings are not touched.';
 
@@ -188,5 +188,161 @@ describe('after an update merges', () => {
     });
     expect(worked).toBe(false);
     expect(said.at(-1)).toBe('no network');
+  });
+});
+
+/** The install run again over a copy made earlier (shyden-labs/hands-on#138): answers as in day(), but a list of
+ * answers is given one per call, so a pull request can be open on the first look and merged on the next. */
+function reinstall(replies: Record<string, string | Error | string[]> = {}, env: Record<string, string | undefined> = {}) {
+  const ran: string[] = [];
+  const said: string[] = [];
+  const waited: number[] = [];
+  const files: Record<string, string> = { '.github/dependabot.yml': "  - package-ecosystem: 'npm'\n    open-pull-requests-limit: 10\n" };
+  const answers: Record<string, string | Error | string[]> = {
+    'git remote': 'https://github.com/ada/hands-on.git\n',
+    'gh release view --repo': 'v0.11.0\n',
+    'gh release view --json': 'v0.10.0\n',
+    'git status': '',
+    'gh pr list': '[]\n',
+    'git ls-remote': '',
+    'gh repo view': 'true\n',
+    'gh pr view update/v0.11.0 --json state': ['OPEN\n', 'MERGED\n'],
+    'gh pr view update/v0.11.0 --json url': 'https://github.com/ada/hands-on/pull/7\n',
+    ...replies,
+  };
+  const worked = bringUp({
+    env,
+    say: (line) => void said.push(line),
+    read: (path) => files[path] ?? '',
+    save: (path, text) => void (files[path] = text),
+    wait: (seconds) => void waited.push(seconds),
+    run: (command, args) => {
+      const call = [command, ...args].join(' ');
+      ran.push(call);
+      const answer = Object.entries(answers).find(([start]) => call.startsWith(start))?.[1] ?? '';
+      const next = Array.isArray(answer) ? (answer.length > 1 ? answer.shift() : answer[0]) : answer;
+      if (next instanceof Error) throw next;
+      return next ?? '';
+    },
+  });
+  return { worked, ran, said, waited, files };
+}
+
+const POLL = 'gh pr view update/v0.11.0 --json state --jq .state';
+
+describe('the install run again over a copy made earlier', () => {
+  it('goes straight on when the copy has the newest release', () => {
+    const { worked, ran, said } = reinstall({ 'gh release view --json': 'v0.11.0\n' });
+    expect(worked).toBe(true);
+    expect(ran).toEqual([
+      'git remote get-url origin',
+      'gh release view --repo shyden-labs/hands-on --json tagName --jq .tagName',
+      'gh release view --json tagName --jq .tagName',
+    ]);
+    expect(said).toEqual(['Your copy is on the newest version, v0.11.0.']);
+  });
+
+  it('updates an older copy by its own pull request, waits for it to merge, then takes it', () => {
+    const { worked, ran, said, waited, files } = reinstall();
+    expect(worked).toBe(true);
+    expect(files['.github/dependabot.yml']).toBe("  - package-ecosystem: 'npm'\n    open-pull-requests-limit: 0\n");
+    expect(ran.slice(3)).toEqual([
+      'git status --porcelain',
+      'git pull --ff-only',
+      'gh pr list --head update/v0.11.0 --state all --json state',
+      'git ls-remote --heads origin update/v0.11.0',
+      'git switch --create update/v0.11.0',
+      'git fetch --depth 1 https://github.com/shyden-labs/hands-on refs/tags/v0.11.0',
+      'git read-tree --reset -u FETCH_HEAD',
+      'git add .github/dependabot.yml',
+      'git commit --message chore: update to v0.11.0 (Refs shyden-labs/hands-on#66)',
+      'git push origin update/v0.11.0',
+      'gh pr create --head update/v0.11.0 --title chore: update to v0.11.0 (Refs shyden-labs/hands-on#66) --body ' + BODY,
+      'gh repo view --json autoMergeAllowed --jq .autoMergeAllowed',
+      'gh pr merge update/v0.11.0 --auto --squash',
+      // Back on main at once, so a run that stops while it waits leaves the copy as it found it.
+      'git switch main',
+      POLL,
+      POLL,
+      'git pull --ff-only',
+    ]);
+    expect(waited).toEqual([10]);
+    expect(said).toEqual([
+      'Your copy is on v0.10.0; the newest is v0.11.0. Updating it first.',
+      "Waiting for your copy's checks before updating it (this takes a few minutes).",
+      'Your copy is now on v0.11.0.',
+    ]);
+  });
+
+  it('updates a copy that has no release yet', () => {
+    const { worked, said } = reinstall({ 'gh release view --json': new Error('release not found\n') });
+    expect(worked).toBe(true);
+    expect(said[0]).toBe('Your copy has no release yet; the newest is v0.11.0. Updating it first.');
+  });
+
+  it('merges the update at once in a copy never set up, as nothing protects its main yet', () => {
+    const { worked, ran } = reinstall({ 'gh repo view': 'false\n' });
+    expect(worked).toBe(true);
+    expect(ran).toContain('gh pr merge update/v0.11.0 --squash');
+    expect(ran).not.toContain('gh pr merge update/v0.11.0 --auto --squash');
+  });
+
+  it('waits for an update an earlier run opened, rather than opening another', () => {
+    const { worked, ran } = reinstall({ 'gh pr list': '[{"state":"OPEN"}]\n' });
+    expect(worked).toBe(true);
+    expect(ran.filter((call) => call.startsWith('gh pr create'))).toEqual([]);
+    expect(ran.filter((call) => call === POLL)).toHaveLength(2);
+  });
+
+  it('stops naming the update when it has not merged by the time allowed', () => {
+    const { worked, said, waited } = reinstall({ 'gh pr view update/v0.11.0 --json state': 'OPEN\n' }, { HANDS_ON_UPDATE_WAIT: '30' });
+    expect(worked).toBe(false);
+    expect(waited).toEqual([10, 10, 10]);
+    expect(said.filter((line) => line.startsWith('Waiting'))).toHaveLength(1);
+    expect(said.at(-1)).toBe(
+      "Your copy's update has not merged yet: https://github.com/ada/hands-on/pull/7 shows which check is failing. Once it has merged, run this again.",
+    );
+  });
+
+  it('allows 15 minutes when no time is given', () => {
+    const { waited } = reinstall({ 'gh pr view update/v0.11.0 --json state': 'OPEN\n' });
+    expect(waited).toHaveLength(90);
+  });
+
+  it('stops when the update is closed while it waits', () => {
+    const { worked, said } = reinstall({ 'gh pr view update/v0.11.0 --json state': ['OPEN\n', 'CLOSED\n'] });
+    expect(worked).toBe(false);
+    expect(said.at(-1)).toBe(
+      "Your copy's update was closed without merging: https://github.com/ada/hands-on/pull/7. Reopen it, and run this again once it has merged.",
+    );
+  });
+
+  it('stops when an earlier update to this release was closed', () => {
+    const { worked, ran, said } = reinstall({ 'gh pr list': '[{"state":"CLOSED"}]\n' });
+    expect(worked).toBe(false);
+    expect(ran.filter((call) => call.startsWith('git switch'))).toEqual([]);
+    expect(said.at(-1)).toBe(
+      "Your copy's update was closed without merging: https://github.com/ada/hands-on/pull/7. Reopen it, and run this again once it has merged.",
+    );
+  });
+
+  it("leaves a copy with the owner's own changes alone", () => {
+    const { worked, ran, said } = reinstall({ 'git status': ' M page.html\n' });
+    expect(worked).toBe(false);
+    expect(ran.at(-1)).toBe('git status --porcelain');
+    expect(said.at(-1)).toBe('Your copy has changes of your own: commit or undo them first, so none of them are lost.');
+  });
+
+  it('never runs in the original', () => {
+    const { worked, ran, said } = reinstall({ 'git remote': 'https://github.com/shyden-labs/hands-on.git\n' });
+    expect(worked).toBe(true);
+    expect(ran).toEqual(['git remote get-url origin']);
+    expect(said).toEqual(['This is the original, not a copy of it.']);
+  });
+
+  it('says why when a step fails', () => {
+    const { worked, said } = reinstall({ 'git pull': new Error('fatal: Not possible to fast-forward, aborting.\n') });
+    expect(worked).toBe(false);
+    expect(said.at(-1)).toBe('fatal: Not possible to fast-forward, aborting.');
   });
 });

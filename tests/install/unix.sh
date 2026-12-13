@@ -226,6 +226,85 @@ grep -qF 'Settings, Pages' "$tmp/nopage.txt" || fail "without the page's address
 rm -r "$copy" "$tmp/no-pages"
 rm "$bin/gh" "$bin/open" "$bin/xdg-open" "$tmp/never"
 mv "$bin/gh.real" "$bin/gh"
+# A copy made earlier is brought up to the newest release before its setup runs (shyden-labs/hands-on#138). Its
+# GitHub repository is a bare one here, and a stand-in gh answers for it: the original's newest release is v0.4.0 and
+# the copy's own v0.1.0; the update's pull request is open on the first look and merged on the next, when the stand-in
+# moves the bare repository's main to it, as GitHub's merge would. HANDS_ON_NEWEST gives the code under test as the
+# newest release's, and HANDS_ON_STOP_AT=setup stops before the setup, which asks questions.
+copy="$home/hands-on"
+origin="$tmp/friend-hands-on.git"
+git init -q --bare "$origin"
+git --git-dir="$origin" symbolic-ref HEAD refs/heads/main
+git init -q "$copy"
+git -C "$copy" symbolic-ref HEAD refs/heads/main
+git -C "$copy" remote add origin "$origin"
+mkdir -p "$copy/.github"
+printf 'An old copy\n' >"$copy/README.md"
+printf '/choices.json\n' >"$copy/.gitignore"
+printf "  - package-ecosystem: 'npm'\n    open-pull-requests-limit: 10\n" >"$copy/.github/dependabot.yml"
+git -C "$copy" add -A
+git -C "$copy" -c user.name=Friend -c user.email=friend@example.com commit -q -m 'An old copy'
+git -C "$copy" push -q --set-upstream origin main
+printf '{"ai":"claude-code"}\n' >"$copy/choices.json"
+[ "$user" = root ] || chown -R "$user" "$copy" "$origin"
+# The checks read the copy as this script's user, which may not own it: git refuses that unless told it is safe.
+look() { git -c safe.directory="$copy" -C "$copy" "$@"; }
+mv "$bin/gh" "$bin/gh.real"
+cat >"$bin/gh" <<EOF
+#!/bin/sh
+echo "gh \$*" >>$tmp/gh.log
+case "\$1 \$2" in
+  'auth status' | 'auth setup-git' | 'pr create' | 'pr merge') exit 0 ;;
+  'release view')
+    if [ "\$3" = --repo ] || [ -e $tmp/copy-newest ]; then echo v0.4.0; else echo v0.1.0; fi ;;
+  'pr list') echo '[]' ;;
+  'repo view') echo true ;;
+  'pr view')
+    if [ "\$5" = url ]; then echo https://github.com/friend/hands-on/pull/1; exit 0; fi
+    if [ -e $tmp/never-merges ] || [ ! -e $tmp/looked ]; then : >$tmp/looked; echo OPEN; exit 0; fi
+    git --git-dir=$origin update-ref refs/heads/main refs/heads/update/v0.4.0
+    echo MERGED ;;
+  *) exec "$bin/gh.real" "\$@" ;;
+esac
+EOF
+chmod 0755 "$bin/gh"
+: >"$tmp/gh.log"
+chmod 0666 "$tmp/gh.log"
+bring="HANDS_ON_TTY='$tmp/yes' HANDS_ON_STOP_AT=setup HANDS_ON_NEWEST='${SRC:-/src}'"
+as_friend "$bring sh '$tmp/install.sh'" >"$tmp/brought.txt" 2>&1 || fail "the install over an older copy failed: $(cat "$tmp/brought.txt")"
+for want in 'Your copy is on v0.1.0; the newest is v0.4.0. Updating it first.' "Waiting for your copy's checks" \
+  'Your copy is now on v0.4.0.' 'Stopped before setting up your copy, as asked.'; do
+  grep -qF -- "$want" "$tmp/brought.txt" || fail "the install over an older copy did not say $want: $(cat "$tmp/brought.txt")"
+done
+grep -qF 'gh pr merge update/v0.4.0 --auto --squash' "$tmp/gh.log" || fail "the update was not set to merge itself: $(cat "$tmp/gh.log")"
+[ "$(look log -1 --format=%s)" = 'chore: update to v0.4.0 (Refs shyden-labs/hands-on#66)' ] ||
+  fail "the copy's main is not the update: $(look log -1 --format=%s)"
+[ "$(look rev-parse --abbrev-ref HEAD)" = main ] || fail 'the copy was left off its main'
+[ -f "$copy/setup.mjs" ] || fail "the copy does not hold the newest release's files"
+grep -q 'open-pull-requests-limit: 0' "$copy/.github/dependabot.yml" || fail "the copy's Dependabot version updates were not kept off"
+[ "$(cat "$copy/choices.json")" = '{"ai":"claude-code"}' ] || fail "the player's settings were not kept"
+# Already on the newest release: nothing is opened, and it goes straight on.
+: >"$tmp/copy-newest"
+: >"$tmp/gh.log"
+as_friend "$bring sh '$tmp/install.sh'" >"$tmp/newest.txt" 2>&1 || fail "the install over a new copy failed: $(cat "$tmp/newest.txt")"
+grep -qF 'Your copy is on the newest version, v0.4.0.' "$tmp/newest.txt" || fail "a new copy was not said to be new: $(cat "$tmp/newest.txt")"
+if grep -q 'gh pr' "$tmp/gh.log"; then fail "a new copy was updated again: $(cat "$tmp/gh.log")"; fi
+# An update that never merges stops the install, naming the update, before the setup runs old code.
+rm "$tmp/copy-newest"
+: >"$tmp/never-merges"
+if as_friend "HANDS_ON_UPDATE_WAIT=10 $bring sh '$tmp/install.sh'" >"$tmp/stuck.txt" 2>&1; then
+  fail "the install carried on with an update that did not merge: $(cat "$tmp/stuck.txt")"
+fi
+for want in "Your copy's update has not merged yet: https://github.com/friend/hands-on/pull/1" \
+  'your copy could not be brought up to the newest version'; do
+  grep -qF -- "$want" "$tmp/stuck.txt" || fail "a stuck update did not say $want: $(cat "$tmp/stuck.txt")"
+done
+if grep -q 'Setting up your copy' "$tmp/stuck.txt"; then fail 'the setup ran after the update failed'; fi
+[ "$(look rev-parse --abbrev-ref HEAD)" = main ] || fail 'a stuck update left the copy off its main'
+rm -rf "$copy" "$origin" "$tmp/never-merges" "$tmp/looked"
+rm "$bin/gh"
+mv "$bin/gh.real" "$bin/gh"
+
 if [ "$via" = atomic ]; then
   [ ! -s /tmp/refused.log ] || fail "the install ran a system package tool on a read-only system: $(cat /tmp/refused.log)"
   # Without git, it still runs no dnf, and says in plain words what to type instead.
