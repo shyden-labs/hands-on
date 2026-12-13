@@ -128,7 +128,7 @@ export function bringUp(tools: InstallTools): boolean {
       say('Your copy has changes of your own: commit or undo them first, so none of them are lost.');
       return false;
     }
-    say(`Your copy is on ${mine ?? 'no release yet'}; the newest is ${version}. Updating it first.`);
+    say(`${mine ? `Your copy is on ${mine}` : 'Your copy has no release yet'}; the newest is ${version}. Updating it first.`);
     // The copy on this computer may be behind the one on GitHub, which the update is made from.
     run('git', ['pull', '--ff-only']);
     const branch = `update/${version}`;

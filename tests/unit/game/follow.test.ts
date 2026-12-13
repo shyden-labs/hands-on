@@ -274,6 +274,12 @@ describe('the install run again over a copy made earlier', () => {
     ]);
   });
 
+  it('updates a copy that has no release yet', () => {
+    const { worked, said } = reinstall({ 'gh release view --json': new Error('release not found\n') });
+    expect(worked).toBe(true);
+    expect(said[0]).toBe('Your copy has no release yet; the newest is v0.11.0. Updating it first.');
+  });
+
   it('merges the update at once in a copy never set up, as nothing protects its main yet', () => {
     const { worked, ran } = reinstall({ 'gh repo view': 'false\n' });
     expect(worked).toBe(true);
