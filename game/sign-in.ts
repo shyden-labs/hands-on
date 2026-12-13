@@ -5,9 +5,10 @@
 
 /**
  * The shared Hands-On app's sign-in Worker, which every copy's page signs in with. The client id is the PROD GitHub
- * App's, public by design; it is empty until that app exists, and a page with none shows no Sign in link.
+ * App's, public by design, and app its address name (github.com/apps/<app>); both are empty until that app exists, and
+ * then a page shows no Sign in link and the setup leaves out its install step.
  */
-export const SIGN_IN = { worker: 'https://sign-in.hands-on.shyden.co.uk', clientId: '' };
+export const SIGN_IN = { worker: 'https://sign-in.hands-on.shyden.co.uk', clientId: '', app: '' };
 
 /** sessionStorage, or a stand-in for it: the token is kept for the tab only. */
 export type Keep = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
