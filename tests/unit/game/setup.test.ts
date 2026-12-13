@@ -180,7 +180,7 @@ describe('setting up a copy', () => {
     await done;
     expect(asked).toEqual([
       'What name should your page show? ',
-      'Which coding AI do you use?\n  1. Claude Code\n  2. OpenAI Codex\n  3. Cursor (now Grok Build)\n  4. Gemini CLI\n  5. GitHub Copilot\n  6. Another coding AI\n  7. A chat AI that reads no files\nType its number: ',
+      'Which coding AI do you use?\n  1. Claude Code\n  2. OpenAI Codex\n  3. Cursor (now Grok Build)\n  4. Gemini CLI\n  5. Antigravity CLI\n  6. GitHub Copilot\n  7. Another coding AI\n  8. A chat AI that reads no files\nType its number: ',
       'Paste the token here (it stays hidden as you paste): ',
     ]);
   });
@@ -192,9 +192,10 @@ describe('setting up a copy', () => {
   it.each([
     ['3', 'cursor'],
     ['4', 'gemini-cli'],
-    ['5', 'copilot'],
-    ['6', 'other'],
-    ['7', 'chat'],
+    ['5', 'antigravity'],
+    ['6', 'copilot'],
+    ['7', 'other'],
+    ['8', 'chat'],
   ])('knows AI number %s as %s', async (pick, ai) => {
     const { done, files } = copy({ answers: ['Ada', pick] });
     await done;
@@ -216,6 +217,8 @@ describe('setting up a copy', () => {
     ['1', '/home/ada/.claude/CLAUDE.md'],
     ['2', '/home/ada/.codex/AGENTS.md'],
     ['4', '/home/ada/.gemini/GEMINI.md'],
+    // Antigravity CLI reads the same always-on file (antigravity.google/docs/rules, shyden-labs/hands-on#129).
+    ['5', '/home/ada/.gemini/GEMINI.md'],
   ])('with AI number %s, tells it in %s to use Hands-On every session', async (pick, file) => {
     const { disk, done, said } = copy({ answers: ['Ada', pick] });
     expect(await done).toBe(true);
@@ -252,7 +255,7 @@ describe('setting up a copy', () => {
     expect(disk['/home/ada/.codex/AGENTS.md']).toBeUndefined();
   });
   it('gives GitHub Copilot an instructions file that applies everywhere', async () => {
-    const { disk, done } = copy({ answers: ['Ada', '5'] });
+    const { disk, done } = copy({ answers: ['Ada', '6'] });
     await done;
     expect(disk['/home/ada/.copilot/instructions/hands-on.instructions.md']).toBe(`---\napplyTo: '**'\n---\n\n${LINE}\n`);
   });
@@ -263,8 +266,8 @@ describe('setting up a copy', () => {
     expect(said.join('\n')).toContain(`Settings, Rules, User Rules: ${LINE}`);
   });
   it.each([
-    ['6', 'your AI'],
-    ['7', 'your chat'],
+    ['7', 'your AI'],
+    ['8', 'your chat'],
   ])('with AI number %s, writes nothing outside the copy and says what to add', async (pick, where) => {
     const { disk, done, said } = copy({ answers: ['Ada', pick] });
     expect(await done).toBe(true);
