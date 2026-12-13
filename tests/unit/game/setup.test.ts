@@ -86,7 +86,7 @@ const DEFAULTS = {
   notify: 'fully-auto',
   sound: true,
 };
-/** The player's choices: kept on their own machine for the AI, never published (they may include pronouns). */
+/** The player's choices: kept on their own machine for the AI, never published. */
 const choices = (files: Record<string, string>) => JSON.parse(files['choices.json'] ?? '') as Record<string, unknown>;
 
 describe('setting up a copy', () => {

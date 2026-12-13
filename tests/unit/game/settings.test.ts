@@ -42,18 +42,18 @@ describe('npm run settings', () => {
   it('lists every setting with its value, and finishes at Enter changing nothing', async () => {
     const { done, said, asked, ran, json } = copy(['']);
     expect(await done).toBe(true);
-    expect(said.slice(0, 10)).toEqual([
+    expect(said.slice(0, 9)).toEqual([
       'Your settings:',
       '  1. Name: Ada',
       '  2. A line about you: none',
       '  3. What the AI calls you: Ada',
-      '  4. Pronouns: none, so the AI uses they/them',
-      '  5. Coding AI: OpenAI Codex',
-      '  6. Hands-on mode: Ask me at the start of every session',
-      '  7. In fully hands-on, the AI may: Read and run checks',
-      '  8. Notifications: Only in fully auto, when you may be away',
-      '  9. Sound: on',
+      '  4. Coding AI: OpenAI Codex',
+      '  5. Hands-on mode: Ask me at the start of every session',
+      '  6. In fully hands-on, the AI may: Read and run checks',
+      '  7. Notifications: Only in fully auto, when you may be away',
+      '  8. Sound: on',
     ]);
+    expect(said.join('\n')).not.toMatch(/pronoun/i);
     expect(asked).toEqual(['Type a number to change it, or press Enter to finish: ']);
     expect(said.at(-1)).toBe('Nothing changed.');
     expect(ran).toEqual([]);
@@ -77,27 +77,34 @@ describe('npm run settings', () => {
     expect(ran).toEqual(['node record.mjs --publish']);
   });
 
-  it('changes what the AI calls the player and their pronouns, and can take the pronouns away again', async () => {
-    const first = copy(['3', ' Addy ', '4', ' she/her ', '']);
+  it('changes what the AI calls the player, and goes back to the name when nothing is typed', async () => {
+    const first = copy(['3', ' Addy ', '']);
     expect(await first.done).toBe(true);
-    expect(first.json('choices.json')).toEqual({ ...CHOSEN, call: 'Addy', pronouns: 'she/her' });
+    expect(first.json('choices.json')).toEqual({ ...CHOSEN, call: 'Addy' });
     expect(first.ran).toEqual([]);
     expect(first.said.at(-1)).toBe('Saved.');
-    const again = copy(['3', '', '4', ' ', ''], PLAYER, { ...CHOSEN, call: 'Addy', pronouns: 'she/her' });
+    const again = copy(['3', '', ''], PLAYER, { ...CHOSEN, call: 'Addy' });
     expect(await again.done).toBe(true);
     expect(again.json('choices.json')).toEqual(CHOSEN);
   });
 
+  it('never asks for pronouns, and drops pronouns an older copy saved (shyden-labs/hands-on#126)', async () => {
+    const { done, asked, json } = copy(['', ''], PLAYER, { ...CHOSEN, pronouns: 'she/her' });
+    expect(await done).toBe(true);
+    expect(asked.join('\n')).not.toMatch(/pronoun/i);
+    expect(json('choices.json')).toEqual(CHOSEN);
+  });
+
   it.each([
-    ['6', '2', { mode: 'auto' }],
-    ['6', '4', { mode: 'full' }],
-    ['6', '3', { mode: 'partial' }],
-    ['7', '2', { fullyHandsOn: 'read' }],
-    ['7', '3', { fullyHandsOn: 'checks-and-paperwork' }],
-    ['8', '2', { notify: 'always' }],
-    ['8', '3', { notify: 'never' }],
-    ['9', 'n', { sound: false }],
-    ['9', ' NO ', { sound: false }],
+    ['5', '2', { mode: 'auto' }],
+    ['5', '4', { mode: 'full' }],
+    ['5', '3', { mode: 'partial' }],
+    ['6', '2', { fullyHandsOn: 'read' }],
+    ['6', '3', { fullyHandsOn: 'checks-and-paperwork' }],
+    ['7', '2', { notify: 'always' }],
+    ['7', '3', { notify: 'never' }],
+    ['8', 'n', { sound: false }],
+    ['8', ' NO ', { sound: false }],
   ])('setting %s, answer %j, saves %o', async (pick, answer, saved) => {
     const { done, json } = copy([pick, answer, '']);
     expect(await done).toBe(true);
@@ -105,22 +112,22 @@ describe('npm run settings', () => {
   });
 
   it('takes Enter as the first choice of a menu, and yes for the sound', async () => {
-    const { done, json } = copy(['6', '', '9', 'yes', ''], PLAYER, { ...CHOSEN, mode: 'full', sound: false });
+    const { done, json } = copy(['5', '', '8', 'yes', ''], PLAYER, { ...CHOSEN, mode: 'full', sound: false });
     expect(await done).toBe(true);
     expect(json('choices.json')).toEqual(CHOSEN);
   });
 
   it('asks again when an answer is not on the list', async () => {
-    const { done, asked, json } = copy(['12', 'x', '6', '9', ' 2 ', '9', 'maybe', 'n', '']);
+    const { done, asked, json } = copy(['12', '9', 'x', '5', '9', ' 2 ', '8', 'maybe', 'n', '']);
     expect(await done).toBe(true);
-    expect(asked.filter((q) => q.startsWith('Type a number to change it'))).toHaveLength(5);
+    expect(asked.filter((q) => q.startsWith('Type a number to change it'))).toHaveLength(6);
     expect(asked.filter((q) => q.startsWith('How hands-on by default?'))).toHaveLength(2);
     expect(asked.filter((q) => q.startsWith('Play a sound'))).toHaveLength(2);
     expect(json('choices.json')).toMatchObject({ mode: 'auto', sound: false });
   });
 
   it('changing the coding AI tells the new one to use Hands-On and installs its hooks', async () => {
-    const { done, disk, said, json } = copy(['5', '1', '']);
+    const { done, disk, said, json } = copy(['4', '1', '']);
     expect(await done).toBe(true);
     expect(json('choices.json')).toEqual({ ...CHOSEN, ai: 'claude-code' });
     expect(disk['/home/ada/.claude/CLAUDE.md']).toContain(`read ${ROOT}/skills/hands-on/SKILL.md`);
@@ -142,11 +149,11 @@ describe('npm run settings', () => {
     const { done, said } = copy([''], PLAYER, { ...noCall, mode: 'sometimes' });
     expect(await done).toBe(true);
     expect(said).toContain('  3. What the AI calls you: Ada');
-    expect(said).toContain('  6. Hands-on mode: not set');
+    expect(said).toContain('  5. Hands-on mode: not set');
   });
 
   it('changing to an AI other than Claude Code tells it, and installs no hooks', async () => {
-    const { done, disk, said, json } = copy(['5', '4', ''], PLAYER, { ...CHOSEN, ai: 'claude-code' });
+    const { done, disk, said, json } = copy(['4', '4', ''], PLAYER, { ...CHOSEN, ai: 'claude-code' });
     expect(await done).toBe(true);
     expect(json('choices.json')['ai']).toBe('gemini-cli');
     expect(disk['/home/ada/.gemini/GEMINI.md']).toContain(`read ${ROOT}/skills/hands-on/SKILL.md`);

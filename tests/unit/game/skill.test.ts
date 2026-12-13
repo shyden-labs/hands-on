@@ -27,11 +27,13 @@ it('names no one tool or person, so it works for anyone', () => {
 });
 it('reads every choice the wizard saves, and keeps them private', () => {
   expect(body).toContain('`choices.json`');
-  for (const key of ['call', 'pronouns', 'ai', 'mode', 'fullyHandsOn', 'notify', 'sound']) expect(body).toContain(`\`${key}\``);
+  for (const key of ['call', 'ai', 'mode', 'fullyHandsOn', 'notify', 'sound']) expect(body).toContain(`\`${key}\``);
   for (const [key, menu] of Object.entries(CHOICES))
     if (key !== 'ai') for (const [, value] of menu) expect(body, `${key}: ${value}`).toContain(`\`${value}\``);
   expect(body).toContain('never publish it');
-  expect(body).toContain('use they/them');
+  // The player is called by the name they chose, and never asked for pronouns (shyden-labs/hands-on#126).
+  expect(body).toContain('call them by that name');
+  expect(body).not.toMatch(/pronoun/i);
 });
 it('asks at the start of every session, and knows when not to', () => {
   expect(body).toContain('after every clear');

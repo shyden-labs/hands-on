@@ -223,7 +223,7 @@ export async function choose({ ask }: Pick<Wizard, 'ask'>, question: string, men
 
 /**
  * How the AI should treat the player, saved in choices.json for the skill and hooks to read. It stays on the player's
- * machine and is never published: it may hold their pronouns. The wizard asks only which AI; the rest start at these
+ * machine and is never published. The wizard asks only which AI; the rest start at these
  * defaults and change with npm run settings (shyden-labs/hands-on#90).
  */
 export const defaultChoices = (name: string, ai: string) => ({
