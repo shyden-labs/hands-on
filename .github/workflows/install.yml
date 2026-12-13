@@ -64,7 +64,16 @@ jobs:
         timeout-minutes: 10
         env:
           IMAGE: ${{ matrix.image }}
-        run: docker pull "$IMAGE"
+        # A download that fails is tried again in this step, up to 3 times (Shyden, 2026-12-13, shyden-labs/hands-on#171):
+        # GitHub's image store has reset the connection mid-download; each failure is named.
+        run: |
+          for attempt in 1 2 3; do
+            docker pull "$IMAGE" && exit 0
+            echo "::warning::Download $attempt of 3 of $IMAGE failed"
+            [ "$attempt" = 3 ] || sleep 15
+          done
+          echo "::error::$IMAGE could not be downloaded in 3 tries"
+          exit 1
       - name: From scratch in a clean container
         env:
           IMAGE: ${{ matrix.image }}
