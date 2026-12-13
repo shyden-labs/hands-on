@@ -1386,6 +1386,40 @@
       .faceWrap {
         position: relative;
       }
+      /* The owner's edit icon sits on the picture, as on social profiles (shyden-labs/hands-on#187). */
+      .faceEdit {
+        position: absolute;
+        top: -6px;
+        right: -10px;
+        display: grid;
+        place-items: center;
+        width: 44px;
+        height: 44px;
+        padding: 0;
+        border-radius: 50%;
+        border: 2px solid var(--accent);
+        background: var(--surface);
+        color: var(--accent);
+        cursor: pointer;
+        box-shadow: 0 4px 10px #0007;
+      }
+      .faceEdit[hidden] {
+        display: none;
+      }
+      .faceEdit svg {
+        width: 20px;
+        height: 20px;
+      }
+      .faceEdit:focus-visible {
+        outline: 3px solid var(--accent);
+        outline-offset: 3px;
+      }
+      #crop .pick {
+        margin-bottom: 14px;
+      }
+      #discard p {
+        margin-bottom: 18px;
+      }
       #worn {
         position: absolute;
         right: -16px;
@@ -2050,6 +2084,20 @@
           <div class="faceWrap">
             <div class="face" id="face">__PHOTO__</div>
             <img id="worn" alt="" hidden />
+            <button type="button" class="faceEdit" id="open" aria-label="Change picture" hidden>
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M12 20h9" />
+                <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+              </svg>
+            </button>
           </div>
           <div>
             <h1 tabindex="-1">__NAME__</h1>
@@ -2057,11 +2105,6 @@
             __ABOUT__
           </div>
           <div class="edit" id="edit" hidden>
-            <button type="button" id="open">Change picture</button>
-            <form id="form" hidden>
-              <label class="pick">Upload a picture<input type="file" id="file" accept="image/*" /></label
-              ><button type="button" id="again" hidden>Adjust the current picture</button>
-            </form>
             <output id="said" class="said"></output>
           </div>
         </div>
@@ -2198,8 +2241,9 @@
         </details>
       </section>
     </main>
-    <dialog id="crop" aria-labelledby="cropTitle">
+    <dialog id="crop" aria-labelledby="cropTitle" closedby="none">
       <h2 id="cropTitle">Adjust your picture</h2>
+      <label class="pick">Upload a picture<input type="file" id="file" accept="image/*" /></label>
       <div class="stage2">
         <canvas id="cut" width="512" height="512" tabindex="0" aria-label="Picture. Drag to move it, or use the arrow keys."></canvas>
       </div>
@@ -2216,6 +2260,13 @@
       <output id="cropSaid" class="said"></output>
       <div class="tools ends">
         <button type="button" data-do="cancel">Cancel</button><button type="button" class="go" id="keep">Save picture</button>
+      </div>
+    </dialog>
+    <dialog id="discard" role="alertdialog" aria-labelledby="discardTitle" aria-describedby="discardWhy" closedby="none">
+      <h2 id="discardTitle">Discard changes?</h2>
+      <p id="discardWhy">Your changes to the picture have not been saved.</p>
+      <div class="tools ends">
+        <button type="button" id="keepEditing">Keep editing</button><button type="button" class="go" id="discardGo">Discard</button>
       </div>
     </dialog>
     <footer class="band">
@@ -3335,7 +3386,7 @@
           wear = null;
           badges();
           $('edit').hidden = true;
-          $('form').hidden = true;
+          $('open').hidden = true;
           $('signOut').hidden = true;
           $('signIn').hidden = false;
           signSaid(why);
@@ -3385,10 +3436,8 @@
           wear = (id) => store.save('badge.txt', btoa(id)).catch(refused);
           badges();
           $('edit').hidden = false;
+          $('open').hidden = false;
           const say = (t) => ($('said').textContent = t);
-          $('open').onclick = () => {
-            $('form').hidden = !$('form').hidden;
-          };
           // The picture editor: everything is drawn from v, and the picture always covers the whole square.
           let v = null;
           const cv = $('cut'),
@@ -3424,31 +3473,96 @@
               v.y *= v.zoom / was;
               paint();
             };
-          const edit = (img) => {
-            v = { img, w: img.naturalWidth || img.width, h: img.naturalHeight || img.height };
+          // What the picture looked like when the dialog opened, so closing it asks first only when something changed.
+          const now = () => $('face').querySelector('img');
+          let opened = '';
+          const looks = () => (v ? [v.img === v.first, v.x, v.y, v.zoom, v.tilt, v.turn, v.flip].join() : '');
+          const changed = () => looks() !== opened;
+          // With no picture yet, only Upload and Cancel can be used.
+          const usable = (on) => {
+            for (const el of $('crop').querySelectorAll('#zoom, #tilt, #keep, [data-do]:not([data-do="cancel"])')) el.disabled = !on;
+          };
+          const load = (img, first) => {
+            v = { img, first, w: img.naturalWidth || img.width, h: img.naturalHeight || img.height };
             fresh();
+            paint();
+            usable(true);
+          };
+          const edit = () => {
+            const img = now();
+            v = null;
+            cx.setTransform(1, 0, 0, 1, 0, 0);
+            cx.clearRect(0, 0, 512, 512);
+            if (img) load(img, img);
+            opened = looks();
+            usable(!!v);
             $('cropSaid').textContent = '';
             $('crop').showModal();
-            paint();
+          };
+          /** Cancel and Escape: close at once with nothing changed, otherwise ask first. */
+          const leave = () => {
+            if ($('discard').open) return;
+            if (changed()) $('discard').showModal();
+            else $('crop').close();
+          };
+          $('crop').addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+              e.preventDefault();
+              leave();
+            }
+            // Focus stays inside the dialog (WAI-ARIA Authoring Practices, Dialog (Modal) pattern).
+            if (e.key === 'Tab') {
+              const all = [...$('crop').querySelectorAll('button, input, canvas[tabindex]')].filter((el) => !el.disabled);
+              const [first, last] = [all[0], all.at(-1)];
+              if (e.shiftKey && document.activeElement === first) {
+                e.preventDefault();
+                last.focus();
+              } else if (!e.shiftKey && document.activeElement === last) {
+                e.preventDefault();
+                first.focus();
+              }
+            }
+          });
+          // Where closedby is not yet supported, Escape still raises cancel: it is asked about the same way.
+          $('crop').addEventListener('cancel', (e) => {
+            e.preventDefault();
+            leave();
+          });
+          $('discard').addEventListener('cancel', (e) => {
+            e.preventDefault();
+            $('discard').close();
+          });
+          $('discard').addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+              e.preventDefault();
+              $('discard').close();
+            }
+          });
+          $('keepEditing').onclick = () => $('discard').close();
+          $('discardGo').onclick = () => {
+            $('discard').close();
+            $('crop').close();
           };
           $('file').onchange = async () => {
             const f = $('file').files[0];
             $('file').value = '';
             if (!f) return;
             say('');
+            // A chosen file is a change from the moment it is picked, even while it is still being read.
+            const was = opened;
+            opened = 'a file was chosen';
             try {
-              edit(await createImageBitmap(f));
+              load(await createImageBitmap(f), null);
+              $('cropSaid').textContent = '';
             } catch {
-              say('That file could not be read as an image.');
+              opened = was;
+              $('cropSaid').textContent = 'That file could not be read as an image.';
             }
           };
-          const now = () => $('face').querySelector('img');
-          $('open').addEventListener('click', () => {
-            $('again').hidden = !now();
-          });
-          $('again').onclick = () => edit(now());
-          $('zoom').oninput = (e) => zoomTo(+e.target.value);
+          $('open').onclick = edit;
+          $('zoom').oninput = (e) => v && zoomTo(+e.target.value);
           $('tilt').oninput = (e) => {
+            if (!v) return;
             v.tilt = +e.target.value;
             paint();
           };
@@ -3463,7 +3577,7 @@
           };
           cv.onpointermove = (e) => {
             const p = touch.get(e.pointerId);
-            if (!p) return;
+            if (!p || !v) return;
             const was = touch.size > 1 ? gap() : 0,
               f = 512 / cv.clientWidth / touch.size;
             v.x += (e.clientX - p.x) * f;
@@ -3478,13 +3592,13 @@
             'wheel',
             (e) => {
               e.preventDefault();
-              zoomTo(v.zoom * Math.exp(-e.deltaY / 500));
+              if (v) zoomTo(v.zoom * Math.exp(-e.deltaY / 500));
             },
             { passive: false },
           );
           cv.onkeydown = (e) => {
             const d = { ArrowLeft: [-10, 0], ArrowRight: [10, 0], ArrowUp: [0, -10], ArrowDown: [0, 10] }[e.key];
-            if (d) {
+            if (d && v) {
               e.preventDefault();
               v.x += d[0];
               v.y += d[1];
@@ -3494,7 +3608,8 @@
           $('crop').onclick = (e) => {
             const a = e.target.dataset.do;
             if (!a) return;
-            if (a === 'cancel') return $('crop').close();
+            if (a === 'cancel') return leave();
+            if (!v) return;
             if (a === 'left' || a === 'right') {
               v.turn += a === 'left' ? -90 : 90;
               [v.x, v.y] = a === 'left' ? [v.y, -v.x] : [-v.y, v.x];
@@ -3508,7 +3623,10 @@
             if (a === 'reset') fresh();
             paint();
           };
-          $('crop').onclose = () => touch.clear();
+          $('crop').onclose = () => {
+            touch.clear();
+            if (!$('open').hidden) $('open').focus();
+          };
           $('keep').onclick = async () => {
             $('keep').disabled = true;
             $('cropSaid').textContent = 'Saving the picture…';
@@ -3516,16 +3634,15 @@
               const url = cv.toDataURL('image/jpeg', 0.9);
               await store.save('photo.jpg', url.split(',')[1]).catch(refused);
               photo(url);
+              opened = looks();
               $('crop').close();
               say('Picture saved.');
-              $('form').hidden = true;
             } catch (e) {
+              // The dialog stays open with the changes, saying why (shyden-labs/hands-on#187).
               $('cropSaid').textContent = 'The picture was not saved: ' + (e?.message || 'please try again.');
-              if (e?.refused) $('crop').close();
             }
             $('keep').disabled = false;
           };
-          $('form').onsubmit = (e) => e.preventDefault();
         };
         await connect();
       }
