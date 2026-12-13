@@ -70,6 +70,9 @@ jobs:
           node-version: ${{ steps.node.outputs.version }}
           package-manager-cache: false
       - name: Build the page
+        env:
+          # The page shows the version it runs, and its bug link sends it (shyden-labs/hands-on#154).
+          HANDS_ON_VERSION: ${{ steps.live.outputs.tag }}
         run: |
           # Only the player's own files (RESULTS in game/publish.ts), so the results branch can never replace any code.
           for file in badge.txt languages.json limits.json log.json photo.jpg player.json seen.json; do

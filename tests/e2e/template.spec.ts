@@ -65,7 +65,17 @@ test('one button, "Get started", to the install: solid accent, readable in light
         await expect(notice).toBeVisible();
         await expect(notice).toContainText('there may be bugs');
         const report = notice.getByRole('link', { name: 'report any bug' });
-        await expect(report).toHaveAttribute('href', 'https://github.com/shyden-labs/hands-on/issues/new?template=bug.yml');
+        // The link fills in the version, the system and the browser (shyden-labs/hands-on#154); the visitor can change them.
+        const link = new URL((await report.getAttribute('href')) ?? '');
+        expect(link.origin + link.pathname).toBe('https://github.com/shyden-labs/hands-on/issues/new');
+        expect(link.searchParams.get('template')).toBe('bug.yml');
+        expect(link.searchParams.get('version')).toBe('v0.5.0');
+        expect(link.searchParams.get('system-version'), 'the system').toBeTruthy();
+        expect(link.searchParams.get('browser'), 'the browser').toMatch(/ \d/);
+        // The version the page runs, beside the link, readable in this mode.
+        const version = player.locator('#make p').filter({ hasText: 'This page runs Hands-On v0.5.0.' });
+        await expect(version).toBeVisible();
+        expect.soft(await contrast(version), 'the version against the page').toBeGreaterThanOrEqual(4.5);
         expect.soft(await contrast(notice), 'the notice against the page').toBeGreaterThanOrEqual(4.5);
         expect.soft(await contrast(report), 'the bug link against the page').toBeGreaterThanOrEqual(4.5);
       });
