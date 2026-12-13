@@ -122,6 +122,28 @@ try {
     $again = Invoke-Pasted 'again'
     if ($again.Code -ne 0) { Exit-Proof "the second run failed: $($again.Text)" }
     if ($again.Text -notmatch 'already') { Exit-Proof "the second run did the work again: $($again.Text)" }
+
+    # A tool that never answers stops the install at its stated limit, naming the call, the limit and what was still
+    # running, and is not left running (shyden-labs/hands-on#196: one run sat at the tool check until this test's 240 s
+    # limit). The stand-in is a real program that only waits, put where the installed git is.
+    $git = Join-Path $HOME '.hands-on\git\cmd\git.exe'
+    $kept = Join-Path $env:RUNNER_TEMP 'git.exe'
+    Move-Item $git $kept
+    # Windows PowerShell 5.1 can still build a program (PowerShell 7's Add-Type builds libraries only).
+    & powershell.exe -NoProfile -Command "Add-Type -OutputType ConsoleApplication -OutputAssembly '$git' -TypeDefinition 'public static class Waits { public static void Main() { System.Threading.Thread.Sleep(600000); } }'"
+    if (-not (Test-Path $git)) { Exit-Proof 'the stand-in git that never answers could not be built' }
+    $began = Get-Date
+    $hung = Invoke-Pasted 'hung'
+    $took = ((Get-Date) - $began).TotalSeconds
+    $left = @(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -eq $git })
+    $left | ForEach-Object { & taskkill.exe /T /F /PID $_.ProcessId | Out-Null }
+    Remove-Item $git
+    Move-Item $kept $git
+    if ($hung.Code -eq 0) { Exit-Proof "the install carried on past a git that never answers: $($hung.Text)" }
+    if (-not $hung.Text.Contains('git --version did not finish within 60 s, so it was stopped.')) { Exit-Proof "the call and its limit were not named: $($hung.Text)" }
+    if (-not $hung.Text.Contains('Still running: git.exe')) { Exit-Proof "what was still running was not named: $($hung.Text)" }
+    if ($took -gt 120) { Exit-Proof "the stop took $([int]$took) s, not about 60 s" }
+    if ($left.Count -gt 0) { Exit-Proof "the git that never answers was left running ($($left.Count) of it)" }
     # Already signed in (the checks pass the job's token, as no one can type a code here), git then uses gh's sign-in for
     # GitHub (shyden-labs/hands-on#86): an install that left git without it stopped at git's own password prompt.
     if (-not $env:GH_TOKEN) { Exit-Proof "GH_TOKEN is not set: the workflow passes the job's token" }
