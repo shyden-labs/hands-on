@@ -69,7 +69,7 @@ describe("a copy's daily look for a newer release", () => {
     expect(ran.slice(3)).toEqual([
       'gh pr list --head update/v0.11.0 --state all --json number,state,isCrossRepository',
       'git ls-remote --heads origin update/v0.11.0',
-      'git switch --create update/v0.11.0',
+      'git switch --force-create update/v0.11.0',
       'git fetch --depth 1 https://github.com/shyden-labs/hands-on refs/tags/v0.11.0',
       'git read-tree --reset -u FETCH_HEAD',
       'git add .github/dependabot.yml',
@@ -271,7 +271,7 @@ describe('the install run again over a copy made earlier', () => {
       'git pull --ff-only',
       'gh pr list --head update/v0.11.0 --state all --json number,state,isCrossRepository',
       'git ls-remote --heads origin update/v0.11.0',
-      'git switch --create update/v0.11.0',
+      'git switch --force-create update/v0.11.0',
       'git fetch --depth 1 https://github.com/shyden-labs/hands-on refs/tags/v0.11.0',
       'git read-tree --reset -u FETCH_HEAD',
       'git add .github/dependabot.yml',
