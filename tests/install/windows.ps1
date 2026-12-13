@@ -181,7 +181,8 @@ sys.exit(subprocess.call([r'$real'] + args))
     # a boxed banner, carry on as normal, the command that starts the AI, the page's own address, short spaced lines.
     # HANDS_ON_ONLY=finish runs to the end of step 5, then only the ending, over a stand-in copy set up for Claude Code.
     $copy = Join-Path $HOME 'hands-on'
-    New-Item -ItemType Directory -Force $copy | Out-Null
+    # A copy is a git repository: the install refuses a hands-on folder that is not one.
+    & git init -q $copy
     Copy-Item -Recurse (Join-Path $root 'game'), (Join-Path $root 'start.mjs') $copy
     Set-Content (Join-Path $copy 'choices.json') '{"ai":"claude-code"}'
     $env:HANDS_ON_ONLY = 'finish'

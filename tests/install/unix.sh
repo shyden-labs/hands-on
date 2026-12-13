@@ -203,7 +203,8 @@ grep -q 'signing in to GitHub did not finish' "$tmp/refused.txt" || fail "saying
 # a boxed banner, carry on as normal, the command that starts the AI, the page's own address, short spaced lines.
 # HANDS_ON_ONLY=finish runs to the end of step 5, then only the ending, over a stand-in copy set up for Claude Code.
 copy="$home/hands-on"
-mkdir -p "$copy"
+# A copy is a git repository: the install refuses a hands-on folder that is not one.
+git init -q "$copy"
 cp -R "${SRC:-/src}/game" "${SRC:-/src}/start.mjs" "$copy/"
 printf '{"ai":"claude-code"}\n' >"$copy/choices.json"
 [ "$user" = root ] || chown -R "$user" "$copy"
