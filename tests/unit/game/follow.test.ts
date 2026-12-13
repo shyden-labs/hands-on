@@ -159,6 +159,32 @@ describe("a copy's daily look for a newer release", () => {
         'In your copy, run npm run setup -- --new-token to save a new one.',
     );
   });
+
+  // The daily job runs unwatched: on GitHub Actions a failure is an error annotation, shown at the top of the
+  // run GitHub emails the owner about (shyden-labs/hands-on#183; GitHub's workflow commands).
+  it('marks a refused token as an error on the run page when it runs on GitHub Actions', () => {
+    const refused = new Error('HTTP 401: Bad credentials (https://api.github.com/repos/shyden-labs/hands-on/releases/latest)\n');
+    const { worked, said } = day({ 'gh release view --repo': refused }, { HANDS_ON_UPDATE_TOKEN: 'secret', GITHUB_ACTIONS: 'true' });
+    expect(worked).toBe(false);
+    expect(said.at(-1)).toBe(
+      '::error title=Update check failed::GitHub refused the secret HANDS_ON_UPDATE_TOKEN: its token was deleted, revoked or has expired, ' +
+        'so no update can be opened. In your copy, run npm run setup -- --new-token to save a new one.',
+    );
+  });
+
+  it('marks a missing token as an error on the run page when it runs on GitHub Actions', () => {
+    const { worked, said } = day({}, { GITHUB_ACTIONS: 'true' });
+    expect(worked).toBe(false);
+    expect(said.at(-1)).toBe(
+      '::error title=Update check failed::The secret HANDS_ON_UPDATE_TOKEN is missing or empty, so no update can be opened. ' +
+        'Run npm run setup in your copy to make it.',
+    );
+  });
+
+  it('escapes a failure of several lines the way the Actions toolkit does', () => {
+    const { said } = day({ 'git push': new Error('100% lost\r\nno network') }, { HANDS_ON_UPDATE_TOKEN: 'secret', GITHUB_ACTIONS: 'true' });
+    expect(said.at(-1)).toBe('::error title=Update check failed::100%25 lost%0D%0Ano network');
+  });
 });
 
 /** The run after a commit lands on the copy's main: its answers, and what was run. */
