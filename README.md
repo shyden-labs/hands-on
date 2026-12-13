@@ -43,7 +43,8 @@ Results, the profile picture and the built page are the player's own, so they ar
 ## Making it yours
 
 **One command does it all**, on Windows, Mac or Linux: [step-by-step instructions](docs/install.md), written for
-someone who has never used a terminal.
+someone who has never used a terminal. Once it is installed, the [user guide](docs/using.md) says how updates work,
+how to turn them off and on, and how to change the settings.
 
 - Windows PowerShell: `irm https://github.com/shyden-labs/hands-on/releases/latest/download/install.ps1 | iex`
 - Windows Command Prompt:

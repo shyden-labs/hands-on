@@ -352,7 +352,19 @@ function Show-HandsOnFinish {
     $lines += ''
     if ($page) { $lines += '   Your progress shows on your page:', '', "       $page" }
     else { $lines += '   Your progress shows on your page. Its address', '   is under Settings, Pages, in your hands-on', '   repository on GitHub.' }
-    $lines += ''
+    $lines += '',
+        '   Updates come by themselves once a day (on by default).',
+        '   In your hands-on folder, run:',
+        '',
+        '       gh workflow run follow-releases       (update now)',
+        '       gh workflow disable follow-releases   (turn updates off)',
+        '       gh workflow enable follow-releases    (turn them on again)',
+        '',
+        '   Or use the Actions tab of your hands-on repository on GitHub.',
+        '   Everything else you can change is in the user guide:',
+        '',
+        '       https://github.com/shyden-labs/hands-on/blob/main/docs/using.md',
+        ''
     foreach ($line in $lines) { Write-HandsOnLine $line }
     Open-HandsOnCopy $repo $page
     $lines = @('', "   And voil$([char]0x00E0), you're on your way!", '',
