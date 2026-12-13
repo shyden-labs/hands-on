@@ -342,5 +342,15 @@ npm run --silent --no-update-notifier setup </dev/tty || fail 'the setup did not
 
 # --- 9. Done --------------------------------------------------------------------------------------------------
 next 'Finished'
-say "Hands-On is ready, in $COPY. Open a new terminal window so it finds Node and gh, then start your coding AI"
-say 'in your project: it asks how hands-on you want to be at the start of every session.'
+# The command that starts the coding AI chosen in the setup (shyden-labs/hands-on#125); none for another or a chat AI.
+start="$(node "$COPY/start.mjs" 2>/dev/null)" || start=''
+if [ -n "$start" ]; then
+  say "Hands-On is ready, in $COPY. Open a new terminal window and run this command:"
+  say ''
+  say "  $start"
+  say ''
+  say "And voilà, you're on your way!"
+else
+  say "Hands-On is ready, in $COPY. Open a new terminal window so it finds Node and gh, then start your coding AI"
+  say 'in your project: it asks how hands-on you want to be at the start of every session.'
+fi

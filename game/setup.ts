@@ -183,7 +183,7 @@ export type Menu = readonly (readonly [words: string, value: string])[];
 const AIS: Menu = [
   ['Claude Code', 'claude-code'],
   ['OpenAI Codex', 'codex'],
-  ['Cursor', 'cursor'],
+  ['Cursor (now Grok Build)', 'cursor'],
   ['Gemini CLI', 'gemini-cli'],
   ['GitHub Copilot', 'copilot'],
   ['Another coding AI', 'other'],
@@ -256,6 +256,30 @@ function instructionsFor(ai: string, { home, env }: Pick<Wizard, 'home' | 'env'>
       return { path: `${home}/.cursor/rules/hands-on.mdc`, head: '---\nalwaysApply: true\n---\n\n' };
     default:
       return undefined;
+  }
+}
+
+/**
+ * The command that starts each coding AI in a terminal, from each tool's own documentation (read 2026-12-13):
+ * code.claude.com/docs/en/quickstart, github.com/openai/codex, cursor.com/cli, github.com/google-gemini/gemini-cli and
+ * github.com/github/copilot-cli. Another coding AI, or a chat AI, has no one command (shyden-labs/hands-on#125).
+ */
+const START = new Map<unknown, string>([
+  ['claude-code', 'claude'],
+  ['codex', 'codex'],
+  ['cursor', 'agent'],
+  ['gemini-cli', 'gemini'],
+  ['copilot', 'copilot'],
+]);
+
+/** The command that starts the coding AI saved in choices.json's text, or '' when there is none. */
+export function startCommand(choices: string): string {
+  try {
+    // A Map, so a saved value such as "constructor" or a number finds nothing, as an unknown AI does.
+    const { ai } = JSON.parse(choices) as { ai?: unknown };
+    return START.get(ai) ?? '';
+  } catch {
+    return '';
   }
 }
 

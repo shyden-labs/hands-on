@@ -272,8 +272,19 @@ function Install-HandsOn {
     Copy-HandsOnRepository
     Initialize-HandsOnCopy
     Write-HandsOnStep 'Finished'
-    Write-HandsOnLine "Hands-On is ready, in $copy. Open a new window so it finds Node, gh and git, then start your coding AI"
-    Write-HandsOnLine 'in your project: it asks how hands-on you want to be at the start of every session.'
+    # The command that starts the coding AI chosen in the setup (shyden-labs/hands-on#125); none for another or a chat AI.
+    $start = & { $ErrorActionPreference = 'Continue'; & node (Join-Path $copy 'start.mjs') 2>$null }
+    if ($LASTEXITCODE -eq 0 -and $start) {
+        Write-HandsOnLine "Hands-On is ready, in $copy. Open a new window and run this command:"
+        Write-HandsOnLine ''
+        Write-HandsOnLine "  $start"
+        Write-HandsOnLine ''
+        Write-HandsOnLine "And voil$([char]0x00E0), you're on your way!"
+    }
+    else {
+        Write-HandsOnLine "Hands-On is ready, in $copy. Open a new window so it finds Node, gh and git, then start your coding AI"
+        Write-HandsOnLine 'in your project: it asks how hands-on you want to be at the start of every session.'
+    }
 }
 
 Install-HandsOn
