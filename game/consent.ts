@@ -66,7 +66,10 @@ function warning(lines: string[], env: Record<string, string | undefined>): stri
   const segment = '  CAUTION  ';
   const tape = paint(
     '1',
-    Array.from({ length: Math.ceil(width / segment.length) }, (_, at) => paint(at % 2 ? '93;40' : '30;43', segment)).join(''),
+    // As wide as the box: the last piece of tape is cut to fit.
+    Array.from({ length: Math.ceil(width / segment.length) }, (_, at) =>
+      paint(at % 2 ? '93;40' : '30;43', segment.slice(0, width - at * segment.length)),
+    ).join(''),
   );
   return [tape, ...['', ...body, ''].map((line) => paint('1;97;41', `  ${line.padEnd(width - 2)}`)), tape];
 }
