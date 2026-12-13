@@ -16,12 +16,19 @@ function copy(answers: string[], player: object | null = PLAYER, chosen: object 
   const said: string[] = [];
   const ran: string[] = [];
   const replies = [...answers];
+  const paused: number[] = [];
   const done = changeSettings({
     root: ROOT,
     home: '/home/ada',
     env: {},
     read: (path) => disk[path] ?? '',
+    exists: (path) => path in disk,
     save: (path, text) => void (disk[path] = text),
+    pause: (seconds) => {
+      paused.push(seconds);
+      return Promise.resolve();
+    },
+    now: new Date('2026-12-12T10:00:00Z'),
     write: (name, text) => void (disk[`${ROOT}/${name}`] = text),
     ask: (question) => {
       asked.push(question);
@@ -35,7 +42,7 @@ function copy(answers: string[], player: object | null = PLAYER, chosen: object 
     },
   });
   const json = (name: string) => JSON.parse(disk[`${ROOT}/${name}`] ?? '') as Record<string, unknown>;
-  return { done, asked, said, ran, disk, json };
+  return { done, asked, said, ran, disk, json, paused };
 }
 
 describe('npm run settings', () => {
@@ -145,12 +152,31 @@ describe('npm run settings', () => {
   });
 
   it('changing the coding AI tells the new one to use Hands-On and installs its hooks', async () => {
-    const { done, disk, said, json } = copy(['4', '1', '']);
+    const { done, disk, said, json } = copy(['4', '1', '', 'y']);
     expect(await done).toBe(true);
     expect(json('choices.json')).toEqual({ ...CHOSEN, ai: 'claude-code' });
     expect(disk['/home/ada/.claude/CLAUDE.md']).toContain(`read ${ROOT}/skills/hands-on/SKILL.md`);
     expect(disk['/home/ada/.claude/settings.json']).toContain('hands-on');
     expect(said).toContain("Claude Code's own alerts are off: Hands-On alerts you when your choices allow it.");
+  });
+
+  // Shyden, 2026-12-13: warn, wait, get a yes, back up, and say what was backed up (shyden-labs/hands-on#165).
+  it('changing the coding AI warns and waits first, and on a no changes neither the AI nor the choice', async () => {
+    const { done, disk, said, asked, paused, json } = copy(['4', '1', '', 'n']);
+    expect(await done).toBe(true);
+    expect(asked).toContain('Change your AI now? (y/n) ');
+    expect(paused).toEqual([5]);
+    expect(said.join('\n')).toMatch(/WARNING/);
+    expect(disk['/home/ada/.claude/CLAUDE.md']).toBeUndefined();
+    expect(json('choices.json')['ai']).toBe('codex');
+    expect(said).toContain('Your coding AI was left as it was. To add Hands-On to it later, run npm run settings in your copy.');
+  });
+
+  it('changing the coding AI backs up its files first and says what it backed up and where', async () => {
+    const { done, disk, said } = copy(['4', '4', '', 'y'], PLAYER, { ...CHOSEN, ai: 'claude-code' });
+    disk['/home/ada/.gemini/GEMINI.md'] = '# Mine\n';
+    expect(await done).toBe(true);
+    expect(said).toContain('Backed up before the change:');
   });
 
   it.each([
@@ -171,7 +197,7 @@ describe('npm run settings', () => {
   });
 
   it('changing to an AI other than Claude Code tells it, and installs no hooks', async () => {
-    const { done, disk, said, json } = copy(['4', '4', ''], PLAYER, { ...CHOSEN, ai: 'claude-code' });
+    const { done, disk, said, json } = copy(['4', '4', '', 'y'], PLAYER, { ...CHOSEN, ai: 'claude-code' });
     expect(await done).toBe(true);
     expect(json('choices.json')['ai']).toBe('gemini-cli');
     expect(disk['/home/ada/.gemini/GEMINI.md']).toContain(`read ${ROOT}/skills/hands-on/SKILL.md`);
