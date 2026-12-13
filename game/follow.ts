@@ -95,3 +95,12 @@ export function afterMerge({ say, run }: Pick<Tools, 'say' | 'run'>, message: st
     return false;
   }
 }
+
+/** What the install needs to bring a copy made earlier up to the newest release (shyden-labs/hands-on#138). */
+export type InstallTools = Tools & { env: Record<string, string | undefined>; wait: (seconds: number) => void };
+
+/** Brings a copy made earlier up to the newest release, by its own update pull request. Returns whether it is. */
+export function bringUp(tools: InstallTools): boolean {
+  tools.say('Not written yet (shyden-labs/hands-on#138).');
+  return false;
+}
