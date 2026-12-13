@@ -32,3 +32,14 @@ it('downloads each Linux image in a step of its own, named and bounded, before t
   expect(steps[download]?.name).toMatch(/^Download the image/);
   expect(steps[download]?.['timeout-minutes']).toBeLessThanOrEqual(10);
 });
+
+// Shyden, 2026-12-13: "if a download fails, it should automatically retry itself in the same run (not retry the run,
+// just the download)" (shyden-labs/hands-on#171): the download step tries up to 3 times before it fails, naming the image.
+it('tries a failed image download again within the step, up to 3 times, naming the image', () => {
+  const step = (workflow.jobs['linux']?.steps ?? []).find((s) => s.name?.startsWith('Download the image'));
+  const run = step?.run ?? '';
+  expect(run).toMatch(/for attempt in 1 2 3/);
+  expect(run).toMatch(/docker pull "\$IMAGE" && exit 0/);
+  expect(run).toMatch(/sleep/);
+  expect(run).toMatch(/::error::.*\$IMAGE/);
+});
