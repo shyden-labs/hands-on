@@ -902,16 +902,39 @@
       .prize.fresh .pic {
         filter: drop-shadow(0 0 5px #ff7aa8) drop-shadow(0 0 10px #ff7aa8);
       }
-      .pips [aria-pressed='true'] {
+      .pips [aria-expanded='true'] {
         outline: 2px solid var(--ink);
         outline-offset: 3px;
         border-radius: 14px;
       }
+      /* A pressed medal's details: a bubble straight under the medal's own line of medals, its arrow at the medal
+         (shyden-labs/hands-on#110), so they are read without scrolling, on every card and every width. */
       .about {
-        align-self: end;
-        border-top: 1px solid var(--line);
-        padding-top: 14px;
-        min-height: 92px;
+        position: relative;
+        grid-column: 1 / -1;
+        margin-top: 4px;
+        scroll-margin-block: 16px;
+        padding: 12px 14px;
+        background: color-mix(in srgb, var(--accent) 5%, var(--surface));
+        border: 1px solid color-mix(in srgb, var(--soft) 78%, var(--surface));
+        border-radius: 14px;
+        box-shadow: 0 10px 26px -16px color-mix(in srgb, var(--ink) 45%, transparent);
+      }
+      .about[hidden] {
+        display: none;
+      }
+      .about::before {
+        content: '';
+        position: absolute;
+        top: -7px;
+        left: calc(var(--x, 24px) - 6px);
+        width: 12px;
+        height: 12px;
+        background: inherit;
+        border: inherit;
+        border-width: 1px 0 0 1px;
+        border-radius: 2px 0 0;
+        transform: rotate(45deg);
       }
       .about b {
         font-weight: 650;
@@ -1870,10 +1893,6 @@
         :root {
           --pip: 58px;
         }
-        .about .which {
-          min-height: 60px;
-          align-content: center;
-        }
         .track h4 {
           white-space: nowrap;
           overflow: hidden;
@@ -2662,19 +2681,37 @@
           if (!S.length) return '';
           const n = L.filter((a) => a.on).length,
             next = L.find((a) => !a.on);
-          const sel =
-            S.find((a) => a.id === chosen[k]) ||
-            S.find((a) => news.has(a.id)) ||
-            S.filter((a) => !a.on).sort((x, y) => left(y) - left(x) || L.indexOf(x) - L.indexOf(y))[0] ||
-            S.at(-1);
+          const sel = S.find((a) => a.id === chosen[k]),
+            box = `about-${String(k).replace(/[^\w-]+/g, '-')}`;
           const pip = (a) =>
             fits(a)
               ? `<button type="button" class="medal t${tier(a)}${eitherOf(
                   a.on,
                   () => ' got',
                   () => either(a.have && a === next, ' next', ''),
-                )}${either(news.has(a.id), ' fresh', '')}" data-k="${esc(k)}" data-id="${esc(a.id)}" aria-pressed="${a === sel}" aria-label="${esc(a.name)}, ${a.grade}, ${either(a.on, 'won', 'not won yet')}${either(news.has(a.id), ', new', '')}">${medal(a, labelOf(a))}${either(news.has(a.id), '<i class="newtag">NEW</i>', '')}</button>`
+                )}${either(news.has(a.id), ' fresh', '')}" data-k="${esc(k)}" data-id="${esc(a.id)}" aria-expanded="${a === sel}" aria-controls="${box}" aria-label="${esc(a.name)}, ${a.grade}, ${either(a.on, 'won', 'not won yet')}${either(news.has(a.id), ', new', '')}">${medal(a, labelOf(a))}${either(news.has(a.id), '<i class="newtag">NEW</i>', '')}</button>`
               : '<i class="hole"></i>';
+          // The pressed medal's details, put straight after it; show() then moves them to the end of its line.
+          const details = sel
+            ? [
+                `<div class="about" id="${box}" role="region" aria-label="${esc(sel.name)}, details"><div class="which"><b>`,
+                esc(sel.name),
+                `</b>`,
+                pill(tier(sel)),
+                news.has(sel.id) ? '<span class="new">NEW</span>' : '',
+                `</div><p>`,
+                esc(sel.what),
+                `</p>`,
+                sel.on || sel.goal === 1
+                  ? `<div class="prog"><div>${eitherOf(
+                      sel.on,
+                      () => sum(sel),
+                      () => 'Not won yet',
+                    )}</div></div>`
+                  : `<div class="prog"><div class="bar"><i style="width:${pct(sel.have, sel.goal)}%"></i></div><div>${sum(sel)}</div></div>`,
+                `</div>`,
+              ].join('')
+            : '';
           return [
             `<article class="track`,
             n === L.length ? ' done' : '',
@@ -2692,26 +2729,13 @@
               .map(
                 (t) =>
                   `<div class="rank">${pill(t)}<div class="pips">${L.filter((a) => tier(a) === t)
-                    .map(pip)
+                    .map((a) => pip(a) + either(a === sel, details, ''))
                     .join('')}</div></div>`,
               )
               .join(''),
-            `</div><div class="about"><div class="which"><b>`,
-            esc(sel.name),
-            `</b>`,
-            pill(tier(sel)),
-            news.has(sel.id) ? '<span class="new">NEW</span>' : '',
-            `</div><p>`,
-            esc(sel.what),
-            `</p>`,
-            sel.on || sel.goal === 1
-              ? `<div class="prog"><div>${eitherOf(
-                  sel.on,
-                  () => sum(sel),
-                  () => 'Not won yet',
-                )}</div></div>`
-              : `<div class="prog"><div class="bar"><i style="width:${pct(sel.have, sel.goal)}%"></i></div><div>${sum(sel)}</div></div>`,
-            `</div></article>`,
+            `</div>`,
+            sel ? '' : `<div class="about" id="${box}" role="region" aria-label="Medal details" hidden></div>`,
+            `</article>`,
           ].join('');
         };
         const tally = () =>
@@ -2795,6 +2819,25 @@
             ...METALS.map((t, i) => `<span class="t${i}"><i></i>${t}</span>`),
             '</div>',
           ].join('');
+        /* Each open bubble goes after the last medal on its medal's own line, so it opens right under the medal at
+           every width, and its arrow points at the medal (shyden-labs/hands-on#110). */
+        const place = () => {
+          for (const about of $('panel').querySelectorAll('.pips > .about')) {
+            const pips = about.parentElement,
+              medal = pips.querySelector(`[aria-controls="${about.id}"][aria-expanded="true"]`);
+            if (!medal) continue;
+            pips.append(about);
+            const line = [...pips.children].filter((x) => x !== about && x.offsetTop === medal.offsetTop);
+            line.at(-1).after(about);
+            const [m, a] = [medal.getBoundingClientRect(), about.getBoundingClientRect()];
+            about.style.setProperty('--x', `${m.left + m.width / 2 - a.left}px`);
+          }
+        };
+        let placing = 0;
+        addEventListener('resize', () => {
+          cancelAnimationFrame(placing);
+          placing = requestAnimationFrame(place);
+        });
         const show = () => {
           [...$('nav').children].forEach((b, i) => b.setAttribute('aria-pressed', secs[i] === pick));
           [...$('seg').children].forEach((b, i) => b.setAttribute('aria-pressed', views[i] === want));
@@ -2806,6 +2849,7 @@
           $('panel').innerHTML = T
             ? `<div class="tracks">${T}</div>`
             : `<p>${either(want === 'Completed', 'Nothing completed here yet.', 'Everything here is complete.')}</p>`;
+          place();
           // Being shown here counts as seen: it is saved now, and the NEW mark goes once another tab is opened.
           for (const b of $('panel').querySelectorAll('[data-id]')) if (news.has(b.dataset.id)) seenHere.add(b.dataset.id);
           if (seenHere.size) keepSeen();
@@ -2855,11 +2899,22 @@
           }
           const b = e.target.closest('[data-id]');
           if (!b) return;
-          const id = b.dataset.id;
-          chosen[b.dataset.k] = id;
+          // Pressing a medal opens its details; pressing it again closes them.
+          const id = b.dataset.id,
+            k = b.dataset.k;
+          chosen[k] = chosen[k] === id ? undefined : id;
           show();
           [...$('panel').querySelectorAll('[data-id]')].find((x) => x.dataset.id === id)?.focus({ preventScroll: true });
+          if (chosen[k]) $(b.getAttribute('aria-controls'))?.scrollIntoView({ block: 'nearest' });
         };
+        // Escape closes the details of the card in focus, and the medal keeps the focus.
+        $('panel').addEventListener('keydown', (e) => {
+          const b = e.key === 'Escape' && e.target.closest('[data-id]');
+          if (!b || !chosen[b.dataset.k]) return;
+          chosen[b.dataset.k] = undefined;
+          show();
+          [...$('panel').querySelectorAll('[data-id]')].find((x) => x.dataset.id === b.dataset.id)?.focus({ preventScroll: true });
+        });
         tally();
         plat();
         nav();
