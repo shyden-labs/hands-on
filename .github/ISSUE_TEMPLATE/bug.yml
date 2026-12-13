@@ -1,7 +1,8 @@
-# How anyone reports a bug in Hands-On, with screenshots and videos (shyden-labs/hands-on#132). GitHub's issue
-# form syntax: docs.github.com/en/communities/using-templates-to-encourage-useful-issues-and-pull-requests
+# How anyone reports a bug in Hands-On, with screenshots and videos (shyden-labs/hands-on#132). Set questions, most of
+# them required, so every report holds what debugging needs (Shyden, 2026-12-13). GitHub's issue form syntax:
+# docs.github.com/en/communities/using-templates-to-encourage-useful-issues-and-pull-requests/syntax-for-issue-forms
 name: Report a bug
-description: Something in Hands-On went wrong. Screenshots and videos help a lot.
+description: Something in Hands-On went wrong. A few questions, and screenshots or videos if you have them.
 title: 'Bug: '
 labels: [bug]
 body:
@@ -9,27 +10,60 @@ body:
     attributes:
       value: |
         Thank you for trying Hands-On. It is a pre-release, so bugs are expected, and every report helps fix them.
-        Fill in what you can; only the first box and your computer are needed.
+        The questions marked with a star are needed to find the cause.
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where did it go wrong?
+      options:
+        - Installing (the install command)
+        - Setting up (the questions after the install)
+        - The progress page
+        - The coding AI during a session
+        - Updating to a new version
+        - Something else
+    validations:
+      required: true
   - type: textarea
     id: what-happened
     attributes:
       label: What happened?
-      description: What went wrong, and any message you saw, word for word if you can.
+      description: What went wrong, as you saw it.
     validations:
       required: true
   - type: textarea
     id: expected
     attributes:
       label: What did you expect to happen?
+    validations:
+      required: true
   - type: textarea
     id: steps
     attributes:
-      label: How can it be made to happen again?
-      description: The steps you took, one per line.
+      label: What did you do, step by step?
+      description: From the start, one step per line, so the problem can be made to happen again.
       placeholder: |
-        1. Pasted the install command
-        2. Pressed Enter
+        1. Opened Terminal
+        2. Pasted the install command and pressed Enter
         3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Any message or output
+      description: Copy any error message or the last lines the window showed, and paste them here exactly as they are.
+      render: shell
+  - type: dropdown
+    id: how-often
+    attributes:
+      label: How often does it happen?
+      options:
+        - Every time
+        - Sometimes
+        - Once
+    validations:
+      required: true
   - type: dropdown
     id: computer
     attributes:
@@ -41,15 +75,28 @@ body:
     validations:
       required: true
   - type: input
+    id: system-version
+    attributes:
+      label: Its system and version
+      description: Such as Windows 11, macOS 15.2 or Ubuntu 24.04. On a Mac, Apple menu, About This Mac; on Windows, Settings, System, About.
+  - type: dropdown
     id: ai
     attributes:
       label: Your coding AI
-      description: Such as Claude Code, OpenAI Codex, Cursor, Gemini CLI, Antigravity CLI or GitHub Copilot.
+      options:
+        - Claude Code
+        - OpenAI Codex
+        - Cursor (now Grok Build)
+        - Gemini CLI
+        - Antigravity CLI
+        - GitHub Copilot
+        - Another coding AI, or a chat AI
+        - Not got that far yet
   - type: input
     id: version
     attributes:
       label: Hands-On version
-      description: The version in your copy's package.json, or the one the install command showed. Leave empty if unsure.
+      description: The version in your copy's package.json, or the one in the install command's release. Leave empty if unsure.
   - type: textarea
     id: pictures
     attributes:
