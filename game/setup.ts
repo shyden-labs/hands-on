@@ -423,6 +423,16 @@ export function tellTheAi(wizard: Pick<Wizard, 'read' | 'save' | 'say' | 'root' 
 
 /** Sets the copy up. Returns whether every step worked. */
 export async function setUp(wizard: Wizard): Promise<boolean> {
+  try {
+    return await setUpSteps(wizard);
+  } catch (error) {
+    // A step that fails stops the wizard with its own reason, never a stack trace (shyden-labs/hands-on#23).
+    wizard.say((error as Error).message.trim());
+    return false;
+  }
+}
+
+async function setUpSteps(wizard: Wizard): Promise<boolean> {
   const { run, say, write, zone, signIn = SIGN_IN } = wizard;
   if (isOriginal(run)) {
     say('This is the original, not a copy of it. Run this in your copy.');
@@ -525,7 +535,8 @@ export async function setUp(wizard: Wizard): Promise<boolean> {
     try {
       result = await Promise.resolve(step());
     } catch (error) {
-      say(`${what} did not work: ${because(error)}. Put that right, then run this again.`);
+      // The reason may end a sentence of its own: one full stop, not two.
+      say(`${what} did not work: ${because(error).replace(/\.$/, '')}. Put that right, then run this again.`);
       return false;
     }
     say(`${result === SKIPPED ? 'Skipped' : 'Done'}: ${what.replace(/^.*\. /, '')}`);
