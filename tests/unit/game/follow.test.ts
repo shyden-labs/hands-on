@@ -205,7 +205,8 @@ function reinstall(replies: Record<string, string | Error | string[]> = {}, env:
     'git status': '',
     'gh pr list': '[]\n',
     'git ls-remote': '',
-    'gh repo view': 'true\n',
+    // The REST API's allow_auto_merge: gh repo view has no such field (measured, shyden-labs/hands-on#161).
+    'gh api repos/{owner}/{repo} --jq .allow_auto_merge': 'true\n',
     'gh pr view update/v0.11.0 --json state': ['OPEN\n', 'MERGED\n'],
     'gh pr view update/v0.11.0 --json url': 'https://github.com/ada/hands-on/pull/7\n',
     ...replies,
@@ -258,7 +259,7 @@ describe('the install run again over a copy made earlier', () => {
       'git commit --message chore: update to v0.11.0 (Refs shyden-labs/hands-on#66)',
       'git push origin update/v0.11.0',
       'gh pr create --head update/v0.11.0 --title chore: update to v0.11.0 (Refs shyden-labs/hands-on#66) --body ' + BODY,
-      'gh repo view --json autoMergeAllowed --jq .autoMergeAllowed',
+      'gh api repos/{owner}/{repo} --jq .allow_auto_merge',
       'gh pr merge update/v0.11.0 --auto --squash',
       // Back on main at once, so a run that stops while it waits leaves the copy as it found it.
       'git switch main',
@@ -281,16 +282,18 @@ describe('the install run again over a copy made earlier', () => {
   });
 
   it('merges the update at once in a copy never set up, as nothing protects its main yet', () => {
-    const { worked, ran } = reinstall({ 'gh repo view': 'false\n' });
+    const { worked, ran } = reinstall({ 'gh api repos/{owner}/{repo} --jq .allow_auto_merge': 'false\n' });
     expect(worked).toBe(true);
     expect(ran).toContain('gh pr merge update/v0.11.0 --squash');
     expect(ran).not.toContain('gh pr merge update/v0.11.0 --auto --squash');
   });
 
-  it('waits for an update an earlier run opened, rather than opening another', () => {
+  it('waits for an update an earlier run opened, rather than opening another, and sets it to merge', () => {
     const { worked, ran } = reinstall({ 'gh pr list': '[{"state":"OPEN"}]\n' });
     expect(worked).toBe(true);
     expect(ran.filter((call) => call.startsWith('gh pr create'))).toEqual([]);
+    // An earlier run may have stopped before it set the update to merge (shyden-labs/hands-on#161).
+    expect(ran).toContain('gh pr merge update/v0.11.0 --auto --squash');
     expect(ran.filter((call) => call === POLL)).toHaveLength(2);
   });
 
