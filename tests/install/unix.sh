@@ -109,6 +109,34 @@ if as_friend "HANDS_ON_NODE_DIST='file://$tmp/mirror' HANDS_ON_STOP_AT=sign-in s
 fi
 grep -q 'did not match' "$tmp/bad.txt" || fail "the wrong checksum was not named: $(cat "$tmp/bad.txt")"
 as_friend "test ! -e '$home/.hands-on/node/bin/node'" || fail 'the bad download was left installed'
+# A checksum that does not match is never tried again (shyden-labs/hands-on#205).
+if grep -q 'trying again' "$tmp/bad.txt"; then fail "a download with the wrong checksum was tried again: $(cat "$tmp/bad.txt")"; fi
+# A download that fails for a moment is tried again, a pause apart, naming each failure (shyden-labs/hands-on#205): a
+# stand-in curl refuses the first two fetches of the checksum list, then the real one answers.
+flaky="$tmp/flaky"
+mkdir -p "$flaky"
+cat >"$flaky/curl" <<STANDIN
+#!/bin/sh
+case "\$*" in
+  *SHASUMS256.txt*)
+    count="\$(cat $flaky/count 2>/dev/null || echo 0)"
+    if [ "\$count" -lt 2 ]; then
+      echo \$((count + 1)) >$flaky/count
+      echo 'curl: (56) stand-in: the connection was reset' >&2
+      exit 56
+    fi ;;
+esac
+exec $(command -v curl) "\$@"
+STANDIN
+chmod 0777 "$flaky"
+chmod 0755 "$flaky/curl"
+if as_friend "PATH='$flaky':\"\$PATH\"; export PATH; HANDS_ON_NODE_DIST='file://$tmp/mirror' HANDS_ON_STOP_AT=sign-in sh '$tmp/install.sh'" >"$tmp/flaky.txt" 2>&1; then
+  fail "the flaky download run carried on past a bad checksum: $(cat "$tmp/flaky.txt")"
+fi
+for want in 'trying again in 5 s' 'trying again in 15 s' 'did not match'; do
+  grep -qF -- "$want" "$tmp/flaky.txt" || fail "a download that failed for a moment did not show $want: $(cat "$tmp/flaky.txt")"
+done
+rm -r "$flaky"
 
 # A folder called hands-on that is not a copy is never written into.
 as_friend "mkdir -p '$home/hands-on' && touch '$home/hands-on/mine.txt'"
@@ -150,6 +178,43 @@ as_friend "$terminal 'npm --version && gh --version && git --version'" || fail '
 # Run again: everything already there is kept, and it still ends well.
 as_friend "HANDS_ON_STOP_AT=sign-in sh '$tmp/install.sh'" >"$tmp/again.txt" 2>&1 || fail "the second run failed: $(cat "$tmp/again.txt")"
 grep -q 'already' "$tmp/again.txt" || fail "the second run did the work again: $(cat "$tmp/again.txt")"
+
+# A tool that never answers stops the install at its stated limit, naming the call, the limit and what was still
+# running, and nothing it started is left running (shyden-labs/hands-on#198, as install.ps1 does for #196). The
+# stand-in is a real program that only waits, first on the install's PATH, where the installed gh is.
+hung="$home/.hands-on/gh/bin/git"
+printf '#!/bin/sh\nsleep 6000\n' >"$hung"
+chmod 0755 "$hung"
+[ "$user" = root ] || chown "$user" "$hung"
+# Whether a program that only waits is still running: Linux's /proc, or ps on a Mac.
+waiting() {
+  if [ -d /proc/1 ]; then
+    cat /proc/[0-9]*/cmdline 2>/dev/null | tr '\0' ' ' | grep -q 'sleep 6[0]00'
+  else
+    pgrep -f 'sleep 6000' >/dev/null
+  fi
+}
+began="$(date +%s)"
+# This check's own ceiling is 180 s: a run still going then fails here, naming it, not at the job's time limit.
+as_friend "HANDS_ON_STOP_AT=sign-in sh '$tmp/install.sh'" >"$tmp/hung.txt" 2>&1 &
+run=$!
+while kill -0 "$run" 2>/dev/null; do
+  [ $(($(date +%s) - began)) -lt 180 ] || fail "the install was still running 180 s after a git that never answers: $(cat "$tmp/hung.txt")"
+  sleep 2
+done
+if wait "$run"; then
+  rm "$hung"
+  fail "the install carried on past a git that never answers: $(cat "$tmp/hung.txt")"
+fi
+took=$(($(date +%s) - began))
+left=no
+waiting && left=yes
+rm "$hung"
+grep -q 'git --version did not finish within 60 s, so it was stopped.' "$tmp/hung.txt" ||
+  fail "the call and its limit were not named: $(cat "$tmp/hung.txt")"
+grep -q 'Still running: ' "$tmp/hung.txt" || fail "what was still running was not named: $(cat "$tmp/hung.txt")"
+[ "$took" -le 120 ] || fail "the stop took $took s, not about 60 s"
+[ "$left" = no ] || fail 'the git that never answers was left running'
 # Already signed in (the checks pass the job's token, as no one can type a code here), git then uses gh's sign-in for
 # GitHub (shyden-labs/hands-on#86): on a Mac whose git already had a credential helper, the install left git without it,
 # and the setup stopped at git's own password prompt.

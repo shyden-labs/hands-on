@@ -76,6 +76,36 @@ try {
     if ($bad.Code -eq 0) { Exit-Proof 'a download with the wrong checksum was accepted' }
     if ($bad.Text -notmatch 'did not match') { Exit-Proof "the wrong checksum was not named: $($bad.Text)" }
     if (Test-Path (Join-Path $HOME '.hands-on\node\node.exe')) { Exit-Proof 'the bad download was left installed' }
+    # A checksum that does not match is never tried again (shyden-labs/hands-on#205).
+    if ($bad.Text.Contains('trying again')) { Exit-Proof "a download with the wrong checksum was tried again: $($bad.Text)" }
+    # A download that fails for a moment is tried again, a pause apart, naming each failure (shyden-labs/hands-on#205): a
+    # second local server refuses the first two requests, then answers from the same mirror.
+    $flakyPy = Join-Path $env:RUNNER_TEMP 'flaky.py'
+    Set-Content $flakyPy @'
+import functools, http.server, sys
+left = [2]
+class Flaky(http.server.SimpleHTTPRequestHandler):
+    def do_GET(self):
+        if left[0] > 0:
+            left[0] -= 1
+            self.send_error(503, 'stand-in: busy')
+            return
+        super().do_GET()
+http.server.ThreadingHTTPServer(('127.0.0.1', 8001), functools.partial(Flaky, directory=sys.argv[1])).serve_forever()
+'@
+    $flaky = Start-Process $python -ArgumentList $flakyPy, $served -PassThru -WindowStyle Hidden
+    $ready = (Get-Date).AddSeconds(30)
+    while (-not (Test-NetConnection 127.0.0.1 -Port 8001 -InformationLevel Quiet -WarningAction SilentlyContinue)) {
+        if ((Get-Date) -gt $ready) { Exit-Proof 'the flaky local server did not start listening on port 8001 within 30 s' }
+    }
+    $env:HANDS_ON_NODE_DIST = 'http://127.0.0.1:8001/mirror'
+    $again = Invoke-Pasted 'again'
+    Remove-Item Env:HANDS_ON_NODE_DIST
+    Stop-Process -Id $flaky.Id -Force
+    if ($again.Code -eq 0) { Exit-Proof "the flaky download run carried on past a bad checksum: $($again.Text)" }
+    foreach ($want in 'trying again in 5 s', 'trying again in 15 s', 'did not match') {
+        if (-not $again.Text.Contains($want)) { Exit-Proof "a download that failed for a moment did not show $($want): $($again.Text)" }
+    }
 
     # The install names its version, and its bug link sends it with the system (shyden-labs/hands-on#156). Taken from
     # the repository it is no release; stamped as the release workflow stamps it (with Git's own sh), it names that release.
