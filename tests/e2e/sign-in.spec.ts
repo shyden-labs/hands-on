@@ -84,16 +84,25 @@ async function standIn(player: Page, over: Partial<GitHub> = {}): Promise<GitHub
       body: Buffer.from(await answer.arrayBuffer()),
     });
   });
+  // GitHub's API, as the page meets it. Real GitHub answers a page's cross-origin call with CORS headers, so this does.
   await player.route('https://api.github.com/**', async (route) => {
     const asked = route.request();
     const { pathname } = new URL(asked.url());
-    if (pathname === '/user') return route.fulfill({ json: { login: github.login } });
+    const reply = (status: number, json: unknown) =>
+      route.fulfill({
+        status,
+        json,
+        headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'Authorization, Content-Type, Accept' },
+      });
+    if (asked.method() === 'OPTIONS') return reply(204, {});
     if (asked.method() === 'PUT') {
-      if (github.refuseSaves) return route.fulfill({ status: 401, json: { message: 'Bad credentials' } });
-      github.saved.push(pathname.split('/').at(-1) ?? '');
-      return route.fulfill({ status: 201, json: {} });
+      if (github.refuseSaves) return reply(401, { message: 'Bad credentials' });
+      const name = pathname.split('/').at(-1) ?? '';
+      // The owner's last look (seen.json) is saved a few seconds after any change; this journey checks the others.
+      if (name !== 'seen.json') github.saved.push(name);
+      return reply(201, {});
     }
-    return route.fulfill({ status: 404, json: { message: 'Not Found' } });
+    return reply(404, { message: 'Not Found' });
   });
   await player.goto(PAGES);
   return github;

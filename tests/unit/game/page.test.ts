@@ -21,3 +21,17 @@ it('says nothing about its player but what their own file says', () => {
   expect(page).toContain('__ABOUT__');
   expect(page).not.toMatch(/ShyTalk|Yawelo/);
 });
+
+// Sign in with GitHub (shyden-labs/hands-on#185): no pasted key and no #edit; the owner signs in at the foot.
+it('has a Sign in with GitHub link at its foot, hidden until the page knows it can sign in, and says why in words', () => {
+  expect(page).toMatch(/<footer[^]*<a id="signIn" href="#" hidden>Sign in with GitHub<\/a>[^]*<\/footer>/);
+  expect(page).toMatch(/<output id="signSaid" class="said" aria-live="polite"><\/output>/);
+});
+it('takes no pasted key and offers nothing at #edit, and forgets an old key', () => {
+  expect(page).not.toMatch(/keyBox|id="key"|personal-access-tokens|#edit/);
+  expect(page.match(/hands-on-key/g)).toHaveLength(1);
+  expect(page).toContain("localStorage.removeItem('hands-on-key')");
+});
+it('lets the owner wear a badge without changing the picture first', () => {
+  expect(page).not.toContain('change your picture first');
+});

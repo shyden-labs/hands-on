@@ -3,6 +3,12 @@
 // token-mediating backend (IETF "OAuth 2.0 for Browser-Based Applications", 6.2). The recorder puts each function into
 // the page as text, so each uses nothing from outside itself.
 
+/**
+ * The shared Hands-On app's sign-in Worker, which every copy's page signs in with. The client id is the PROD GitHub
+ * App's, public by design; it is empty until that app exists, and a page with none shows no Sign in link.
+ */
+export const SIGN_IN = { worker: 'https://sign-in.hands-on.shyden.co.uk', clientId: '' };
+
 /** sessionStorage, or a stand-in for it: the token is kept for the tab only. */
 export type Keep = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
