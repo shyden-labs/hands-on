@@ -17,6 +17,7 @@ function copy(answers: string[], player: object | null = PLAYER, chosen: object 
   const ran: string[] = [];
   const replies = [...answers];
   const paused: number[] = [];
+  const sounded: string[] = [];
   const done = changeSettings({
     root: ROOT,
     home: '/home/ada',
@@ -26,6 +27,10 @@ function copy(answers: string[], player: object | null = PLAYER, chosen: object 
     save: (path, text) => void (disk[path] = text),
     pause: (seconds) => {
       paused.push(seconds);
+      return Promise.resolve();
+    },
+    playSound: (kind) => {
+      sounded.push(kind);
       return Promise.resolve();
     },
     now: new Date('2026-12-12T10:00:00Z'),
@@ -42,7 +47,7 @@ function copy(answers: string[], player: object | null = PLAYER, chosen: object 
     },
   });
   const json = (name: string) => JSON.parse(disk[`${ROOT}/${name}`] ?? '') as Record<string, unknown>;
-  return { done, asked, said, ran, disk, json, paused };
+  return { done, asked, said, ran, disk, json, paused, sounded };
 }
 
 describe('npm run settings', () => {
@@ -164,12 +169,22 @@ describe('npm run settings', () => {
   it('changing the coding AI warns and waits first, and on a no changes neither the AI nor the choice', async () => {
     const { done, disk, said, asked, paused, json } = copy(['4', '1', '', 'n']);
     expect(await done).toBe(true);
-    expect(asked).toContain('Change your AI now? (y/n) ');
+    expect(asked).toContain('Accept this warning and continue? (y/n) ');
     expect(paused).toEqual([5]);
     expect(said.join('\n')).toMatch(/WARNING/);
     expect(disk['/home/ada/.claude/CLAUDE.md']).toBeUndefined();
     expect(json('choices.json')['ai']).toBe('codex');
     expect(said).toContain('Your coding AI was left as it was. To add Hands-On to it later, run npm run settings in your copy.');
+  });
+
+  // Hands-On's own sound setting holds for the warning too (shyden-labs/hands-on#167).
+  it('sounds the warning when sound is on, and keeps quiet when it is off', async () => {
+    const on = copy(['4', '1', '', 'y']);
+    expect(await on.done).toBe(true);
+    expect(on.sounded).toEqual(['warning']);
+    const off = copy(['4', '1', '', 'y'], PLAYER, { ...CHOSEN, sound: false });
+    expect(await off.done).toBe(true);
+    expect(off.sounded).toEqual([]);
   });
 
   it('changing the coding AI backs up its files first and says what it backed up and where', async () => {

@@ -42,14 +42,36 @@ const shown = (path: string, home: string) => {
   return inside && !inside.startsWith('..') && !isAbsolute(inside) ? join('~', inside) : path;
 };
 
-/** The warning's box: bright text on red, bold, wherever the terminal shows colour (no-color.org: NO_COLOR turns it off). */
-function boxed(lines: string[], env: Record<string, string | undefined>): string[] {
+/** The art beside the heading: a warning triangle, and WARNING in block letters (drawn for Hands-On), row by row. */
+const ART: [triangle: string, letters: string][] = [
+  ['    /\\', '█   █   ███   ████   █   █  ███  █   █   ████'],
+  ['   /  \\', '█   █  █   █  █   █  ██  █   █   ██  █  █    '],
+  ['  / !! \\', '█ █ █  █████  ████   █ █ █   █   █ █ █  █  ██'],
+  [' /  !!  \\', '██ ██  █   █  █  █   █  ██   █   █  ██  █   █'],
+  ['/___..___\\', '█   █  █   █  █   █  █   █  ███  █   █   ███ '],
+];
+
+/**
+ * The warning Shyden chose on 2026-12-13 (design A, shyden-labs/hands-on#167): CAUTION tape above and below a box in
+ * bold white on red, with a warning triangle beside WARNING in block letters. Plain characters, so it shows in every
+ * terminal; with no colour (no-color.org: NO_COLOR, or TERM=dumb) the tape and the box keep their words.
+ */
+function warning(lines: string[], env: Record<string, string | undefined>): string[] {
   const colour = !env['NO_COLOR'] && env['TERM'] !== 'dumb';
   const ESC = String.fromCharCode(27);
-  const paint = (line: string) => (colour ? `${ESC}[1;97;41m${line}${ESC}[0m` : line);
-  const width = Math.max(...lines.map((line) => line.length)) + 4;
-  const edge = `+${'='.repeat(width - 2)}+`;
-  return [edge, ...lines.map((line) => `| ${line.padEnd(width - 4)} |`), edge].map(paint);
+  const paint = (code: string, text: string) => (colour ? `${ESC}[${code}m${text}${ESC}[0m` : text);
+  const art = ART.map(([triangle, letters]) => `${triangle.padEnd(13)}${letters}`);
+  const body = [...art, '', `${' '.repeat(13)}WARNING: PRE-RELEASE SOFTWARE`, '', ...lines];
+  const width = Math.max(...body.map((line) => line.length)) + 4;
+  const segment = '  CAUTION  ';
+  const tape = paint(
+    '1',
+    // As wide as the box: the last piece of tape is cut to fit.
+    Array.from({ length: Math.ceil(width / segment.length) }, (_, at) =>
+      paint(at % 2 ? '93;40' : '30;43', segment.slice(0, width - at * segment.length)),
+    ).join(''),
+  );
+  return [tape, ...['', ...body, ''].map((line) => paint('1;97;41', `  ${line.padEnd(width - 2)}`)), tape];
 }
 
 /** Shows the warning, waits, and asks until it gets a yes or a no: whether the player said yes. */
@@ -60,34 +82,43 @@ export async function agreeToChange(
     say,
     ask,
     pause,
+    sound,
   }: {
     env: Record<string, string | undefined>;
     home: string;
     say: (line: string) => void;
     ask: (question: string) => Promise<string>;
     pause: (seconds: number) => Promise<void>;
+    /** The warning's sound, when the player has sound on. */
+    sound?: (() => Promise<void>) | undefined;
   },
   files: string[],
 ): Promise<boolean> {
   say('');
-  for (const line of boxed(
+  for (const line of warning(
     [
-      'WARNING: this changes how your coding AI behaves in every project.',
+      'Hands-On is a pre-release: it is likely to contain bugs, and a bug',
+      "could be fatal to your coding AI's setup or your work.",
+      'Do not run it on production systems, or on a computer whose work you',
+      'cannot afford to lose.',
       '',
+      'This step changes how your coding AI behaves in every project.',
       'Hands-On adds itself to these files:',
       ...files.map((file) => `  ${shown(file, home)}`),
       '',
-      'Hands-On cannot undo this. A backup of these files is made first,',
-      'and you are told where it is at the end: make a copy of your own too.',
+      'Hands-On cannot undo this. A backup of these files is made first, and',
+      'you are told where it is at the end: make a copy of your own too.',
     ],
     env,
   ))
     say(line);
+  // Drawn to it by sound as it shows, when the player has sound on (shyden-labs/hands-on#167).
+  if (sound) await sound();
   say('');
   say(`Read it first: you can answer in ${WAIT} seconds.`);
   await pause(WAIT);
   for (;;) {
-    const answer = (await ask('Change your AI now? (y/n) ')).trim().toLowerCase();
+    const answer = (await ask('Accept this warning and continue? (y/n) ')).trim().toLowerCase();
     if (['y', 'yes'].includes(answer)) return true;
     if (['n', 'no'].includes(answer)) return false;
     say('This one needs an answer: type y or n.');

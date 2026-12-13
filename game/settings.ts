@@ -6,7 +6,7 @@ import { CHOICES, choose, NEEDED, needed, tellTheAi, type Menu, type Wizard } fr
 /** What changing the settings needs: the copy's files, the player's machine, a terminal and commands. */
 export type SettingsTools = Pick<
   Wizard,
-  'root' | 'home' | 'env' | 'read' | 'save' | 'write' | 'ask' | 'say' | 'run' | 'exists' | 'pause' | 'now'
+  'root' | 'home' | 'env' | 'read' | 'save' | 'write' | 'ask' | 'say' | 'run' | 'exists' | 'pause' | 'now' | 'playSound'
 >;
 
 interface Player {
@@ -91,6 +91,29 @@ const read = (tools: SettingsTools, name: string): unknown => {
   return text ? JSON.parse(text) : {};
 };
 
+/**
+ * A new AI is changed only after a warning, a wait and a yes, with its files backed up first
+ * (shyden-labs/hands-on#165). On a no the choice stays with the AI that was set up, so it never names one Hands-On is
+ * not in. Gives the choices to save and what was backed up.
+ */
+async function changeAi(tools: SettingsTools, chosen: Chosen, was: string): Promise<{ chosen: Chosen; backups: Backup[] }> {
+  if (!chosen.ai || chosen.ai === was) return { chosen, backups: [] };
+  const files = aiFiles(chosen.ai, tools);
+  // Hands-On's own sound setting holds for the warning (shyden-labs/hands-on#167).
+  const sound = chosen.sound === false ? undefined : () => tools.playSound('warning');
+  if (files.length > 0 && !(await agreeToChange({ ...tools, sound }, files))) {
+    tools.say(LEFT_AS_IT_WAS);
+    return { chosen: { ...chosen, ai: was }, backups: [] };
+  }
+  const backups = backUp(tools, files);
+  tellTheAi(tools, chosen.ai);
+  if (chosen.ai === 'claude-code') {
+    installClaudeCode(tools);
+    tools.say("Claude Code's own alerts are off: Hands-On alerts you when your choices allow it.");
+  }
+  return { chosen, backups };
+}
+
 /** Shows every setting and changes the ones the player picks. Returns whether it could. */
 export async function changeSettings(tools: SettingsTools): Promise<boolean> {
   const { say, write, run } = tools;
@@ -109,23 +132,9 @@ export async function changeSettings(tools: SettingsTools): Promise<boolean> {
     if (!/^[1-8]$/.test(pick)) continue;
     [player, chosen] = await change(tools, pick, player, chosen);
   }
-  // A new AI is changed only after a warning, a wait and a yes, with its files backed up first (shyden-labs/hands-on#165).
-  let backups: Backup[] = [];
-  if (chosen.ai && chosen.ai !== before[1].ai) {
-    const files = aiFiles(chosen.ai, tools);
-    if (files.length === 0 || (await agreeToChange(tools, files))) {
-      backups = backUp(tools, files);
-      tellTheAi(tools, chosen.ai);
-      if (chosen.ai === 'claude-code') {
-        installClaudeCode(tools);
-        say("Claude Code's own alerts are off: Hands-On alerts you when your choices allow it.");
-      }
-    } else {
-      say(LEFT_AS_IT_WAS);
-      // The choice stays with the AI that was set up, so it never names one Hands-On is not in.
-      chosen = { ...chosen, ai: before[1].ai };
-    }
-  }
+  const changed = await changeAi(tools, chosen, before[1].ai);
+  chosen = changed.chosen;
+  const { backups } = changed;
   const playerChanged = JSON.stringify(player) !== JSON.stringify(before[0]);
   const chosenChanged = JSON.stringify(chosen) !== JSON.stringify(before[1]);
   if (playerChanged) write('player.json', `${JSON.stringify(player)}\n`);

@@ -15,6 +15,10 @@ function warned(answers: string[], env: Record<string, string | undefined> = {})
   const tools = {
     env,
     home: HOME,
+    sound: () => {
+      events.push('sound');
+      return Promise.resolve();
+    },
     say: (line: string) => {
       said.push(line);
       events.push('say');
@@ -58,17 +62,48 @@ describe('the warning before the AI is changed', () => {
     const text = said.join('\n');
     for (const file of ['~/.claude/CLAUDE.md', '~/.claude/settings.json']) expect(text).toContain(file);
     expect(text).toMatch(/WARNING/);
+    // Shyden, 2026-12-13: pre-release, likely bugs that could be fatal, never on production (shyden-labs/hands-on#167).
+    expect(text).toContain('PRE-RELEASE SOFTWARE');
+    expect(text).toMatch(/likely to contain bugs/);
+    expect(text).toMatch(/could be fatal/);
+    expect(text).toMatch(/Do not run it on production systems/);
     expect(text).toMatch(/changes how your coding AI behaves in every project/);
     expect(text).toMatch(/Hands-On cannot undo this/);
     expect(text).toMatch(/backup of these files is made first/);
     expect(text).toMatch(/make a copy of your own too/);
   });
 
-  it('stands out in colour, inside a box', async () => {
+  it('stands out in bold white on red, with the chosen art: caution tape, a triangle and WARNING in block letters', async () => {
     const { tools, said } = warned(['yes']);
     await agreeToChange(tools, FILES);
-    expect(said.join('\n')).toContain(`${ESC}[`);
-    expect(said.find((line) => line.includes('+==='))).toBeDefined();
+    const text = said.join('\n');
+    expect(text).toContain(`${ESC}[1;97;41m`);
+    expect(said.filter((line) => line.includes(' CAUTION '))).toHaveLength(2);
+    expect(text).toContain('/  !!  \\');
+    expect(text).toContain('█ █ █  █████  ████   █ █ █   █   █ █ █  █  ██');
+  });
+
+  it('makes the tape as wide as the box, so the warning is one clean block', async () => {
+    const { tools, said } = warned(['yes']);
+    await agreeToChange(tools, FILES);
+    const shown = said.map((line) => line.replace(new RegExp(`${ESC}\\[[0-9;]*m`, 'g'), ''));
+    const tape = shown.filter((line) => line.includes(' CAUTION '));
+    const box = shown.filter((line) => line.includes('PRE-RELEASE SOFTWARE'));
+    expect(tape).toHaveLength(2);
+    expect(tape.map((line) => line.length)).toEqual([box[0]?.length, box[0]?.length]);
+  });
+
+  it('sounds once as it shows, before the wait', async () => {
+    const { tools, events } = warned(['yes']);
+    await agreeToChange(tools, FILES);
+    expect(events.filter((event) => event === 'sound')).toHaveLength(1);
+    expect(events.indexOf('sound')).toBeLessThan(events.indexOf('pause 5'));
+  });
+
+  it('makes no sound when there is none to make', async () => {
+    const { tools, events } = warned(['yes']);
+    await agreeToChange({ ...tools, sound: undefined }, FILES);
+    expect(events).not.toContain('sound');
   });
 
   it.each([{ NO_COLOR: '1' }, { TERM: 'dumb' }])('has no colour with %o', async (env) => {
@@ -98,7 +133,7 @@ describe('the warning before the AI is changed', () => {
     const { tools, events, said } = warned(['', 'maybe', 'yes']);
     expect(await agreeToChange(tools, FILES)).toBe(true);
     expect(events.filter((event) => event.startsWith('ask'))).toHaveLength(3);
-    expect(events.find((event) => event.startsWith('ask'))).toBe('ask Change your AI now? (y/n) ');
+    expect(events.find((event) => event.startsWith('ask'))).toBe('ask Accept this warning and continue? (y/n) ');
     expect(said.filter((line) => line === 'This one needs an answer: type y or n.')).toHaveLength(2);
   });
 });

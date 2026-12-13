@@ -52,6 +52,8 @@ export interface Wizard {
   exists: (path: string) => boolean;
   /** Waits, throwing away whatever is typed meanwhile (shyden-labs/hands-on#165). */
   pause: (seconds: number) => Promise<void>;
+  /** Plays the warning's or the finish's sound (shyden-labs/hands-on#167). */
+  playSound: (kind: 'warning') => Promise<void>;
   /** Runs a command, giving it input to read when there is some, and throws what it said if it fails. */
   run: (command: string, args: string[], input?: string) => string;
 }
@@ -355,7 +357,8 @@ export async function setUp(wizard: Wizard): Promise<boolean> {
     [
       'Telling your AI to use Hands-On every session',
       async () => {
-        if (!agreed) agreed = await agreeToChange(wizard, files);
+        // Sound is on in a new setup: the player turns it off later in npm run settings (shyden-labs/hands-on#167).
+        if (!agreed) agreed = await agreeToChange({ ...wizard, sound: () => wizard.playSound('warning') }, files);
         if (!agreed) {
           say(LEFT_AS_IT_WAS);
           return SKIPPED;
