@@ -96,7 +96,7 @@ body:
     id: version
     attributes:
       label: Hands-On version
-      description: The version in your copy's package.json, or the one in the install command's release. Leave empty if unsure.
+      description: Shown under Releases on your copy's page on GitHub, such as v0.4.0. Leave empty if unsure.
   - type: textarea
     id: pictures
     attributes:

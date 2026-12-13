@@ -45,6 +45,11 @@ describe('the bug report form', () => {
     for (const often of ['Every time', 'Sometimes', 'Once']) expect(part('how-often'), often).toContain(`- ${often}`);
   });
 
+  it('says where the version really is: the copy has none in package.json, its release shows under Releases', () => {
+    expect(part('version')).toContain('Releases');
+    expect(part('version')).not.toContain('package.json');
+  });
+
   it('offers each coding AI the setup offers, and another', () => {
     expect(part('ai')).toMatch(/^dropdown/);
     for (const ai of ['Claude Code', 'OpenAI Codex', 'Cursor', 'Gemini CLI', 'Antigravity CLI', 'GitHub Copilot', 'Another'])
