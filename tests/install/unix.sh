@@ -239,7 +239,13 @@ as_friend "TERM=xterm-256color HANDS_ON_ONLY=finish sh '$tmp/install.sh'" >"$tmp
 for want in '*   .    +    *    .   *    +   .    *   .   +    *' "YOU'RE ALL SET!" 'Hands-On is ready.' \
   'Keep working on your own projects as normal' '       claude' '       https://friend.github.io/hands-on/' \
   'Opening your repository and your page in your browser.' "you're on your way!" \
-  'https://github.com/shyden-labs/hands-on/issues/new?template=bug.yml'; do
+  'https://github.com/shyden-labs/hands-on/issues/new?template=bug.yml' \
+  'Updates come by themselves once a day (on by default).' 'In your hands-on folder, run:' \
+  '       gh workflow run follow-releases       (update now)' \
+  '       gh workflow disable follow-releases   (turn updates off)' \
+  '       gh workflow enable follow-releases    (turn them on again)' \
+  'Or use the Actions tab of your hands-on repository on GitHub.' \
+  'https://github.com/shyden-labs/hands-on/blob/main/docs/using.md'; do
   grep -qF -- "$want" "$tmp/finish.txt" || fail "the ending does not show $want: $(cat "$tmp/finish.txt")"
 done
 grep -q "$(printf '\033')\\[1;97;42m" "$tmp/finish.txt" || fail "the ending is not in bold white on green: $(cat "$tmp/finish.txt")"
