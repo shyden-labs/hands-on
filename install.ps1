@@ -199,10 +199,15 @@ function Connect-HandsOnGitHub {
             if ($LASTEXITCODE -eq 0) { break }
             Write-HandsOnLine ''
             Write-HandsOnLine 'Signing in to GitHub did not finish.'
-            [Console]::Out.Write('Try again with a new code? (Y/n) ')
-            $answer = [Console]::In.ReadLine()
-            if ($null -eq $answer -or $answer -match '^\s*[Nn]') {
-                Exit-HandsOn 'signing in to GitHub did not finish.' 'Run this again and finish the sign-in in the browser.'
+            # A yes or no question needs an answer: Enter alone asks again (shyden-labs/hands-on#140).
+            while ($true) {
+                [Console]::Out.Write('Try again with a new code? (y/n) ')
+                $answer = [Console]::In.ReadLine()
+                if ($null -eq $answer -or $answer -match '^\s*(n|no)\s*$') {
+                    Exit-HandsOn 'signing in to GitHub did not finish.' 'Run this again and finish the sign-in in the browser.'
+                }
+                if ($answer -match '^\s*(y|yes)\s*$') { break }
+                if (-not $answer.Trim()) { Write-HandsOnLine 'This one needs an answer.' }
             }
         }
     }

@@ -96,7 +96,7 @@ The command shows each step as it goes, from `Step 1 of 9` to `Step 9 of 9`.
    code of eight letters and numbers, such as `A1B2-C3D4`. Sign in, or press **Create an account** and follow
    GitHub's steps. Type the code when GitHub asks for it, then press **Authorize**. The window carries on by itself.
    If no browser opens, open the address the window shows. If the sign-in does not finish (the code ran out, or you
-   pressed Cancel), the window asks `Try again with a new code? (Y/n)`: press Enter to get a new code.
+   pressed Cancel), the window asks `Try again with a new code? (y/n)`: type `y` and press Enter to get a new code.
 3. **Step 7** makes your own copy of Hands-On on GitHub and on this computer, in a folder called `hands-on` in
    your home folder.
 4. **Step 8** asks two questions: the name your page shows, and which coding AI you use. Type each answer and press
@@ -104,8 +104,8 @@ The command shows each step as it goes, from `Step 1 of 9` to `Step 9 of 9`.
    Then it opens a GitHub page to make a token, so new versions of Hands-On reach your copy by themselves. On that
    page, under "Repository access", pick "Only select repositories" and choose `hands-on`, press "Generate token",
    copy it, and paste it into the window. Nothing shows as you paste: that is on purpose. Press Enter.
-5. **Step 9** says `Hands-On is ready`. That is success. Close the window and open a new one before using
-   Hands-On, so it finds everything just installed.
+5. **Step 9** shows a box saying `YOU'RE ALL SET!`. That is success. Under it are the command that starts your
+   coding AI and your page's address. Open a new window, so it finds everything just installed, and run that command.
 
 Your page appears a few minutes later. Its address is on GitHub: open your `hands-on` repository, then
 **Settings**, then **Pages**.

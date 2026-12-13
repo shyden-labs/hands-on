@@ -365,6 +365,8 @@ if gh auth status >/dev/null 2>&1; then
 else
   say "GitHub's sign-in page opens in your browser. Sign in (or make a free account), type the one-time code shown"
   say 'below, and press Authorize. This carries on by itself once you have.'
+  # The answers are read in turn from one opening of the terminal.
+  exec 3<"$TTY"
   while :; do
     open_page https://github.com/login/device
     # With no input gh looks for the approval at once; from the terminal it would first wait for Enter, and miss an
@@ -372,13 +374,20 @@ else
     if gh auth login --hostname github.com --git-protocol https --web --scopes workflow </dev/null; then break; fi
     say ''
     say 'Signing in to GitHub did not finish.'
-    printf 'Try again with a new code? (Y/n) '
-    answer=''
-    read -r answer <"$TTY" || answer=n
-    case "$answer" in
-      [Nn]*) fail 'signing in to GitHub did not finish.' 'Run this again and finish the sign-in in the browser.' ;;
-    esac
+    # A yes or no question needs an answer: Enter alone asks again (shyden-labs/hands-on#140).
+    while :; do
+      printf 'Try again with a new code? (y/n) '
+      answer=''
+      read -r answer <&3 || answer=n
+      case "$answer" in
+        [Yy] | [Yy][Ee][Ss]) break ;;
+        [Nn] | [Nn][Oo]) fail 'signing in to GitHub did not finish.' 'Run this again and finish the sign-in in the browser.' ;;
+        '') say 'This one needs an answer.' ;;
+        *) ;;
+      esac
+    done
   done
+  exec 3<&-
 fi
 # git uses that sign-in for GitHub (gh auth setup-git), even where git already has a password helper, which gh's own
 # login leaves alone: on a Mac that left the setup stuck at git's password prompt (shyden-labs/hands-on#86).
