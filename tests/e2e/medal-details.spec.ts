@@ -29,19 +29,21 @@ test('pressing a medal opens its details under it, on screen, and closes them ag
         });
         // In place before the press: a scroll still running would carry the bubble away (shyden-labs/hands-on#121).
         expect(edge, 'the medal sits at the bottom edge before it is pressed').toBeCloseTo(-2, 0);
-        // The Bronze, Silver or Gold tag beside the medal's group, measured from the medal: pressing it must not move
-        // the tag (shyden-labs/hands-on#145; Shyden, 2026-12-13: "the \"bronze\"/\"silver\" etc etc label moves. it shouldn't").
+        // The Bronze, Silver or Gold tag beside the medal's group, measured from the top of the group's medals (not the
+        // medal, which grows under the pointer): pressing a medal must not move the tag (shyden-labs/hands-on#145;
+        // Shyden, 2026-12-13: "the \"bronze\"/\"silver\" etc etc label moves. it shouldn't").
         const tagFromMedal = () =>
           medal.evaluate((el) => {
-            const tag = el.closest('.rank')?.querySelector(':scope > .metal');
-            if (!tag) throw new Error('the medal has no metal tag');
-            return Math.round(tag.getBoundingClientRect().top - el.getBoundingClientRect().top);
+            const rank = el.closest('.rank');
+            const [tag, medals] = [rank?.querySelector(':scope > .metal'), rank?.querySelector('.pips')];
+            if (!tag || !medals) throw new Error('the medal has no metal tag');
+            return Math.round(tag.getBoundingClientRect().top - medals.getBoundingClientRect().top);
           });
         const tagBefore = await tagFromMedal();
         await medal.click();
         await expect(details).toBeVisible();
         await expect(details.locator('.which b')).toHaveText(name);
-        // Within a pixel: the page's own smooth scroll leaves sub-pixel rounding, not a move.
+        // Within a pixel: sub-pixel rounding, not a move.
         expect.soft(Math.abs((await tagFromMedal()) - tagBefore), `${name}: the metal tag stays where it was`).toBeLessThanOrEqual(1);
         await expect(medal).toHaveAttribute('aria-expanded', 'true');
         await expect(medal).toHaveAttribute('aria-controls', (await details.getAttribute('id')) ?? 'missing');
