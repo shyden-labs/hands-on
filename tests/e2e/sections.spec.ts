@@ -1,7 +1,9 @@
 /// <reference lib="dom" />
-// A menu of the page's sections and a button back to the top (shyden-labs/hands-on#65). From about 1,700 pixels wide
-// the menu is a sidebar beside the content; narrower, a "Sections" button opens it (Shyden, 2026-12-12). Each test runs
-// in light and in dark mode (the config's two projects).
+// The page's sections and a button back to the top (shyden-labs/hands-on#65). The sections are in Material Design's
+// navigation drawer (shyden-labs/hands-on#200; Shyden, 2026-12-13: "it should cover the full left-side. expandable
+// right to left"): from 1,200 pixels wide, Material 3's large window class, it is open beside the content and folds
+// into a slim strip; narrower, a Sections button slides it out over a dimmed page. Each test runs in light and in dark
+// mode (the config's two projects).
 import type { Locator, Page } from '@playwright/test';
 import { contrast, expect, test, WIDTHS } from './player.ts';
 
@@ -13,6 +15,10 @@ const SECTIONS = [
   ['Recent work', 'recent'],
   ['Make your own', 'make'],
 ] as const;
+
+const NARROW = WIDTHS.filter((width) => width < 1200);
+const WIDE = [...WIDTHS.filter((width) => width >= 1200), 1920];
+const CLEAR = /^(transparent|rgba\(0, 0, 0, 0\))$/;
 
 /** Whether the top of a section is on screen. */
 const inView = (page: Page, id: string) =>
@@ -30,93 +36,151 @@ async function overlap(a: Locator, b: Locator): Promise<boolean> {
   );
 }
 
-test('on a wide screen, a sidebar lists every section, goes to each, and shows where you are', async ({ player }) => {
-  await player.setViewportSize({ width: 1920, height: 1000 });
-  await player.reload();
-  const menu = player.getByRole('navigation', { name: 'On this page' });
-  await expect(menu).toBeVisible();
-  await expect(menu.getByRole('link')).toHaveText(SECTIONS.map(([name]) => name));
-  await expect(player.getByRole('button', { name: 'Sections' })).toBeHidden();
-  for (const link of await menu.getByRole('link').all()) expect.soft(await contrast(link), 'a menu link').toBeGreaterThanOrEqual(4.5);
-  // It is a card like the page's others, not loose text on the page (shyden-labs/hands-on#107; Shyden, 2026-12-13:
-  // "looks ugly, like random floating text"): its own background, a border that stands out, rounded corners, a heading.
-  const card = await menu.evaluate((el) => {
-    const style = getComputedStyle(el);
-    return {
-      fill: style.backgroundColor,
-      round: Number.parseFloat(style.borderTopLeftRadius),
-      edge: Number.parseFloat(style.borderTopWidth),
-    };
-  });
-  expect.soft(card.fill, 'the sidebar has its own background').not.toMatch(/^(transparent|rgba\(0, 0, 0, 0\))$/);
-  expect.soft(card.edge, 'the sidebar has a border').toBeGreaterThanOrEqual(1);
-  expect.soft(card.round, 'the sidebar has rounded corners').toBeGreaterThanOrEqual(12);
-  expect.soft(await contrast(menu, true), 'the border stands out (WCAG 1.4.11)').toBeGreaterThanOrEqual(3);
-  const heading = menu.getByText('On this page', { exact: true });
-  await expect.soft(heading).toBeVisible();
-  if (await heading.count()) expect.soft(await contrast(heading), 'the heading').toBeGreaterThanOrEqual(4.5);
+/** Where the drawer sits, once it has finished sliding. */
+async function placeOf(page: Page, drawer: Locator) {
+  const settled = () => drawer.evaluate((el) => el.getAnimations().length);
+  await expect.poll(settled, 'the drawer has finished moving').toBe(0);
+  const box = await drawer.boundingBox();
+  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+  return { box, width, height };
+}
 
-  await menu.getByRole('link', { name: 'Recent work' }).click();
-  await expect.poll(() => inView(player, 'recent')).toBe(true);
-  await expect(menu.getByRole('link', { name: 'Recent work' })).toHaveAttribute('aria-current', 'true');
-  // The section in view is a tinted pill, and a link under the mouse is tinted too.
-  const fill = (name: string) => menu.getByRole('link', { name }).evaluate((el) => getComputedStyle(el).backgroundColor);
-  expect.soft(await fill('Recent work'), 'the current section is a tinted pill').not.toMatch(/^(transparent|rgba\(0, 0, 0, 0\))$/);
-  expect.soft(await contrast(menu.getByRole('link', { name: 'Recent work' })), 'the current section').toBeGreaterThanOrEqual(4.5);
-  await menu.getByRole('link', { name: 'Badges' }).hover();
-  await expect.poll(() => fill('Badges'), 'a link under the mouse is tinted').not.toMatch(/^(transparent|rgba\(0, 0, 0, 0\))$/);
-  expect.soft(await contrast(menu.getByRole('link', { name: 'Badges' })), 'a link under the mouse').toBeGreaterThanOrEqual(4.5);
-  // It stays in view while scrolling, and covers none of the content.
-  await expect(menu).toBeInViewport();
-  for (const content of await player.locator('main .band > *, main section.band > *').all())
-    expect.soft(await overlap(menu, content), 'the menu covers content').toBe(false);
+/** The drawer runs the screen's whole height against its left edge. */
+async function fullHeightOnTheLeft(page: Page, drawer: Locator) {
+  const { box, height } = await placeOf(page, drawer);
+  expect.soft(box?.x, 'against the left edge').toBeCloseTo(0, 0);
+  expect.soft(box?.y, 'from the top of the screen').toBeCloseTo(0, 0);
+  expect.soft(box?.height, 'to the bottom of the screen').toBeCloseTo(height, 0);
+}
 
-  // A real wheel scroll back up moves the highlight to the section now in view. The page's own smooth jump to the
-  // section ends first: a wheel during it is overtaken by the jump.
-  const moved = () =>
-    player.evaluate(
-      () =>
-        new Promise<number>((done) => {
-          const was = scrollY;
-          setTimeout(() => {
-            done(scrollY - was);
-          }, 150);
-        }),
-    );
-  await expect.poll(moved, 'the jump to the section has finished').toBe(0);
-  await player.mouse.move(960, 500);
-  await player.mouse.wheel(0, -100_000);
-  await expect.poll(() => player.evaluate(() => scrollY)).toBe(0);
-  await expect(menu.getByRole('link', { name: 'Streak' })).toHaveAttribute('aria-current', 'true');
-  await expect(menu.locator('[aria-current]')).toHaveCount(1);
+/** None of the page's content is under the drawer. */
+async function coversNothing(page: Page, drawer: Locator) {
+  for (const content of await page.locator('main .band > *').all())
+    expect.soft(await overlap(drawer, content), 'the drawer covers content').toBe(false);
+}
+
+test('on a wide screen, the drawer is open beside the content, goes to each section, and folds away', async ({ player }) => {
+  const drawer = player.getByRole('navigation', { name: 'On this page' });
+  const fold = drawer.getByRole('button', { name: 'Sections menu', exact: true });
+  for (const width of WIDE)
+    await test.step(`${width} pixels wide`, async () => {
+      await player.setViewportSize({ width, height: 900 });
+      await player.reload();
+      await expect(drawer).toBeVisible();
+      await expect(drawer.getByRole('link')).toHaveText(SECTIONS.map(([name]) => name));
+      await expect(player.getByRole('button', { name: 'Sections', exact: true })).toBeHidden();
+      await fullHeightOnTheLeft(player, drawer);
+      await coversNothing(player, drawer);
+      expect.soft(await drawer.evaluate((el) => getComputedStyle(el).backgroundColor), 'its own background').not.toMatch(CLEAR);
+      expect.soft(await contrast(drawer, true), 'its edge stands out (WCAG 1.4.11)').toBeGreaterThanOrEqual(3);
+      for (const link of await drawer.getByRole('link').all()) expect.soft(await contrast(link), 'a link').toBeGreaterThanOrEqual(4.5);
+      const heading = drawer.getByText('On this page', { exact: true });
+      await expect.soft(heading).toBeVisible();
+      if (await heading.count()) expect.soft(await contrast(heading), 'the heading').toBeGreaterThanOrEqual(4.5);
+      await expect(fold).toHaveAttribute('aria-expanded', 'true');
+      expect.soft(await contrast(fold), 'the fold button').toBeGreaterThanOrEqual(4.5);
+
+      // Choosing a section goes there and marks it, as a tinted pill; a link under the mouse is tinted too.
+      await drawer.getByRole('link', { name: 'Recent work' }).click();
+      await expect.poll(() => inView(player, 'recent')).toBe(true);
+      await expect(drawer.getByRole('link', { name: 'Recent work' })).toHaveAttribute('aria-current', 'true');
+      const fill = (name: string) => drawer.getByRole('link', { name }).evaluate((el) => getComputedStyle(el).backgroundColor);
+      expect.soft(await fill('Recent work'), 'the current section is a tinted pill').not.toMatch(CLEAR);
+      expect.soft(await contrast(drawer.getByRole('link', { name: 'Recent work' })), 'the current section').toBeGreaterThanOrEqual(4.5);
+      await drawer.getByRole('link', { name: 'Badges' }).hover();
+      await expect.poll(() => fill('Badges'), 'a link under the mouse is tinted').not.toMatch(CLEAR);
+      expect.soft(await contrast(drawer.getByRole('link', { name: 'Badges' })), 'a link under the mouse').toBeGreaterThanOrEqual(4.5);
+      // It stays where it is while the page scrolls.
+      await fullHeightOnTheLeft(player, drawer);
+      await coversNothing(player, drawer);
+
+      // A real wheel scroll back up moves the mark to the section now in view, once the page's own smooth jump ends.
+      const moved = () =>
+        player.evaluate(
+          () =>
+            new Promise<number>((done) => {
+              const was = scrollY;
+              setTimeout(() => {
+                done(scrollY - was);
+              }, 150);
+            }),
+        );
+      await expect.poll(moved, 'the jump to the section has finished').toBe(0);
+      await player.mouse.move(width / 2, 450);
+      await player.mouse.wheel(0, -100_000);
+      await expect.poll(() => player.evaluate(() => scrollY)).toBe(0);
+      await expect(drawer.getByRole('link', { name: 'Streak' })).toHaveAttribute('aria-current', 'true');
+      await expect(drawer.locator('[aria-current]')).toHaveCount(1);
+
+      // Folded, right to left, into a slim strip down the whole left edge; the content still covers nothing.
+      await fold.click();
+      await expect(fold).toHaveAttribute('aria-expanded', 'false');
+      await expect(drawer.getByRole('link')).toHaveCount(0);
+      await fullHeightOnTheLeft(player, drawer);
+      const strip = (await placeOf(player, drawer)).box?.width ?? 0;
+      expect.soft(strip, 'a slim strip').toBeLessThanOrEqual(64);
+      expect.soft(strip, 'wide enough to press').toBeGreaterThanOrEqual(44);
+      await coversNothing(player, drawer);
+      await expect(fold).toBeFocused();
+      expect.soft(await contrast(fold), 'the open button').toBeGreaterThanOrEqual(4.5);
+      // And open again from the keyboard.
+      await player.keyboard.press('Enter');
+      await expect(fold).toHaveAttribute('aria-expanded', 'true');
+      await expect(drawer.getByRole('link')).toHaveText(SECTIONS.map(([name]) => name));
+      await fullHeightOnTheLeft(player, drawer);
+      await coversNothing(player, drawer);
+    });
 });
 
-test('on narrower screens, a Sections button opens the same list, and closes it on a choice or Escape', async ({ player }) => {
-  const open = player.getByRole('button', { name: 'Sections' });
-  const list = player.getByRole('navigation', { name: 'On this page' });
-  for (const width of WIDTHS)
+test('on narrower screens, a Sections button slides the drawer out over a dimmed page, and it closes again', async ({ player }) => {
+  const open = player.getByRole('button', { name: 'Sections', exact: true });
+  const drawer = player.getByRole('navigation', { name: 'On this page' });
+  for (const width of NARROW)
     await test.step(`${width} pixels wide`, async () => {
       await player.setViewportSize({ width, height: 800 });
       await player.reload();
       await expect(open).toBeVisible();
       await expect(open).toHaveAttribute('aria-expanded', 'false');
-      await expect(list).toBeHidden();
+      await expect(drawer).toBeHidden();
       expect.soft(await contrast(open), 'the button').toBeGreaterThanOrEqual(4.5);
       expect.soft(await contrast(open, true), "the button's edge").toBeGreaterThanOrEqual(3);
 
       await open.click();
       await expect(open).toHaveAttribute('aria-expanded', 'true');
-      await expect(list.getByRole('link')).toHaveText(SECTIONS.map(([name]) => name));
+      await expect(drawer.getByRole('link')).toHaveText(SECTIONS.map(([name]) => name));
+      await fullHeightOnTheLeft(player, drawer);
+      const { box } = await placeOf(player, drawer);
+      expect.soft(box?.width ?? width, 'it leaves some page showing beside it').toBeLessThanOrEqual(width - 56);
+      // Focus goes into the drawer, and the page beside it is dimmed.
+      await expect(drawer.getByRole('link', { name: 'Streak' })).toBeFocused();
+      const dim = await player.evaluate(
+        ({ x, y }) => {
+          const at = document.elementFromPoint(x, y);
+          return at ? getComputedStyle(at).backgroundColor : '';
+        },
+        { x: width - 20, y: 400 },
+      );
+      expect.soft(dim, 'the page beside it is dimmed').not.toMatch(CLEAR);
+      expect.soft(await contrast(drawer, true), "the drawer's edge").toBeGreaterThanOrEqual(3);
+      for (const link of await drawer.getByRole('link').all()) expect.soft(await contrast(link), 'a link').toBeGreaterThanOrEqual(4.5);
+
       await player.keyboard.press('Escape');
-      await expect(list).toBeHidden();
+      await expect(drawer).toBeHidden();
+      await expect(open).toBeFocused();
+      await expect(open).toHaveAttribute('aria-expanded', 'false');
+
+      // A click on the dimmed page closes it too.
+      await player.keyboard.press('Enter');
+      await expect(drawer).toBeVisible();
+      await player.mouse.click(width - 20, 400);
+      await expect(drawer).toBeHidden();
       await expect(open).toBeFocused();
 
-      // Enter opens it again from the keyboard; choosing a section goes there and closes the list.
-      await player.keyboard.press('Enter');
-      await expect(list).toBeVisible();
-      await list.getByRole('link', { name: 'Badges' }).click();
+      // Choosing a section goes there and closes the drawer.
+      await open.click();
+      await drawer.getByRole('link', { name: 'Badges' }).click();
       await expect.poll(() => inView(player, 'badges')).toBe(true);
-      await expect(list).toBeHidden();
+      await expect(drawer).toBeHidden();
       await expect(open).toHaveAttribute('aria-expanded', 'false');
     });
 });
@@ -133,7 +197,7 @@ test('Back to top shows only once scrolled past the first screen, and returns to
       await expect(back).toBeVisible();
       expect.soft(await contrast(back), 'the button').toBeGreaterThanOrEqual(4.5);
       expect.soft(await contrast(back, true), "the button's edge").toBeGreaterThanOrEqual(3);
-      const sections = player.getByRole('button', { name: 'Sections' });
+      const sections = player.getByRole('button', { name: 'Sections', exact: true });
       if (await sections.isVisible()) expect.soft(await overlap(back, sections), 'the two buttons overlap').toBe(false);
       await back.click();
       await expect.poll(() => player.evaluate(() => scrollY)).toBe(0);
@@ -144,8 +208,12 @@ test('Back to top shows only once scrolled past the first screen, and returns to
 
 test('scrolling is smooth, except for someone who asks for less motion', async ({ player }) => {
   const behaviour = () => player.evaluate(() => getComputedStyle(document.documentElement).scrollBehavior);
+  // The drawer slides as it opens and folds (shyden-labs/hands-on#200).
+  const slide = () => player.getByRole('navigation', { name: 'On this page' }).evaluate((el) => getComputedStyle(el).transitionDuration);
   await player.emulateMedia({ reducedMotion: 'no-preference' });
   await expect.poll(behaviour).toBe('smooth');
+  await expect.poll(slide, 'the drawer slides').not.toMatch(/^0s(, 0s)*$/);
   await player.emulateMedia({ reducedMotion: 'reduce' });
   await expect.poll(behaviour).toBe('auto');
+  await expect.poll(slide, 'the drawer does not slide').toMatch(/^0s(, 0s)*$/);
 });
