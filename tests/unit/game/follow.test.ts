@@ -15,6 +15,10 @@ function day(replies: Record<string, string | Error> = {}, env: Record<string, s
     'gh release view --json': 'v0.10.0\n',
     'gh pr list': '[]\n',
     'git ls-remote': '',
+    // The update's own pull request is acted on by number, and merged only at the commit it pushed
+    // (shyden-labs/hands-on#161: a fork's pull request can have the same branch name).
+    'gh pr create': 'https://github.com/ada/hands-on/pull/7\n',
+    'git rev-parse HEAD': 'abc123\n',
     ...replies,
   };
   const worked = follow({
@@ -35,7 +39,7 @@ function day(replies: Record<string, string | Error> = {}, env: Record<string, s
 
 const OPENS = [
   'gh pr create --head update/v0.11.0 --title chore: update to v0.11.0 (Refs shyden-labs/hands-on#66) --body ' + BODY,
-  'gh pr merge update/v0.11.0 --auto --squash',
+  'gh pr merge 7 --match-head-commit abc123 --auto --squash',
 ];
 
 describe("a copy's daily look for a newer release", () => {
@@ -63,7 +67,7 @@ describe("a copy's daily look for a newer release", () => {
     // A copy runs no Dependabot version updates (shyden-labs/hands-on#98).
     expect(files['.github/dependabot.yml']).toBe("  - package-ecosystem: 'npm'\n    open-pull-requests-limit: 0\n");
     expect(ran.slice(3)).toEqual([
-      'gh pr list --head update/v0.11.0 --state all --json state',
+      'gh pr list --head update/v0.11.0 --state all --json number,state,isCrossRepository',
       'git ls-remote --heads origin update/v0.11.0',
       'git switch --create update/v0.11.0',
       'git fetch --depth 1 https://github.com/shyden-labs/hands-on refs/tags/v0.11.0',
@@ -71,6 +75,7 @@ describe("a copy's daily look for a newer release", () => {
       'git add .github/dependabot.yml',
       'git commit --message chore: update to v0.11.0 (Refs shyden-labs/hands-on#66)',
       'git push origin update/v0.11.0',
+      'git rev-parse HEAD',
       ...OPENS,
     ]);
     expect(said.at(-1)).toBe('Opened the update to v0.11.0. It merges by itself once the checks pass.');
@@ -89,23 +94,31 @@ describe("a copy's daily look for a newer release", () => {
   });
 
   it('never opens a second pull request for the same release', () => {
-    const { worked, ran, said } = day({ 'gh pr list': '[{"state":"OPEN"}]\n' });
+    const { worked, ran, said } = day({ 'gh pr list': '[{"number":7,"state":"OPEN","isCrossRepository":false}]\n' });
     expect(worked).toBe(true);
-    expect(ran.at(-1)).toBe('gh pr list --head update/v0.11.0 --state all --json state');
+    expect(ran.at(-1)).toBe('gh pr list --head update/v0.11.0 --state all --json number,state,isCrossRepository');
     expect(said.at(-1)).toBe('The update to v0.11.0 is already open, waiting for its checks.');
   });
 
   it('leaves a release the owner declined', () => {
-    const { worked, ran, said } = day({ 'gh pr list': '[{"state":"CLOSED"}]\n' });
+    const { worked, ran, said } = day({ 'gh pr list': '[{"number":7,"state":"CLOSED","isCrossRepository":false}]\n' });
     expect(worked).toBe(true);
     expect(ran.join('\n')).not.toContain('git push');
     expect(said.at(-1)).toBe('The update to v0.11.0 was closed without merging, so it is left alone. npm run update takes it by hand.');
+  });
+
+  it('says so when gh gives no pull request back', () => {
+    const { worked, ran, said } = day({ 'gh pr create': 'nothing\n' });
+    expect(worked).toBe(false);
+    expect(ran.filter((call) => call.startsWith('gh pr merge'))).toEqual([]);
+    expect(said.at(-1)).toBe('gh opened no pull request for the update: nothing');
   });
 
   it('opens the pull request from a branch an earlier run pushed', () => {
     const { worked, ran } = day({ 'git ls-remote': 'abc123\trefs/heads/update/v0.11.0\n' });
     expect(worked).toBe(true);
     expect(ran.slice(5)).toEqual(OPENS);
+    expect(ran).not.toContain('git rev-parse HEAD');
     expect(ran.join('\n')).not.toContain('--force');
   });
 
@@ -205,9 +218,14 @@ function reinstall(replies: Record<string, string | Error | string[]> = {}, env:
     'git status': '',
     'gh pr list': '[]\n',
     'git ls-remote': '',
-    'gh repo view': 'true\n',
-    'gh pr view update/v0.11.0 --json state': ['OPEN\n', 'MERGED\n'],
-    'gh pr view update/v0.11.0 --json url': 'https://github.com/ada/hands-on/pull/7\n',
+    // The update's own pull request is acted on by number, and merged only at the commit it pushed
+    // (shyden-labs/hands-on#161: a fork's pull request can have the same branch name).
+    'gh pr create': 'https://github.com/ada/hands-on/pull/7\n',
+    'git rev-parse HEAD': 'abc123\n',
+    // The REST API's allow_auto_merge: gh repo view has no such field (measured, shyden-labs/hands-on#161).
+    'gh api repos/{owner}/{repo} --jq .allow_auto_merge': 'true\n',
+    'gh pr view 7 --json state': ['OPEN\n', 'MERGED\n'],
+    'gh pr view 7 --json url': 'https://github.com/ada/hands-on/pull/7\n',
     ...replies,
   };
   const worked = bringUp({
@@ -228,7 +246,7 @@ function reinstall(replies: Record<string, string | Error | string[]> = {}, env:
   return { worked, ran, said, waited, files };
 }
 
-const POLL = 'gh pr view update/v0.11.0 --json state --jq .state';
+const POLL = 'gh pr view 7 --json state --jq .state';
 
 describe('the install run again over a copy made earlier', () => {
   it('goes straight on when the copy has the newest release', () => {
@@ -249,7 +267,7 @@ describe('the install run again over a copy made earlier', () => {
     expect(ran.slice(3)).toEqual([
       'git status --porcelain',
       'git pull --ff-only',
-      'gh pr list --head update/v0.11.0 --state all --json state',
+      'gh pr list --head update/v0.11.0 --state all --json number,state,isCrossRepository',
       'git ls-remote --heads origin update/v0.11.0',
       'git switch --create update/v0.11.0',
       'git fetch --depth 1 https://github.com/shyden-labs/hands-on refs/tags/v0.11.0',
@@ -257,9 +275,10 @@ describe('the install run again over a copy made earlier', () => {
       'git add .github/dependabot.yml',
       'git commit --message chore: update to v0.11.0 (Refs shyden-labs/hands-on#66)',
       'git push origin update/v0.11.0',
+      'git rev-parse HEAD',
       'gh pr create --head update/v0.11.0 --title chore: update to v0.11.0 (Refs shyden-labs/hands-on#66) --body ' + BODY,
-      'gh repo view --json autoMergeAllowed --jq .autoMergeAllowed',
-      'gh pr merge update/v0.11.0 --auto --squash',
+      'gh api repos/{owner}/{repo} --jq .allow_auto_merge',
+      'gh pr merge 7 --match-head-commit abc123 --auto --squash',
       // Back on main at once, so a run that stops while it waits leaves the copy as it found it.
       'git switch main',
       POLL,
@@ -281,21 +300,34 @@ describe('the install run again over a copy made earlier', () => {
   });
 
   it('merges the update at once in a copy never set up, as nothing protects its main yet', () => {
-    const { worked, ran } = reinstall({ 'gh repo view': 'false\n' });
+    const { worked, ran } = reinstall({ 'gh api repos/{owner}/{repo} --jq .allow_auto_merge': 'false\n' });
     expect(worked).toBe(true);
-    expect(ran).toContain('gh pr merge update/v0.11.0 --squash');
-    expect(ran).not.toContain('gh pr merge update/v0.11.0 --auto --squash');
+    expect(ran).toContain('gh pr merge 7 --match-head-commit abc123 --squash');
+    expect(ran).not.toContain('gh pr merge 7 --match-head-commit abc123 --auto --squash');
   });
 
-  it('waits for an update an earlier run opened, rather than opening another', () => {
-    const { worked, ran } = reinstall({ 'gh pr list': '[{"state":"OPEN"}]\n' });
+  it('waits for an update an earlier run opened, rather than opening another, and sets it to merge', () => {
+    const { worked, ran } = reinstall({
+      'gh pr list': '[{"number":7,"state":"OPEN","isCrossRepository":false}]\n',
+      'git ls-remote': 'abc123\trefs/heads/update/v0.11.0\n',
+    });
     expect(worked).toBe(true);
     expect(ran.filter((call) => call.startsWith('gh pr create'))).toEqual([]);
+    // An earlier run may have stopped before it set the update to merge (shyden-labs/hands-on#161).
+    expect(ran).toContain('gh pr merge 7 --match-head-commit abc123 --auto --squash');
     expect(ran.filter((call) => call === POLL)).toHaveLength(2);
   });
 
+  // Anyone can fork a public copy and open a pull request from a branch of the same name (shyden-labs/hands-on#161).
+  it("never takes a fork's pull request for the update", () => {
+    const { worked, ran } = reinstall({ 'gh pr list': '[{"number":9,"state":"OPEN","isCrossRepository":true}]\n' });
+    expect(worked).toBe(true);
+    expect(ran.filter((call) => call.startsWith('gh pr create'))).toHaveLength(1);
+    expect(ran.filter((call) => / 9( |$)/.test(call))).toEqual([]);
+  });
+
   it('stops naming the update when it has not merged by the time allowed', () => {
-    const { worked, said, waited } = reinstall({ 'gh pr view update/v0.11.0 --json state': 'OPEN\n' }, { HANDS_ON_UPDATE_WAIT: '30' });
+    const { worked, said, waited } = reinstall({ 'gh pr view 7 --json state': 'OPEN\n' }, { HANDS_ON_UPDATE_WAIT: '30' });
     expect(worked).toBe(false);
     expect(waited).toEqual([10, 10, 10]);
     expect(said.filter((line) => line.startsWith('Waiting'))).toHaveLength(1);
@@ -305,12 +337,12 @@ describe('the install run again over a copy made earlier', () => {
   });
 
   it('allows 15 minutes when no time is given', () => {
-    const { waited } = reinstall({ 'gh pr view update/v0.11.0 --json state': 'OPEN\n' });
+    const { waited } = reinstall({ 'gh pr view 7 --json state': 'OPEN\n' });
     expect(waited).toHaveLength(90);
   });
 
   it('stops when the update is closed while it waits', () => {
-    const { worked, said } = reinstall({ 'gh pr view update/v0.11.0 --json state': ['OPEN\n', 'CLOSED\n'] });
+    const { worked, said } = reinstall({ 'gh pr view 7 --json state': ['OPEN\n', 'CLOSED\n'] });
     expect(worked).toBe(false);
     expect(said.at(-1)).toBe(
       "Your copy's update was closed without merging: https://github.com/ada/hands-on/pull/7. Reopen it, and run this again once it has merged.",
@@ -318,7 +350,7 @@ describe('the install run again over a copy made earlier', () => {
   });
 
   it('stops when an earlier update to this release was closed', () => {
-    const { worked, ran, said } = reinstall({ 'gh pr list': '[{"state":"CLOSED"}]\n' });
+    const { worked, ran, said } = reinstall({ 'gh pr list': '[{"number":7,"state":"CLOSED","isCrossRepository":false}]\n' });
     expect(worked).toBe(false);
     expect(ran.filter((call) => call.startsWith('git switch'))).toEqual([]);
     expect(said.at(-1)).toBe(
