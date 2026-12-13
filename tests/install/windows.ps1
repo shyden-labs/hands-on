@@ -253,7 +253,7 @@ sys.exit(subprocess.call([r'$real'] + args))
     # Each line it answers is one the real gh was measured to accept, 2026-12-13 (shyden-labs/hands-on#161): a field
     # gh does not have fails here as it fails for a player, by going to the real gh.
     Set-Content $bringer @"
-import os, subprocess, sys
+import os, re, subprocess, sys
 args = sys.argv[1:]
 line = ' '.join(args)
 with open(r'$calls', 'a') as calls:
@@ -261,17 +261,19 @@ with open(r'$calls', 'a') as calls:
 answers = {
     'release view --repo shyden-labs/hands-on --json tagName --jq .tagName': 'v0.4.0',
     'release view --json tagName --jq .tagName': 'v0.4.0' if os.path.exists(r'$newest') else 'v0.1.0',
-    'pr list --head update/v0.4.0 --state all --json state': '[]',
+    'pr list --head update/v0.4.0 --state all --json number,state,isCrossRepository': '[]',
     'api repos/{owner}/{repo} --jq .allow_auto_merge': 'true',
-    'pr merge update/v0.4.0 --auto --squash': '',
-    'pr view update/v0.4.0 --json url --jq .url': 'https://github.com/friend/hands-on/pull/1',
+    'pr view 1 --json url --jq .url': 'https://github.com/friend/hands-on/pull/1',
 }
-if args[:2] in (['auth', 'status'], ['auth', 'setup-git']) or line.startswith('pr create --head update/v0.4.0 --title chore: update to v0.4.0 (Refs shyden-labs/hands-on#66) --body '):
+if args[:2] in (['auth', 'status'], ['auth', 'setup-git']) or re.fullmatch(r'pr merge 1 --match-head-commit [0-9a-f]{40} --auto --squash', line):
+    sys.exit(0)
+if line.startswith('pr create --head update/v0.4.0 --title chore: update to v0.4.0 (Refs shyden-labs/hands-on#66) --body '):
+    print('https://github.com/friend/hands-on/pull/1')
     sys.exit(0)
 if line in answers:
     print(answers[line])
     sys.exit(0)
-if line == 'pr view update/v0.4.0 --json state --jq .state':
+if line == 'pr view 1 --json state --jq .state':
     if os.path.exists(r'$stuck') or not os.path.exists(r'$looked'):
         open(r'$looked', 'w').close()
         print('OPEN')
@@ -310,7 +312,7 @@ class Gh {
         'Your copy is now on v0.4.0.', 'Stopped before setting up your copy, as asked.') {
         if (-not $brought.Text.Contains($want)) { Exit-Proof "the install over an older copy did not say $($want): $($brought.Text)" }
     }
-    if (-not (Get-Content $calls -Raw).Contains('gh pr merge update/v0.4.0 --auto --squash')) { Exit-Proof "the update was not set to merge itself: $(Get-Content $calls -Raw)" }
+    if ((Get-Content $calls -Raw) -notmatch 'gh pr merge 1 --match-head-commit [0-9a-f]{40} --auto --squash') { Exit-Proof "the update was not set to merge itself: $(Get-Content $calls -Raw)" }
     $last = & git -C $copy log -1 --format=%s
     if ($last -ne 'chore: update to v0.4.0 (Refs shyden-labs/hands-on#66)') { Exit-Proof "the copy's main is not the update: $last" }
     if ((& git -C $copy rev-parse --abbrev-ref HEAD) -ne 'main') { Exit-Proof 'the copy was left off its main' }

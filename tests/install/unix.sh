@@ -274,12 +274,12 @@ case "\$*" in
   'release view --repo shyden-labs/hands-on --json tagName --jq .tagName') echo v0.4.0 ;;
   'release view --json tagName --jq .tagName')
     if [ -e $tmp/copy-newest ]; then echo v0.4.0; else echo v0.1.0; fi ;;
-  'pr list --head update/v0.4.0 --state all --json state') echo '[]' ;;
+  'pr list --head update/v0.4.0 --state all --json number,state,isCrossRepository') echo '[]' ;;
   'api repos/{owner}/{repo} --jq .allow_auto_merge') echo true ;;
-  'pr create --head update/v0.4.0 --title chore: update to v0.4.0 (Refs shyden-labs/hands-on#66) --body '*) exit 0 ;;
-  'pr merge update/v0.4.0 --auto --squash') exit 0 ;;
-  'pr view update/v0.4.0 --json url --jq .url') echo https://github.com/friend/hands-on/pull/1 ;;
-  'pr view update/v0.4.0 --json state --jq .state')
+  'pr create --head update/v0.4.0 --title chore: update to v0.4.0 (Refs shyden-labs/hands-on#66) --body '*) echo https://github.com/friend/hands-on/pull/1 ;;
+  'pr merge 1 --match-head-commit '*' --auto --squash') exit 0 ;;
+  'pr view 1 --json url --jq .url') echo https://github.com/friend/hands-on/pull/1 ;;
+  'pr view 1 --json state --jq .state')
     if [ -e $tmp/never-merges ] || [ ! -e $tmp/looked ]; then : >$tmp/looked; echo OPEN; exit 0; fi
     git --git-dir=$origin update-ref refs/heads/main refs/heads/update/v0.4.0
     echo MERGED ;;
@@ -295,7 +295,7 @@ for want in 'Your copy is on v0.1.0; the newest is v0.4.0. Updating it first.' "
   'Your copy is now on v0.4.0.' 'Stopped before setting up your copy, as asked.'; do
   grep -qF -- "$want" "$tmp/brought.txt" || fail "the install over an older copy did not say $want: $(cat "$tmp/brought.txt")"
 done
-grep -qF 'gh pr merge update/v0.4.0 --auto --squash' "$tmp/gh.log" || fail "the update was not set to merge itself: $(cat "$tmp/gh.log")"
+grep -qE 'gh pr merge 1 --match-head-commit [0-9a-f]{40} --auto --squash' "$tmp/gh.log" || fail "the update was not set to merge itself: $(cat "$tmp/gh.log")"
 [ "$(look log -1 --format=%s)" = 'chore: update to v0.4.0 (Refs shyden-labs/hands-on#66)' ] ||
   fail "the copy's main is not the update: $(look log -1 --format=%s)"
 [ "$(look rev-parse --abbrev-ref HEAD)" = main ] || fail 'the copy was left off its main'
