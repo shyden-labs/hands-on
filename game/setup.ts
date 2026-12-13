@@ -364,3 +364,8 @@ export async function setUp(wizard: Wizard): Promise<boolean> {
   say('Change your name, coding AI, hands-on mode, notifications and more at any time: npm run settings');
   return true;
 }
+
+/** The command that starts the coding AI saved in choices.json's text (shyden-labs/hands-on#125): not written yet. */
+export function startCommand(choices: string): string {
+  return choices.slice(0, 0);
+}
