@@ -6,7 +6,7 @@ import { createHash, generateKeyPairSync } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { Page, Route } from '@playwright/test';
-import type { Env } from '../../workers/sign-in/sign-in.ts';
+import { handle, type Env } from '../../workers/sign-in/sign-in.ts';
 import { contrast, expect, test } from './player.ts';
 
 const PAGES = 'https://pages.test/';
@@ -55,6 +55,16 @@ const forWorker = (github: GitHub) => async (input: RequestInfo | URL, init?: Re
 /** Serves the built page at https://pages.test, and stands in for GitHub and the Worker. */
 async function standIn(player: Page, over: Partial<GitHub> = {}): Promise<GitHub> {
   const github: GitHub = { login: 'shyden-labs', refuseSaves: false, challenge: '', saved: [], revoked: [], ...over };
+  // Where the browser went and what failed, printed with a failing test's output.
+  player.on('framenavigated', (frame) => {
+    if (frame === player.mainFrame()) console.log(`navigated: ${frame.url()}`);
+  });
+  player.on('requestfailed', (request) => {
+    console.log(`failed: ${request.method()} ${request.url()} ${request.failure()?.errorText ?? ''}`);
+  });
+  player.on('console', (message) => {
+    console.log(`console ${message.type()}: ${message.text()}`);
+  });
   const built = readFileSync(fileURLToPath(player.url()), 'utf8');
   await player.route(`${PAGES}**`, (route) => route.fulfill({ contentType: 'text/html', body: built }));
   await player.route('https://github.com/login/oauth/authorize**', async (route) => {
@@ -68,21 +78,25 @@ async function standIn(player: Page, over: Partial<GitHub> = {}): Promise<GitHub
   });
   await player.route(`${WORKER}/**`, async (route: Route) => {
     const asked = route.request();
-    const { handle } = (await import('../../workers/sign-in/sign-in.ts')) as {
-      handle: (request: Request, env: Env, ask: typeof fetch) => Promise<Response>;
-    };
-    const request = new Request(asked.url(), {
-      method: asked.method(),
-      headers: await asked.allHeaders(),
-      body: asked.postData() ?? null,
-    });
-    const env: Env = { CLIENT_ID, CLIENT_SECRET: 'secret', APP_ID: '1', APP_KEY };
-    const answer = await handle(request, env, forWorker(github));
-    await route.fulfill({
-      status: answer.status,
-      headers: Object.fromEntries(answer.headers),
-      body: Buffer.from(await answer.arrayBuffer()),
-    });
+    try {
+      const request = new Request(asked.url(), {
+        method: asked.method(),
+        headers: await asked.allHeaders(),
+        body: asked.postData() ?? null,
+      });
+      const env: Env = { CLIENT_ID, CLIENT_SECRET: 'secret', APP_ID: '1', APP_KEY };
+      const answer = await handle(request, env, forWorker(github));
+      console.log(`worker: ${asked.method()} ${asked.url()} -> ${answer.status} ${answer.headers.get('location') ?? ''}`);
+      await route.fulfill({
+        status: answer.status,
+        headers: Object.fromEntries(answer.headers),
+        body: Buffer.from(await answer.arrayBuffer()),
+      });
+    } catch (error) {
+      // A failure here is named in the test's output, never a hung request.
+      console.log(`worker: ${asked.method()} ${asked.url()} threw ${(error as Error).stack ?? String(error)}`);
+      await route.fulfill({ status: 500, body: String(error) });
+    }
   });
   // GitHub's API, as the page meets it. Real GitHub answers a page's cross-origin call with CORS headers, so this does.
   await player.route('https://api.github.com/**', async (route) => {
