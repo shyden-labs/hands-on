@@ -106,6 +106,7 @@ jobs:
       fail-fast: false
       matrix:
         via: [cmd, powershell, pwsh]
+        round: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -119,4 +120,9 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           # Signed in as the job, for the step after sign-in (shyden-labs/hands-on#86).
           GH_TOKEN: ${{ github.token }}
+          HANDS_ON_TIMINGS: ${{ runner.temp }}/timings.txt
         run: ./tests/install/windows.ps1 -Via $env:VIA
+      - name: Each tool call's duration
+        if: always()
+        shell: pwsh
+        run: Get-Content "$env:RUNNER_TEMP/timings.txt"

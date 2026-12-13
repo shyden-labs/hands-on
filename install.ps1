@@ -111,7 +111,11 @@ function Invoke-HandsOnLimited([string]$Name, [int]$Seconds, [scriptblock]$Comma
     $now = [DateTime]::UtcNow
     Set-Content $deadline "$($now.AddSeconds($Seconds).Ticks) $($now.Ticks) $id"
     try { & $Command }
-    finally { Remove-Item $deadline -ErrorAction SilentlyContinue }
+    finally {
+        Remove-Item $deadline -ErrorAction SilentlyContinue
+        # MEASUREMENT ONLY (never merged): each call's duration, for shyden-labs/hands-on#196 AC 1.
+        if ($env:HANDS_ON_TIMINGS) { Add-Content $env:HANDS_ON_TIMINGS ("{0,7:N2} s  {1}" -f ([DateTime]::UtcNow - $now).TotalSeconds, $Name) }
+    }
     $stopped = Get-Content (Join-Path $script:HandsOn.Watch 'stopped') -Raw -ErrorAction SilentlyContinue
     if ($stopped -and $stopped.StartsWith("$id ")) {
         Exit-HandsOn "$Name did not finish within $Seconds s, so it was stopped. Still running: $($stopped.Substring($id.Length + 1).Trim())." 'Run this again. If it stops here again, please report it at the link above.'
