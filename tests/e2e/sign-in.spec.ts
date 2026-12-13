@@ -135,7 +135,16 @@ async function standIn(player: Page, over: Partial<GitHub> = {}): Promise<GitHub
 
 const signIn = (player: Page) => player.getByRole('link', { name: 'Sign in with GitHub' });
 const signOut = (player: Page) => player.getByRole('button', { name: 'Sign out' });
-const change = (player: Page) => player.getByRole('button', { name: 'Change picture' });
+// The edit icon sits on the picture itself (shyden-labs/hands-on#187).
+const change = (player: Page) => player.locator('.faceWrap').getByRole('button', { name: 'Change picture' });
+const editor = (player: Page) => player.getByRole('dialog', { name: 'Adjust your picture' });
+const discard = (player: Page) => player.getByRole('alertdialog', { name: 'Discard changes?' });
+/** Picks a picture with the dialog's own upload control, as a person does. */
+async function upload(player: Page) {
+  const choosing = player.waitForEvent('filechooser');
+  await editor(player).getByText('Upload a picture').click();
+  await (await choosing).setFiles({ name: 'me.png', mimeType: 'image/png', buffer: SQUARE });
+}
 const wearButtons = (player: Page) => player.getByRole('button', { name: /^Wear / });
 
 test('only the signed-in owner can edit, and signing out takes the controls away', async ({ player }) => {
@@ -156,12 +165,14 @@ test('only the signed-in owner can edit, and signing out takes the controls away
   await expect(player.locator('#badgeSaid')).toContainText('Now wearing');
   expect(github.saved, 'wearing needs no picture first').toEqual(['badge.txt']);
 
+  await expect(player.getByRole('button', { name: 'Change picture' }), 'one way in: the icon, no separate button').toHaveCount(1);
+  await expect(player.getByText('Upload a picture'), 'the upload waits inside the dialog').toBeHidden();
   await change(player).click();
-  const choosing = player.waitForEvent('filechooser');
-  await player.getByText('Upload a picture').click();
-  await (await choosing).setFiles({ name: 'me.png', mimeType: 'image/png', buffer: SQUARE });
-  await player.locator('#keep').click();
-  await expect(player.locator('#crop')).toBeHidden();
+  await expect(editor(player)).toBeVisible();
+  await upload(player);
+  await editor(player).getByRole('button', { name: 'Save picture' }).click();
+  await expect(editor(player)).toBeHidden();
+  await expect(player.locator('#face img'), 'the new picture shows').toHaveAttribute('src', /^data:image\/jpeg/);
   expect(github.saved).toEqual(['badge.txt', 'photo.jpg']);
   await expect(player.locator('#keyBox')).toHaveCount(0);
 
@@ -176,6 +187,73 @@ test('only the signed-in owner can edit, and signing out takes the controls away
   await expect(change(player)).toBeHidden();
   await expect(wearButtons(player)).toHaveCount(0);
   expect(github.revoked).toEqual(['ghu_owner']);
+});
+
+// The dialog follows WAI-ARIA's Dialog (Modal) pattern, and never closes by accident (shyden-labs/hands-on#187).
+test('the picture dialog keeps focus inside and closes only on purpose', async ({ player }) => {
+  const github = await standIn(player);
+  await signIn(player).click();
+  const said = editor(player).locator('#cropSaid');
+
+  await change(player).click();
+  await expect(editor(player)).toBeVisible();
+  for (let press = 0; press < 15; press++) {
+    await expect(editor(player).locator(':focus'), `focus stays inside after ${press} Tabs`).toHaveCount(1);
+    await player.keyboard.press('Tab');
+  }
+  await player.mouse.click(4, 4);
+  await expect(editor(player), 'a click outside never closes it').toBeVisible();
+  await player.keyboard.press('Escape');
+  await expect(editor(player), 'with no changes, Escape closes it at once').toBeHidden();
+  await expect(discard(player)).toBeHidden();
+  await expect(change(player), 'focus goes back to the icon').toBeFocused();
+
+  await change(player).click();
+  await editor(player).getByRole('button', { name: 'Cancel' }).click();
+  await expect(editor(player), 'with no changes, Cancel closes it at once').toBeHidden();
+
+  await change(player).click();
+  await upload(player);
+  await player.keyboard.press('Escape');
+  await expect(discard(player), 'Escape asks first when there are changes').toBeVisible();
+  await expect(editor(player)).toBeVisible();
+  await discard(player).getByRole('button', { name: 'Keep editing' }).click();
+  await expect(discard(player)).toBeHidden();
+  await expect(editor(player), 'Keep editing keeps the changes open').toBeVisible();
+  await editor(player).getByRole('slider', { name: 'Zoom' }).focus();
+  await player.keyboard.press('ArrowRight');
+  await expect(editor(player).locator('#zoomOut')).not.toHaveText('100%');
+  await editor(player).getByRole('button', { name: 'Cancel' }).click();
+  await expect(discard(player), 'Cancel asks first when there are changes').toBeVisible();
+  await discard(player).getByRole('button', { name: 'Discard' }).click();
+  await expect(discard(player)).toBeHidden();
+  await expect(editor(player), 'only Discard closes it').toBeHidden();
+  expect(github.saved, 'a discarded change is never saved').toEqual([]);
+
+  for (const width of [375, 1440])
+    for (const colorScheme of ['light', 'dark'] as const)
+      await test.step(`${width} px, ${colorScheme}`, async () => {
+        await player.setViewportSize({ width, height: 800 });
+        await player.emulateMedia({ colorScheme });
+        await expect(change(player)).toBeInViewport();
+        expect.soft(await contrast(change(player)), 'the icon').toBeGreaterThanOrEqual(3);
+        await change(player).click();
+        await upload(player);
+        await player.keyboard.press('Escape');
+        await expect(discard(player)).toBeInViewport();
+        expect.soft(await contrast(discard(player).getByRole('heading', { name: 'Discard changes?' }))).toBeGreaterThanOrEqual(4.5);
+        for (const name of ['Keep editing', 'Discard'])
+          expect.soft(await contrast(discard(player).getByRole('button', { name })), name).toBeGreaterThanOrEqual(4.5);
+        await discard(player).getByRole('button', { name: 'Discard' }).click();
+        await expect(editor(player)).toBeHidden();
+      });
+
+  github.refuseSaves = true;
+  await change(player).click();
+  await upload(player);
+  await editor(player).getByRole('button', { name: 'Save picture' }).click();
+  await expect(said, 'a failed save says why').toContainText('The picture was not saved');
+  await expect(editor(player), 'a failed save keeps the dialog and its changes').toBeVisible();
 });
 
 test('another account stays a visitor', async ({ player }) => {
