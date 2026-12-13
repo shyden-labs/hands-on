@@ -1,0 +1,57 @@
+# How anyone reports a bug in Hands-On, with screenshots and videos (shyden-labs/hands-on#132). GitHub's issue
+# form syntax: docs.github.com/en/communities/using-templates-to-encourage-useful-issues-and-pull-requests
+name: Report a bug
+description: Something in Hands-On went wrong. Screenshots and videos help a lot.
+title: 'Bug: '
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for trying Hands-On. It is a pre-release, so bugs are expected, and every report helps fix them.
+        Fill in what you can; only the first box and your computer are needed.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What went wrong, and any message you saw, word for word if you can.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect to happen?
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can it be made to happen again?
+      description: The steps you took, one per line.
+      placeholder: |
+        1. Pasted the install command
+        2. Pressed Enter
+        3. ...
+  - type: dropdown
+    id: computer
+    attributes:
+      label: Your computer
+      options:
+        - Windows
+        - Mac
+        - Linux
+    validations:
+      required: true
+  - type: input
+    id: ai
+    attributes:
+      label: Your coding AI
+      description: Such as Claude Code, OpenAI Codex, Cursor, Gemini CLI, Antigravity CLI or GitHub Copilot.
+  - type: input
+    id: version
+    attributes:
+      label: Hands-On version
+      description: The version in your copy's package.json, or the one the install command showed. Leave empty if unsure.
+  - type: textarea
+    id: pictures
+    attributes:
+      label: Screenshots or videos
+      description: Drag screenshots or videos into this box, or paste a screenshot. They upload with the report.

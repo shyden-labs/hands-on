@@ -3,7 +3,7 @@
 // 2026-12-13: "Pick 1 and remove the other"): a clear, solid button in the page accent (shyden-labs/hands-on#69).
 import { contrast, expect, test, WIDTHS } from './player.ts';
 
-test('one button, "Get started", to the install: solid accent, readable in light and dark, clear of the text, with a focus ring', async ({
+test('one button, "Get started", to the install: solid accent, readable in light and dark, clear of the text, with a focus ring, under the pre-release notice', async ({
   player,
 }) => {
   const button = player.locator('#make').getByRole('link', { name: 'Get started' });
@@ -60,6 +60,14 @@ test('one button, "Get started", to the install: solid accent, readable in light
           expect.soft(look.height, `${name}: height`).toBeGreaterThanOrEqual(44);
           expect.soft(look.gap, `${name}: space above it`).toBeGreaterThanOrEqual(16);
         }
+        // It says it is a pre-release, with the bug form's link readable in this mode (shyden-labs/hands-on#132).
+        const notice = player.locator('#make p').filter({ hasText: 'pre-release' });
+        await expect(notice).toBeVisible();
+        await expect(notice).toContainText('there may be bugs');
+        const report = notice.getByRole('link', { name: 'report any bug' });
+        await expect(report).toHaveAttribute('href', 'https://github.com/shyden-labs/hands-on/issues/new?template=bug.yml');
+        expect.soft(await contrast(notice), 'the notice against the page').toBeGreaterThanOrEqual(4.5);
+        expect.soft(await contrast(report), 'the bug link against the page').toBeGreaterThanOrEqual(4.5);
       });
   // Keyboard: open the paste panel by a real click, then step back to the button with Shift+Tab.
   await player.locator('#paste summary').click();

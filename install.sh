@@ -98,6 +98,8 @@ as_admin() {
 next 'Getting ready'
 say 'This installs Hands-On. It puts Node and GitHub'"'"'s gh tool in the folder .hands-on in your home folder,'
 say 'installs git if this computer has none, signs you in to GitHub, and makes your own copy in hands-on.'
+say 'Hands-On is a pre-release, so there may be bugs. Please report any, with screenshots or a video, at'
+say 'https://github.com/shyden-labs/hands-on/issues/new?template=bug.yml'
 if [ -e "$COPY" ] && [ ! -d "$COPY/.git" ]; then
   fail "$COPY already exists and is not a copy of Hands-On, so nothing was put in it." \
     'Move or rename that folder, then run this again.'
@@ -376,3 +378,6 @@ else
   say "Hands-On is ready, in $COPY. Open a new terminal window so it finds Node and gh, then start your coding AI"
   say 'in your project: it asks how hands-on you want to be at the start of every session.'
 fi
+say ''
+say 'This is a pre-release: if something goes wrong, please report it, with screenshots or a video, at'
+say 'https://github.com/shyden-labs/hands-on/issues/new?template=bug.yml'

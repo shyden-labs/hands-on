@@ -1,5 +1,8 @@
 # Installing Hands-On
 
+> **Pre-release.** Hands-On is still being built, so there may be bugs. If anything goes wrong, please
+> [report it](https://github.com/shyden-labs/hands-on/issues/new?template=bug.yml), with screenshots or a video: drag them into the form.
+
 One command installs everything Hands-On needs and makes your own copy. It takes about ten minutes. You need:
 
 - a computer running Windows 10 or 11, macOS, or Linux, connected to the internet;
