@@ -44,15 +44,17 @@ while (-not (Test-NetConnection 127.0.0.1 -Port 8000 -InformationLevel Quiet -Wa
 }
 
 $url = 'http://127.0.0.1:8000/install.ps1'
-function Invoke-Pasted([string]$Name) {
+function Invoke-Pasted([string]$Name, [string]$Answers = '') {
     $out = Join-Path $env:RUNNER_TEMP "$Name.txt"
+    # What the friend types: nothing, or the answers in this file.
+    if (-not $Answers) { $Answers = Join-Path $env:RUNNER_TEMP 'nothing.txt'; Set-Content $Answers '' }
     # A window opened by hand gets the system's module folders; this test runs inside PowerShell 7, whose own
     # folders would stop Windows PowerShell 5.1 finding its built-in commands.
     $env:PSModulePath = [Environment]::GetEnvironmentVariable('PSModulePath', 'Machine')
     $process = switch ($Via) {
-        'cmd' { Start-Process cmd.exe -ArgumentList "/d /c powershell -ExecutionPolicy ByPass -c `"irm $url | iex`"" -Wait -PassThru -NoNewWindow -RedirectStandardOutput $out }
-        'powershell' { Start-Process powershell.exe -ArgumentList "-NoProfile -Command `"irm $url | iex`"" -Wait -PassThru -NoNewWindow -RedirectStandardOutput $out }
-        'pwsh' { Start-Process pwsh.exe -ArgumentList "-NoProfile -Command `"irm $url | iex`"" -Wait -PassThru -NoNewWindow -RedirectStandardOutput $out }
+        'cmd' { Start-Process cmd.exe -ArgumentList "/d /c powershell -ExecutionPolicy ByPass -c `"irm $url | iex`"" -Wait -PassThru -NoNewWindow -RedirectStandardOutput $out -RedirectStandardInput $Answers }
+        'powershell' { Start-Process powershell.exe -ArgumentList "-NoProfile -Command `"irm $url | iex`"" -Wait -PassThru -NoNewWindow -RedirectStandardOutput $out -RedirectStandardInput $Answers }
+        'pwsh' { Start-Process pwsh.exe -ArgumentList "-NoProfile -Command `"irm $url | iex`"" -Wait -PassThru -NoNewWindow -RedirectStandardOutput $out -RedirectStandardInput $Answers }
     }
     [pscustomobject]@{ Code = $process.ExitCode; Text = (Get-Content $out -Raw) }
 }
@@ -104,6 +106,57 @@ try {
     if ($signed.Text -notmatch 'Stopped before making your copy') { Exit-Proof "it did not stop after signing in: $($signed.Text)" }
     $helper = (& git config --global --get-all credential.https://github.com.helper) -join ' '
     if ($helper -notmatch "gh(\.exe)?'? auth git-credential") { Exit-Proof "git does not use gh's sign-in for GitHub: $helper" }
+
+    # Signing in from the link (shyden-labs/hands-on#123): gh waited for Enter before it looked for the approval, so one
+    # made by clicking the link was never seen, and the install sat still. No one can type a code here, so a stand-in gh
+    # records how it was run; the friend's answers come from a file.
+    $bin = Join-Path $HOME '.hands-on\gh\bin'
+    $log = Join-Path $env:RUNNER_TEMP 'login.log'
+    $tried = Join-Path $env:RUNNER_TEMP 'tried'
+    $never = Join-Path $env:RUNNER_TEMP 'never'
+    Move-Item (Join-Path $bin 'gh.exe') (Join-Path $bin 'gh-real.exe')
+    $fake = Join-Path $env:RUNNER_TEMP 'fake-gh.py'
+    Set-Content $fake @"
+import os, subprocess, sys
+args = sys.argv[1:]
+if args[:2] == ['auth', 'status']:
+    sys.exit(1)
+if args[:2] == ['auth', 'setup-git']:
+    sys.exit(0)
+if args[:2] == ['auth', 'login']:
+    # What gh reads: the friend's typing makes it wait for Enter; nothing makes it look for the approval at once.
+    typed = sys.stdin.readline().strip()
+    with open(r'$log', 'a') as log:
+        log.write(' '.join(args) + ' input=' + ('typed ' + typed if typed else 'none') + '\n')
+    # The first sign-in fails, as an expired code does; with the never file every one does.
+    if os.path.exists(r'$never') or not os.path.exists(r'$tried'):
+        open(r'$tried', 'w').close()
+        sys.exit(1)
+    sys.exit(0)
+sys.exit(subprocess.call([r'$(Join-Path $bin 'gh-real.exe')'] + args))
+"@
+    Set-Content (Join-Path $bin 'gh.cmd') "@`"$python`" `"$fake`" %*"
+    $yes = Join-Path $env:RUNNER_TEMP 'yes.txt'
+    $no = Join-Path $env:RUNNER_TEMP 'no.txt'
+    Set-Content $yes 'y'
+    Set-Content $no 'n'
+    $retried = Invoke-Pasted 'retried' $yes
+    if ($retried.Code -ne 0) { Exit-Proof "the sign-in tried again did not finish: $($retried.Text)" }
+    if ($retried.Text -notmatch 'Try again with a new code') { Exit-Proof "a failed sign-in was not offered again: $($retried.Text)" }
+    $logins = @(Get-Content $log)
+    if ($logins.Count -ne 2) { Exit-Proof "it did not sign in twice: $($logins -join ' | ')" }
+    foreach ($login in $logins) {
+        if ($login -notmatch '--web.*--scopes workflow.*input=none$') { Exit-Proof "gh was run to wait for Enter, or without the workflow scope: $login" }
+    }
+    # Answering no stops with the message to run it again, after one try.
+    Remove-Item $log
+    Set-Content $never ''
+    $refused = Invoke-Pasted 'refused' $no
+    if ($refused.Code -eq 0) { Exit-Proof "it carried on after the friend said no to trying again: $($refused.Text)" }
+    if ($refused.Text -notmatch 'signing in to GitHub did not finish') { Exit-Proof "saying no did not stop with the reason: $($refused.Text)" }
+    if (@(Get-Content $log).Count -ne 1) { Exit-Proof "after no it signed in again: $((Get-Content $log) -join ' | ')" }
+    Remove-Item (Join-Path $bin 'gh.cmd'), $never
+    Move-Item (Join-Path $bin 'gh-real.exe') (Join-Path $bin 'gh.exe')
     Write-Output "Proven in $Via."
 }
 finally {

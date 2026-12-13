@@ -145,6 +145,56 @@ as_friend "GH_TOKEN='$GH_TOKEN' HANDS_ON_STOP_AT=copy sh '$tmp/install.sh'" >"$t
 grep -q 'Stopped before making your copy' "$tmp/signed.txt" || fail "it did not stop after signing in: $(cat "$tmp/signed.txt")"
 helper="$(as_friend "$terminal 'git config --global --get-all credential.https://github.com.helper'")" || helper=''
 case "$helper" in *'gh auth git-credential'*) ;; *) fail "git does not use gh's sign-in for GitHub: $helper" ;; esac
+
+# Signing in from the link (shyden-labs/hands-on#123): gh waited for Enter before it looked for the approval, so one
+# made by clicking the link was never seen, and the install sat still. No one can type a code here, so a stand-in gh
+# records how it was run, and stand-ins for the browser record the page opened. The friend's answers come from a file.
+bin="$home/.hands-on/gh/bin"
+mv "$bin/gh" "$bin/gh.real"
+for opener in open xdg-open; do
+  printf '#!/bin/sh\necho "$*" >>%s/opened.log\n' "$tmp" >"$bin/$opener"
+done
+cat >"$bin/gh" <<EOF
+#!/bin/sh
+case "\$1 \$2" in
+  'auth status') exit 1 ;;
+  'auth setup-git') exit 0 ;;
+  'auth login')
+    # What gh reads: the terminal makes it wait for Enter; nothing (no input) makes it look for the approval at once.
+    if read -r typed; then input="typed \$typed"; else input=none; fi
+    echo "\$* input=\$input" >>$tmp/login.log
+    # The first sign-in fails, as an expired code does; with $tmp/never every one does.
+    if [ -e $tmp/never ] || [ ! -e $tmp/tried ]; then : >$tmp/tried; exit 1; fi
+    exit 0 ;;
+esac
+exec "$bin/gh.real" "\$@"
+EOF
+chmod 0755 "$bin/gh" "$bin/open" "$bin/xdg-open"
+printf 'y\n' >"$tmp/yes"
+printf 'n\n' >"$tmp/no"
+: >"$tmp/login.log"
+: >"$tmp/opened.log"
+chmod 0666 "$tmp/login.log" "$tmp/opened.log"
+chmod 0644 "$tmp/yes" "$tmp/no"
+chmod 0777 "$tmp"
+as_friend "HANDS_ON_TTY='$tmp/yes' HANDS_ON_STOP_AT=copy sh '$tmp/install.sh'" >"$tmp/retried.txt" 2>&1 ||
+  fail "the sign-in tried again did not finish: $(cat "$tmp/retried.txt")"
+grep -q 'Try again with a new code' "$tmp/retried.txt" || fail "a failed sign-in was not offered again: $(cat "$tmp/retried.txt")"
+[ "$(grep -c . "$tmp/login.log")" = 2 ] || fail "it did not sign in twice: $(cat "$tmp/login.log")"
+while read -r login; do
+  case "$login" in *'--web'*'--scopes workflow'*'input=none') ;; *) fail "gh was run to wait for Enter, or without the workflow scope: $login" ;; esac
+done <"$tmp/login.log"
+grep -q 'https://github.com/login/device' "$tmp/opened.log" || fail "the sign-in page was not opened: $(cat "$tmp/opened.log")"
+# Answering no stops with the message to run it again, after one try.
+: >"$tmp/login.log"
+: >"$tmp/never"
+if as_friend "HANDS_ON_TTY='$tmp/no' HANDS_ON_STOP_AT=copy sh '$tmp/install.sh'" >"$tmp/refused.txt" 2>&1; then
+  fail "it carried on after the friend said no to trying again: $(cat "$tmp/refused.txt")"
+fi
+grep -q 'signing in to GitHub did not finish' "$tmp/refused.txt" || fail "saying no did not stop with the reason: $(cat "$tmp/refused.txt")"
+[ "$(grep -c . "$tmp/login.log")" = 1 ] || fail "after no it signed in again: $(cat "$tmp/login.log")"
+rm "$bin/gh" "$bin/open" "$bin/xdg-open" "$tmp/never"
+mv "$bin/gh.real" "$bin/gh"
 if [ "$via" = atomic ]; then
   [ ! -s /tmp/refused.log ] || fail "the install ran a system package tool on a read-only system: $(cat /tmp/refused.log)"
   # Without git, it still runs no dnf, and says in plain words what to type instead.
