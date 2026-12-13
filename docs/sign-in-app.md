@@ -1,0 +1,51 @@
+# The Hands-On GitHub App and its sign-in Worker (shyden-labs/hands-on#185)
+
+Every copy's page signs its owner in through one shared GitHub App and one Cloudflare Worker
+(`workers/sign-in/sign-in.ts`). There are two of each: DEV and PROD, which never share an app, a secret or an
+account. These are Shyden's steps; the secrets are typed by Shyden alone and never written to a file.
+
+## 1. Make the two GitHub Apps
+
+Open https://github.com/organizations/shyden-labs/settings/apps/new once for each:
+
+| Field | DEV | PROD |
+| --- | --- | --- |
+| GitHub App name | `Hands-On (dev)` | `Hands-On` |
+| Homepage URL | `https://github.com/shyden-labs/hands-on` | the same |
+| Callback URL | `https://dev-sign-in.hands-on.shyden.co.uk/callback` | `https://sign-in.hands-on.shyden.co.uk/callback` |
+| Expire user authorization tokens | on | on |
+| Request user authorization (OAuth) during installation | on | on |
+| Enable Device Flow | off | off |
+| Webhook, Active | off | off |
+| Repository permissions | Contents: Read and write; Metadata: Read-only; Pages: Read-only | the same |
+| Where can this GitHub App be installed? | Any account | Any account |
+
+Then, on each app's page:
+
+1. Note its **App ID** and **Client ID** (both public) and its address name, the last part of
+   `https://github.com/apps/<name>`. They go into `workers/sign-in/wrangler.jsonc` and `game/sign-in.ts` (`SIGN_IN`).
+2. **Generate a new client secret** and keep the page open for step 3.
+3. **Generate a private key**: a `.pem` file downloads. `jose` reads keys in PKCS#8, so convert it:
+   `openssl pkcs8 -topk8 -nocrypt -in <downloaded>.pem -out key-pkcs8.pem`
+
+## 2. Give the Worker its secrets
+
+From this repository, once per environment (`dev`, then `prod`), pasting when asked:
+
+```sh
+npx wrangler secret put CLIENT_SECRET --env dev
+npx wrangler secret put APP_KEY --env dev < key-pkcs8.pem
+```
+
+Then delete both `.pem` files.
+
+## 3. Give the deploys their Cloudflare tokens
+
+In https://github.com/shyden-labs/hands-on/settings/environments: in `dev` (every branch allowed) and in `prod`
+(Shyden as required reviewer), the secrets `CLOUDFLARE_API_TOKEN` (Workers Scripts: Edit, for that account only) and
+`CLOUDFLARE_ACCOUNT_ID`. DEV uses the non-prod account; PROD the production account that holds shyden.co.uk.
+
+## 4. Measure the install page
+
+With the DEV app made, open `https://github.com/apps/<dev name>/installations/new` and note whether it offers the
+repository to pick, and which address the setup should open. Record it on shyden-labs/hands-on#185.

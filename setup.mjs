@@ -5,7 +5,7 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import process from 'node:process';
 import { setTimeout } from 'node:timers';
-import { quietly, setUp } from './game/setup.ts';
+import { opener, quietly, setUp } from './game/setup.ts';
 import { warningSound } from './game/sounds.ts';
 import { terminalAsker } from './game/terminal.ts';
 
@@ -44,6 +44,17 @@ const worked = await setUp({
     writeFileSync(join(root, name), text);
   },
   run: quietly(root),
+  // Opens the app's install page in the browser (shyden-labs/hands-on#185).
+  open: (url) => {
+    const [command, args] = opener(process.platform, url);
+    execFileSync(command, args, { stdio: 'ignore', timeout: 30_000 });
+  },
+  get: async (url) => {
+    const reply = await globalThis.fetch(url, { signal: globalThis.AbortSignal.timeout(30_000) });
+    /** @type {unknown} */
+    const answer = await reply.json();
+    return answer;
+  },
 });
 terminal.close();
 process.exitCode = worked ? 0 : 1;

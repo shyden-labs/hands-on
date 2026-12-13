@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { LANGUAGES } from '../../../game/list.ts';
+import { SIGN_IN } from '../../../game/sign-in.ts';
 import { record } from '../../../game/recorder.ts';
 import type { Entry } from '../../../game/types.ts';
 import { code, times } from './answers.ts';
@@ -56,6 +57,20 @@ describe('a page that can be edited', () => {
     record({ root: p.root, args: [], now: NOW, logs: join(p.root, 'none'), search: () => '', repo: 'me/hands-on' });
     expect(shown(p.read('index.html'))).toMatchObject({ repo: 'me/hands-on' });
     expect(p.read('index.html')).toContain('function pageStore(');
+  });
+  // Sign in with GitHub (shyden-labs/hands-on#185): the Worker and the app the page signs in with, and the helpers.
+  it('knows the sign-in Worker and app it is given, and carries the sign-in helpers', () => {
+    const p = player([]);
+    const signIn = { worker: 'https://sign-in.test', clientId: 'Iv1.test' };
+    record({ root: p.root, args: [], now: NOW, logs: join(p.root, 'none'), search: () => '', repo: 'me/hands-on', signIn });
+    expect(shown(p.read('index.html'))).toMatchObject({ signIn });
+    for (const helper of ['startSignIn', 'finishSignIn', 'signOut']) expect(p.read('index.html')).toContain(`function ${helper}(`);
+  });
+  it('signs in with the shared Hands-On app by default', () => {
+    const p = player([]);
+    p.run();
+    expect(shown(p.read('index.html'))).toMatchObject({ signIn: SIGN_IN });
+    expect(SIGN_IN.worker).toBe('https://sign-in.hands-on.shyden.co.uk');
   });
   // The version it runs, shown on the page and sent with a bug report (shyden-labs/hands-on#154).
   it('knows the Hands-On version it was built from', () => {

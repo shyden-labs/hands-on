@@ -1,0 +1,219 @@
+// Sign in with GitHub on a copy's page (shyden-labs/hands-on#185; plan docs/superpowers/plans/2026-12-13-sign-in-with-github.md,
+// Task 5). The real Worker (workers/sign-in/sign-in.ts) answers on https://sign-in.test, in this process; GitHub is
+// stood in, in the browser and for the Worker. The page is served from https://pages.test, as GitHub Pages serves a
+// copy, so CORS sees a real origin.
+import { createHash, generateKeyPairSync } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import type { Page, Route } from '@playwright/test';
+import { handle, type Env } from '../../workers/sign-in/sign-in.ts';
+import { contrast, expect, test } from './player.ts';
+
+const PAGES = 'https://pages.test/';
+const WORKER = 'https://sign-in.test';
+const CLIENT_ID = 'Iv1.test';
+const SQUARE = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+const APP_KEY = generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ type: 'pkcs8', format: 'pem' });
+const base64url = (bytes: Buffer) => bytes.toString('base64url');
+
+/** What the stand-in GitHub saw, and how it answers. */
+interface GitHub {
+  login: string;
+  refuseSaves: boolean;
+  challenge: string;
+  saved: string[];
+  revoked: string[];
+}
+
+/** GitHub as the Worker meets it: the app's own calls, the code swap and the revoke. */
+const forWorker = (github: GitHub) => async (input: RequestInfo | URL, init?: RequestInit) => {
+  const request = new Request(input, init);
+  const { pathname } = new URL(request.url);
+  const json = (body: unknown, status = 200) => Response.json(body, { status });
+  if (request.url.startsWith('https://github.com/login/oauth/access_token')) {
+    const sent = new URLSearchParams(await request.text());
+    const verified =
+      base64url(
+        createHash('sha256')
+          .update(sent.get('code_verifier') ?? '')
+          .digest(),
+      ) === github.challenge;
+    return verified && sent.get('code') === 'c1' ? json({ access_token: 'ghu_owner' }) : json({ error: 'bad_verification_code' });
+  }
+  if (pathname === '/repos/shyden-labs/hands-on/installation') return json({ id: 7 });
+  if (pathname === '/app/installations/7/access_tokens') return json({ token: 'ghs_app' }, 201);
+  if (pathname === '/repos/shyden-labs/hands-on/pages') return json({ html_url: PAGES });
+  // The Worker gives the token only to someone who can write to the copy.
+  if (pathname === '/repos/shyden-labs/hands-on') return json({ permissions: { push: github.login === 'shyden-labs' } });
+  if (pathname === `/applications/${CLIENT_ID}/token` && request.method === 'DELETE') {
+    github.revoked.push(((await request.json()) as { access_token: string }).access_token);
+    return new Response(null, { status: 204 });
+  }
+  return json({ message: 'Not Found' }, 404);
+};
+
+/**
+ * Sends the browser on to an address. A 302 fulfilled here is followed by the browser but its next request is not
+ * routed (measured on CI, run 49123328622: ERR_NAME_NOT_RESOLVED for sign-in.test), so the redirect is a page that
+ * navigates on; the Worker's own 302 and its Location are pinned by tests/unit/sign-in-worker.test.ts.
+ */
+const follow = (route: Route, location: string) =>
+  route.fulfill({ contentType: 'text/html', body: `<script>location.replace(${JSON.stringify(location)})</script>` });
+
+/** Serves the built page at https://pages.test, and stands in for GitHub and the Worker. */
+async function standIn(player: Page, over: Partial<GitHub> = {}): Promise<GitHub> {
+  const github: GitHub = { login: 'shyden-labs', refuseSaves: false, challenge: '', saved: [], revoked: [], ...over };
+  // Where the browser went and what failed, printed with a failing test's output.
+  player.on('framenavigated', (frame) => {
+    if (frame === player.mainFrame()) console.log(`navigated: ${frame.url()}`);
+  });
+  player.on('requestfailed', (request) => {
+    console.log(`failed: ${request.method()} ${request.url()} ${request.failure()?.errorText ?? ''}`);
+  });
+  player.on('console', (message) => {
+    console.log(`console ${message.type()}: ${message.text()}`);
+  });
+  const built = readFileSync(fileURLToPath(player.url()), 'utf8');
+  await player.route(`${PAGES}**`, (route) => route.fulfill({ contentType: 'text/html', body: built }));
+  await player.route('https://github.com/login/oauth/authorize**', async (route) => {
+    const asked = new URL(route.request().url()).searchParams;
+    expect.soft(asked.get('client_id')).toBe(CLIENT_ID);
+    expect.soft(asked.get('redirect_uri')).toBe(`${WORKER}/callback`);
+    expect.soft(asked.get('code_challenge_method')).toBe('S256');
+    github.challenge = asked.get('code_challenge') ?? '';
+    const back = `${WORKER}/callback?code=c1&state=${encodeURIComponent(asked.get('state') ?? '')}`;
+    await follow(route, back);
+  });
+  await player.route(`${WORKER}/**`, async (route: Route) => {
+    const asked = route.request();
+    try {
+      const request = new Request(asked.url(), {
+        method: asked.method(),
+        headers: await asked.allHeaders(),
+        body: asked.postData() ?? null,
+      });
+      const env: Env = { CLIENT_ID, CLIENT_SECRET: 'secret', APP_ID: '1', APP_KEY };
+      const answer = await handle(request, env, forWorker(github));
+      console.log(`worker: ${asked.method()} ${asked.url()} -> ${answer.status} ${answer.headers.get('location') ?? ''}`);
+      const location = answer.headers.get('location');
+      if (answer.status === 302 && location) await follow(route, location);
+      else
+        await route.fulfill({
+          status: answer.status,
+          headers: Object.fromEntries(answer.headers),
+          body: Buffer.from(await answer.arrayBuffer()),
+        });
+    } catch (error) {
+      // A failure here is named in the test's output, never a hung request.
+      console.log(`worker: ${asked.method()} ${asked.url()} threw ${(error as Error).stack ?? String(error)}`);
+      await route.fulfill({ status: 500, body: String(error) });
+    }
+  });
+  // GitHub's API, as the page meets it. Real GitHub answers a page's cross-origin call with CORS headers, so this does.
+  await player.route('https://api.github.com/**', async (route) => {
+    const asked = route.request();
+    const { pathname } = new URL(asked.url());
+    const reply = (status: number, json: unknown) =>
+      route.fulfill({
+        status,
+        json,
+        headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'Authorization, Content-Type, Accept' },
+      });
+    if (asked.method() === 'OPTIONS') return reply(204, {});
+    if (asked.method() === 'PUT') {
+      if (github.refuseSaves) return reply(401, { message: 'Bad credentials' });
+      const name = pathname.split('/').at(-1) ?? '';
+      // The owner's last look (seen.json) is saved a few seconds after any change; this journey checks the others.
+      if (name !== 'seen.json') github.saved.push(name);
+      return reply(201, {});
+    }
+    return reply(404, { message: 'Not Found' });
+  });
+  await player.goto(PAGES);
+  return github;
+}
+
+const signIn = (player: Page) => player.getByRole('link', { name: 'Sign in with GitHub' });
+const signOut = (player: Page) => player.getByRole('button', { name: 'Sign out' });
+const change = (player: Page) => player.getByRole('button', { name: 'Change picture' });
+const wearButtons = (player: Page) => player.getByRole('button', { name: /^Wear / });
+
+test('only the signed-in owner can edit, and signing out takes the controls away', async ({ player }) => {
+  const github = await standIn(player);
+  await expect(change(player)).toBeHidden();
+  await expect(wearButtons(player)).toHaveCount(0);
+  await player.goto(`${PAGES}#edit`);
+  await player.reload();
+  await expect(change(player), '#edit is retired').toBeHidden();
+  await expect(signIn(player)).toBeVisible();
+
+  await signIn(player).click();
+  await expect(signOut(player)).toBeVisible();
+  await expect(change(player), 'the controls appear with no reload').toBeVisible();
+  expect(player.url(), 'the address keeps no code or state').toBe(PAGES);
+
+  await wearButtons(player).first().click();
+  await expect(player.locator('#badgeSaid')).toContainText('Now wearing');
+  expect(github.saved, 'wearing needs no picture first').toEqual(['badge.txt']);
+
+  await change(player).click();
+  const choosing = player.waitForEvent('filechooser');
+  await player.getByText('Upload a picture').click();
+  await (await choosing).setFiles({ name: 'me.png', mimeType: 'image/png', buffer: SQUARE });
+  await player.locator('#keep').click();
+  await expect(player.locator('#crop')).toBeHidden();
+  expect(github.saved).toEqual(['badge.txt', 'photo.jpg']);
+  await expect(player.locator('#keyBox')).toHaveCount(0);
+
+  for (const colorScheme of ['light', 'dark'] as const)
+    await test.step(colorScheme, async () => {
+      await player.emulateMedia({ colorScheme });
+      expect.soft(await contrast(signOut(player))).toBeGreaterThanOrEqual(4.5);
+    });
+
+  await signOut(player).click();
+  await expect(signIn(player)).toBeVisible();
+  await expect(change(player)).toBeHidden();
+  await expect(wearButtons(player)).toHaveCount(0);
+  expect(github.revoked).toEqual(['ghu_owner']);
+});
+
+test('another account stays a visitor', async ({ player }) => {
+  await standIn(player, { login: 'someone-else' });
+  await signIn(player).click();
+  await expect(player.locator('#signSaid')).toHaveText('This GitHub account cannot change this page: it belongs to shyden-labs.');
+  await expect(change(player)).toBeHidden();
+  await expect(wearButtons(player)).toHaveCount(0);
+});
+
+test('a refused token signs the owner out, saying why', async ({ player }) => {
+  await standIn(player, { refuseSaves: true });
+  await signIn(player).click();
+  await wearButtons(player).first().click();
+  await expect(player.locator('#signSaid')).toHaveText('GitHub signed you out. Sign in again to save.');
+  await expect(signIn(player)).toBeVisible();
+  await expect(change(player)).toBeHidden();
+});
+
+// The claude.ai copy is built with no repository and shown in a sandboxed frame, where reading storage throws: the
+// page still works there, with no Sign in link (shyden-labs/hands-on#185).
+test('a page with no repository works in a sandboxed frame, offering no sign-in', async ({ player }) => {
+  // Any uncaught error in the frame is written on its page, where the test reads it.
+  const record = `<script>addEventListener('error', (e) => (document.documentElement.dataset.errors = (document.documentElement.dataset.errors ?? '') + e.message + ' | '));</script>`;
+  const built = readFileSync(fileURLToPath(player.url()), 'utf8')
+    .replace('"repo":"shyden-labs/hands-on"', '"repo":""')
+    .replace('<head>', `<head>${record}`);
+  expect(built, 'the page was built with its repository').toContain('"repo":""');
+  await player.route(`${PAGES}**`, (route) =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: new URL(route.request().url()).pathname === '/frame' ? `<iframe sandbox="allow-scripts" src="${PAGES}"></iframe>` : built,
+    }),
+  );
+  await player.goto(`${PAGES}frame`);
+  const frame = player.frameLocator('iframe');
+  await expect(frame.getByRole('heading', { name: 'Badges' })).toBeVisible();
+  await expect(frame.getByRole('link', { name: 'Sign in with GitHub' })).toBeHidden();
+  await expect(frame.locator('#case')).not.toBeEmpty();
+  await expect(frame.locator('html'), 'no script failed in the frame').not.toHaveAttribute('data-errors');
+});
