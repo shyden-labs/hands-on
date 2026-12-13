@@ -135,7 +135,10 @@ if args[:2] == ['auth', 'login']:
     sys.exit(0)
 sys.exit(subprocess.call([r'$(Join-Path $bin 'gh-real.exe')'] + args))
 "@
-    Set-Content (Join-Path $bin 'gh.cmd') "@`"$python`" `"$fake`" %*"
+    Set-Content (Join-Path $bin 'gh.cmd') "@`"$python`" `"$fake`" %*`r`n@exit /b %ERRORLEVEL%"
+    # Signed out: the job's token would make gh, and the install, see a sign-in already made.
+    $token = $env:GH_TOKEN
+    Remove-Item Env:GH_TOKEN
     $yes = Join-Path $env:RUNNER_TEMP 'yes.txt'
     $no = Join-Path $env:RUNNER_TEMP 'no.txt'
     Set-Content $yes 'y'
@@ -157,6 +160,7 @@ sys.exit(subprocess.call([r'$(Join-Path $bin 'gh-real.exe')'] + args))
     if (@(Get-Content $log).Count -ne 1) { Exit-Proof "after no it signed in again: $((Get-Content $log) -join ' | ')" }
     Remove-Item (Join-Path $bin 'gh.cmd'), $never
     Move-Item (Join-Path $bin 'gh-real.exe') (Join-Path $bin 'gh.exe')
+    $env:GH_TOKEN = $token
     Write-Output "Proven in $Via."
 }
 finally {
