@@ -13,6 +13,9 @@ import { isOriginal, liveVersion } from './update.ts';
  * Runs a command in the copy and keeps what it prints, so the wizard shows only its own messages. When the command
  * fails, what it said is the reason given.
  */
+/** Long enough for the slowest command, npm ci; a call past it is stopped and named (shyden-labs/hands-on#175). */
+const LIMIT_MS = 10 * 60 * 1000;
+
 export function quietly(root: string): Wizard['run'] {
   return (command, args, input) => {
     try {
@@ -22,9 +25,15 @@ export function quietly(root: string): Wizard['run'] {
         encoding: 'utf8',
         input,
         stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
+        timeout: LIMIT_MS,
       });
     } catch (error) {
-      const { stderr } = error as { stderr?: string };
+      const { stderr, code } = error as { stderr?: string; code?: string };
+      if (code === 'ETIMEDOUT') {
+        throw new Error(`\`${[command, ...args].join(' ')}\` did not finish within ${LIMIT_MS / 60_000} minutes, so it was stopped.`, {
+          cause: error,
+        });
+      }
       throw new Error(stderr?.trim() || (error as Error).message, { cause: error });
     }
   };
