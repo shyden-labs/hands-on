@@ -79,6 +79,11 @@ body:
     attributes:
       label: Its system and version
       description: Such as Windows 11, macOS 15.2 or Ubuntu 24.04. On a Mac, Apple menu, About This Mac; on Windows, Settings, System, About.
+  - type: input
+    id: browser
+    attributes:
+      label: Your browser and its version
+      description: For a problem on the page, such as Chrome 131, Safari 18.2 or Firefox 133. Leave it empty if it was not on the page.
   - type: dropdown
     id: ai
     attributes:
@@ -92,11 +97,15 @@ body:
         - GitHub Copilot
         - Another coding AI, or a chat AI
         - Not got that far yet
+    validations:
+      required: true
   - type: input
     id: version
     attributes:
       label: Hands-On version
-      description: Shown under Releases on your copy's page on GitHub, such as v0.4.0. Leave empty if unsure.
+      description: Such as v0.5.0. On GitHub, it shows under Releases on your copy's page. If it cannot be found, write Not sure.
+    validations:
+      required: true
   - type: textarea
     id: pictures
     attributes:
