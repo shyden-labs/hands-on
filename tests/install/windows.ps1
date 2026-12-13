@@ -334,7 +334,7 @@ class Gh {
     $env:HANDS_ON_NEWEST = $root
     $brought = Invoke-Pasted 'brought'
     if ($brought.Code -ne 0) { Exit-Proof "the install over an older copy failed: $($brought.Text)" }
-    foreach ($want in 'Your copy is on v0.1.0; the newest is v0.4.0. Updating it first.', "Waiting for your copy's checks",
+    foreach ($want in 'Your copy is on v0.1.0; the newest is v0.4.0. Updating it first.', "Waiting for your copy's checks", 'Watch them at https://github.com/friend/hands-on/pull/1/checks',
         'Your copy is now on v0.4.0.', 'Stopped before setting up your copy, as asked.') {
         if (-not $brought.Text.Contains($want)) { Exit-Proof "the install over an older copy did not say $($want): $($brought.Text)" }
     }
