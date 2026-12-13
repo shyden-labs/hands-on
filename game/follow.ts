@@ -152,13 +152,22 @@ const WAIT_SECONDS = 15 * 60;
 /** One of a pull request's checks, as gh pr view --json statusCheckRollup gives it (measured 2026-12-13, shyden-labs/hands-on#173). */
 interface Check {
   __typename: string;
+  name?: string;
+  context?: string;
   status?: string;
+  conclusion?: string;
   state?: string;
 }
 
 /** A check run is done once COMPLETED; a commit status once it is no longer PENDING or EXPECTED (GitHub's StatusState). */
 const isDone = (check: Check) =>
   check.__typename === 'CheckRun' ? check.status === 'COMPLETED' : !['PENDING', 'EXPECTED'].includes(check.state ?? 'PENDING');
+
+/** A failed check means the update can never merge by itself. NEUTRAL and SKIPPED pass, as GitHub's required checks allow them. */
+const isFailed = (check: Check) =>
+  check.__typename === 'CheckRun'
+    ? ['FAILURE', 'TIMED_OUT', 'CANCELLED', 'ACTION_REQUIRED', 'STARTUP_FAILURE'].includes(check.conclusion ?? '')
+    : ['FAILURE', 'ERROR'].includes(check.state ?? '');
 
 /** "50 s", "1 min", "1 min 10 s". */
 function duration(seconds: number): string {
@@ -168,16 +177,19 @@ function duration(seconds: number): string {
   return rest === 0 ? `${minutes} min` : `${minutes} min ${rest} s`;
 }
 
+/** The update's checks as they stand. */
+function checksOf(run: InstallTools['run'], number: number): Check[] {
+  return (JSON.parse(run('gh', ['pr', 'view', String(number), '--json', 'statusCheckRollup'])) as { statusCheckRollup: Check[] })
+    .statusCheckRollup;
+}
+
 /** How far the update's checks are, so a long wait never looks like a stall (shyden-labs/hands-on#173). */
-function progress(run: InstallTools['run'], number: number, seconds: number): string {
-  const { statusCheckRollup } = JSON.parse(run('gh', ['pr', 'view', String(number), '--json', 'statusCheckRollup'])) as {
-    statusCheckRollup: Check[];
-  };
+function progress(checks: Check[], seconds: number): string {
   const waited = `${duration(seconds)} waited.`;
-  if (statusCheckRollup.length === 0) return `Checks: none started yet, ${waited}`;
-  const done = statusCheckRollup.filter(isDone).length;
-  const percent = Math.floor((done / statusCheckRollup.length) * 100);
-  return `Checks: ${done} of ${statusCheckRollup.length} done (${percent}%), ${waited}`;
+  if (checks.length === 0) return `Checks: none started yet, ${waited}`;
+  const done = checks.filter(isDone).length;
+  const percent = Math.floor((done / checks.length) * 100);
+  return `Checks: ${done} of ${checks.length} done (${percent}%), ${waited}`;
 }
 
 const closed = (url: string) => `Your copy's update was closed without merging: ${url}. Reopen it, and run this again once it has merged.`;
@@ -232,11 +244,20 @@ export function bringUp(tools: InstallTools): boolean {
         say(`Your copy's update has not merged yet: ${url(number)} shows which check is failing. Once it has merged, run this again.`);
         return false;
       }
-      say(
-        look === 0
-          ? "Waiting for your copy's checks before updating it (this takes a few minutes)."
-          : progress(run, number, look * POLL_SECONDS),
-      );
+      if (look === 0) {
+        say(`Waiting for your copy's checks before updating it (this takes a few minutes). Watch them at ${url(number)}/checks`);
+      } else {
+        const checks = checksOf(run, number);
+        const failed = checks.filter(isFailed);
+        if (failed.length > 0) {
+          const names = failed.map((check) => check.name ?? check.context).join(', ');
+          say(
+            `Your copy's update cannot merge, as these checks failed: ${names}. See ${url(number)}/checks, and once it has merged, run this again.`,
+          );
+          return false;
+        }
+        say(progress(checks, look * POLL_SECONDS));
+      }
       wait(POLL_SECONDS);
     }
     run('git', ['pull', '--ff-only']);
