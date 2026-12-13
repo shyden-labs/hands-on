@@ -97,6 +97,8 @@ export function record(to: {
   logs: string;
   search: (path: string) => string;
   repo?: string;
+  /** The Hands-On version the page is built from, such as v0.5.0; none outside a release. */
+  version?: string;
 }): string[] {
   const at = (name: string) => join(to.root, name);
   const read = (name: string) => (existsSync(at(name)) ? readFileSync(at(name), 'utf8') : '');
