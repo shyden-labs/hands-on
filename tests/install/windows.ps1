@@ -143,6 +143,12 @@ try {
     $tried = Join-Path $env:RUNNER_TEMP 'tried'
     $never = Join-Path $env:RUNNER_TEMP 'never'
     $nopages = Join-Path $env:RUNNER_TEMP 'no-pages'
+    $localpage = Join-Path $env:RUNNER_TEMP 'local-page'
+    # Where the install writes each page it opens, as a CI runner has no browser to open (shyden-labs/hands-on#168).
+    $openedlog = Join-Path $env:RUNNER_TEMP 'opened.log'
+    $env:HANDS_ON_OPEN_LOG = $openedlog
+    # A page GitHub has not published is looked at once, not waited for.
+    $env:HANDS_ON_PAGE_WAIT = '0'
     $fake = Join-Path $env:RUNNER_TEMP 'fake-gh.py'
     Set-Content $fake @"
 import os, subprocess, sys
@@ -155,7 +161,12 @@ if args[:2] == ['auth', 'setup-git']:
 if args[:2] == ['api', 'repos/{owner}/{repo}/pages']:
     if os.path.exists(r'$nopages'):
         sys.exit(1)
-    print('https://friend.github.io/hands-on/')
+    # With the local-page file, the test's own local server stands for a page GitHub has published (shyden-labs/hands-on#168).
+    print('http://127.0.0.1:8000/' if os.path.exists(r'$localpage') else 'https://friend.github.io/hands-on/')
+    sys.exit(0)
+# The copy's own address, opened at the finish (shyden-labs/hands-on#168); the exact line, measured on the real gh.
+if ' '.join(args) == 'repo view --json url --jq .url':
+    print('https://github.com/friend/hands-on')
     sys.exit(0)
 if args[:2] == ['auth', 'login']:
     # What gh reads: the friend's typing makes it wait for Enter; nothing makes it look for the approval at once.
@@ -208,22 +219,35 @@ sys.exit(subprocess.call([r'$real'] + args))
     $env:HANDS_ON_ONLY = 'finish'
     $finish = Invoke-Pasted 'finish'
     if ($finish.Code -ne 0) { Exit-Proof "the ending failed: $($finish.Text)" }
-    foreach ($want in '+=====', "YOU'RE ALL SET!", 'Keep working on your own projects as normal', '       claude',
-        '       https://friend.github.io/hands-on/', "you're on your way!", 'https://github.com/shyden-labs/hands-on/issues/new?template=bug.yml') {
+    # The fireworks finish (shyden-labs/hands-on#168; Shyden, 2026-12-13, design 4), in bold white on green.
+    foreach ($want in '*   .    +    *    .   *    +   .    *   .   +    *', "YOU'RE ALL SET!", 'Hands-On is ready.',
+        'Keep working on your own projects as normal', '       claude', '       https://friend.github.io/hands-on/',
+        "you're on your way!", 'https://github.com/shyden-labs/hands-on/issues/new?template=bug.yml') {
         if (-not $finish.Text.Contains($want)) { Exit-Proof "the ending does not show $($want): $($finish.Text)" }
     }
-    $lines = $finish.Text -split "\r?\n"
-    $top = [array]::IndexOf($lines, ($lines | Where-Object { $_ -match '\+=====' } | Select-Object -First 1))
+    if (-not $finish.Text.Contains("$([char]27)[1;97;42m")) { Exit-Proof "the ending is not in bold white on green: $($finish.Text)" }
+    if (-not (Get-Content $openedlog -Raw).Contains('https://github.com/friend/hands-on')) { Exit-Proof "the repository was not opened: $(Get-Content $openedlog -Raw)" }
+    if (-not $finish.Text.Contains('not published yet')) { Exit-Proof "a page not yet published was not said to be so: $($finish.Text)" }
+    # Widths are counted without the colour codes, which take no room on the screen.
+    $lines = ($finish.Text -replace "$([char]27)\[[0-9;]*m", '') -split "\r?\n"
+    $top = [array]::IndexOf($lines, ($lines | Where-Object { $_.Contains('*   .    +') } | Select-Object -First 1))
     $ending = $lines[$top..($lines.Count - 1)]
     $wide = @($ending | Where-Object { $_.Length -gt 80 })
     if ($wide.Count) { Exit-Proof "a line of the ending is wider than 80 columns: $($wide -join ' | ')" }
     if (@($ending | Where-Object { $_ -eq '' }).Count -lt 6) { Exit-Proof "the ending's blocks are not spaced apart: $($ending -join ' | ')" }
+    # A page that answers is opened too, and said to be opening.
+    Set-Content $localpage ''
+    $live = Invoke-Pasted 'live'
+    Remove-Item $localpage
+    if ($live.Code -ne 0) { Exit-Proof "the ending failed with a live page: $($live.Text)" }
+    if (-not (Get-Content $openedlog -Raw).Contains('http://127.0.0.1:8000/')) { Exit-Proof "the page was not opened: $(Get-Content $openedlog -Raw)" }
+    if (-not $live.Text.Contains('Opening your repository and your page in your browser.')) { Exit-Proof "it did not say both are opening: $($live.Text)" }
     # A page whose address cannot be read is pointed to, and the ending still finishes.
     Set-Content $nopages ''
     $nopage = Invoke-Pasted 'nopage'
     if ($nopage.Code -ne 0) { Exit-Proof "the ending failed without the page: $($nopage.Text)" }
     if (-not $nopage.Text.Contains('Settings, Pages')) { Exit-Proof "without the page's address it did not say where to find it: $($nopage.Text)" }
-    Remove-Item Env:HANDS_ON_ONLY
+    Remove-Item Env:HANDS_ON_ONLY, Env:HANDS_ON_OPEN_LOG, Env:HANDS_ON_PAGE_WAIT
     Remove-Item -Recurse -Force $copy, $nopages
 
     # A copy made earlier is brought up to the newest release before its setup runs (shyden-labs/hands-on#138). Its
