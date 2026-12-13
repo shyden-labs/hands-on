@@ -440,8 +440,12 @@ bring_up() {
     want="$(gh release view --repo "$TEMPLATE" --json tagName --jq .tagName)" ||
       fail 'the newest version of Hands-On could not be found.' "$AGAIN"
     newest="$work/newest"
-    git clone --quiet --depth 1 --branch "$want" "https://github.com/$TEMPLATE.git" "$newest" ||
+    # git's own lines (a note on the tag, advice on detached HEAD) show only when it fails, as its reason
+    # (shyden-labs/hands-on#160).
+    out="$(git -c advice.detachedHead=false clone --quiet --depth 1 --branch "$want" "https://github.com/$TEMPLATE.git" "$newest" 2>&1)" || {
+      printf '%s\n' "$out"
       fail 'the newest version of Hands-On could not be downloaded.' "$AGAIN"
+    }
   fi
   # The update is committed as Hands-On, as the daily update is, so it needs no name set in git.
   HANDS_ON_DIR="$COPY" GIT_AUTHOR_NAME=Hands-On GIT_AUTHOR_EMAIL=hands-on@users.noreply.github.com \

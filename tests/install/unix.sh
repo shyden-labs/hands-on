@@ -259,6 +259,8 @@ printf "  - package-ecosystem: 'npm'\n    open-pull-requests-limit: 10\n" >"$cop
 git -C "$copy" add -A
 git -C "$copy" -c user.name=Friend -c user.email=friend@example.com commit -q -m 'An old copy'
 git -C "$copy" push -q --set-upstream origin main
+# Left on an update branch never pushed, as an earlier run that stopped leaves it (shyden-labs/hands-on#160).
+git -C "$copy" switch -q -c update/v0.4.0
 printf '{"ai":"claude-code"}\n' >"$copy/choices.json"
 [ "$user" = root ] || chown -R "$user" "$copy" "$origin"
 # The checks read the copy as this script's user, which may not own it: git refuses that unless told it is safe.

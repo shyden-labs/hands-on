@@ -265,9 +265,11 @@ function Update-HandsOnCopy {
         if ($LASTEXITCODE -ne 0) { Exit-HandsOn 'the newest version of Hands-On could not be found.' $script:HandsOn.Again }
         $work = Join-Path ([IO.Path]::GetTempPath()) ('hands-on-' + [Guid]::NewGuid())
         $newest = $work
-        Invoke-HandsOnChecked 'the newest version of Hands-On could not be downloaded.' $script:HandsOn.Again {
-            & git clone --quiet --depth 1 --branch $want "https://github.com/$($script:HandsOn.Template).git" $newest
-        }
+        # git's own lines (a note on the tag, advice on detached HEAD) show only when it fails, as its reason
+        # (shyden-labs/hands-on#160). Continue for this one command: under Stop, Windows PowerShell 5.1 would end the
+        # script at git's first line on its error stream.
+        $out = & { $ErrorActionPreference = 'Continue'; & git -c advice.detachedHead=false clone --quiet --depth 1 --branch $want "https://github.com/$($script:HandsOn.Template).git" $newest 2>&1 }
+        if ($LASTEXITCODE -ne 0) { $out | ForEach-Object { Write-HandsOnLine "$_" }; Exit-HandsOn 'the newest version of Hands-On could not be downloaded.' $script:HandsOn.Again }
     }
     $node = Join-Path $script:HandsOn.Tools 'node\node.exe'
     # The update is committed as Hands-On, as the daily update is, so it needs no name set in git.
