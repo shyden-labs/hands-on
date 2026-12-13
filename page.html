@@ -3548,10 +3548,14 @@
             $('file').value = '';
             if (!f) return;
             say('');
+            // A chosen file is a change from the moment it is picked, even while it is still being read.
+            const was = opened;
+            opened = 'a file was chosen';
             try {
               load(await createImageBitmap(f), null);
               $('cropSaid').textContent = '';
             } catch {
+              opened = was;
               $('cropSaid').textContent = 'That file could not be read as an image.';
             }
           };
