@@ -79,8 +79,16 @@ home="$HOME"
 # On Bazzite every run has the stand-ins first on its PATH, as su may reset it.
 first=''
 [ "$via" = atomic ] && first="PATH=\"/tmp/refused:\$PATH\"; export PATH; "
+# Bazzite's image refuses su a login session in a container (PAM: "cannot open session"), so there the user is
+# switched with setpriv, which needs no PAM, and given its own home.
 as_friend() {
-  if [ "$user" = root ]; then sh -c "$first$1"; else su "$user" -c "$first$1"; fi
+  if [ "$user" = root ]; then
+    sh -c "$first$1"
+  elif [ "$via" = atomic ]; then
+    setpriv --reuid="$user" --regid="$user" --init-groups env HOME="$home" USER="$user" LOGNAME="$user" sh -c "$first$1"
+  else
+    su "$user" -c "$first$1"
+  fi
 }
 
 cp "${SRC:-/src}/install.sh" "$tmp/install.sh"
