@@ -70,11 +70,25 @@ describe('npm run settings', () => {
     expect(said.at(-1)).toBe('Saved. Your page is being built again with the change.');
   });
 
-  it('keeps the name when nothing is typed, and takes the line away when a space is', async () => {
-    const { done, ran, json } = copy(['1', '  ', '2', ' ', ''], { ...PLAYER, about: 'Old line' });
+  // Required questions need an answer; only optional ones move on at Enter, and say so (shyden-labs/hands-on#140;
+  // Shyden, 2026-12-13: "only optional questions should do this and optional questions must say \"Press enter for None\"").
+  it('needs a name: Enter alone asks again, saying so; and takes the line away when a space is typed', async () => {
+    const { done, ran, json, asked, said } = copy(['1', '  ', ' Ada ', '2', ' ', ''], { ...PLAYER, about: 'Old line' });
     expect(await done).toBe(true);
     expect(json('player.json')).toEqual(PLAYER);
+    expect(asked.filter((q) => q.startsWith('What name should your page show?'))).toHaveLength(2);
+    expect(said).toContain('This one needs an answer.');
     expect(ran).toEqual(['node record.mjs --publish']);
+  });
+
+  it('marks the optional questions with Press Enter for none, and no other question takes Enter', async () => {
+    const { done, asked, json } = copy(['2', '', '3', '', '']);
+    expect(await done).toBe(true);
+    const about = asked.find((q) => q.includes('about yourself')) ?? '';
+    expect(about).toContain('(Press Enter for none)');
+    expect(asked.find((q) => q.startsWith('What should the AI call you?'))).toContain('(Press Enter for none');
+    expect(json('choices.json')).toEqual(CHOSEN);
+    expect(asked.join('\n')).not.toMatch(/\(press Enter\)|\(Y\/n\)/);
   });
 
   it('changes what the AI calls the player, and goes back to the name when nothing is typed', async () => {
@@ -111,10 +125,14 @@ describe('npm run settings', () => {
     expect(json('choices.json')).toEqual({ ...CHOSEN, ...saved });
   });
 
-  it('takes Enter as the first choice of a menu, and yes for the sound', async () => {
-    const { done, json } = copy(['5', '', '8', 'yes', ''], PLAYER, { ...CHOSEN, mode: 'full', sound: false });
+  it('needs an answer to every menu and yes or no: Enter alone asks again, saying so', async () => {
+    const { done, json, asked, said } = copy(['5', '', '1', '8', '', 'yes', ''], PLAYER, { ...CHOSEN, mode: 'full', sound: false });
     expect(await done).toBe(true);
     expect(json('choices.json')).toEqual(CHOSEN);
+    expect(asked.filter((q) => q.startsWith('How hands-on by default?'))).toHaveLength(2);
+    expect(asked.filter((q) => q.startsWith('Play a sound'))).toHaveLength(2);
+    expect(asked.find((q) => q.startsWith('Play a sound'))).toContain('(y/n)');
+    expect(said.filter((line) => line === 'This one needs an answer.')).toHaveLength(2);
   });
 
   it('asks again when an answer is not on the list', async () => {

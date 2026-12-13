@@ -53,12 +53,19 @@ export interface Wizard {
 
 const because = (error: unknown) => (error as Error).message.trim();
 
-async function askName({ ask }: Wizard): Promise<string> {
+/** Said when a required question gets Enter alone: only optional questions move on (shyden-labs/hands-on#140). */
+export const NEEDED = 'This one needs an answer.';
+
+/** Asks a required question until it gets a non-empty answer, saying why when Enter alone was pressed. */
+export async function needed({ ask, say }: Pick<Wizard, 'ask' | 'say'>, question: string): Promise<string> {
   for (;;) {
-    const name = (await ask('What name should your page show? ')).trim();
-    if (name) return name;
+    const answer = (await ask(question)).trim();
+    if (answer) return answer;
+    say(NEEDED);
   }
 }
+
+const askName = (wizard: Wizard) => needed(wizard, 'What name should your page show? ');
 
 function turnOnPages({ run }: Wizard): void {
   try {
@@ -211,12 +218,11 @@ const NOTIFY: Menu = [
 export const CHOICES = { ai: AIS, mode: MODES, fullyHandsOn: LIMITS, notify: NOTIFY } as const;
 
 /** Asks for one numbered choice until it gets one. With `enter`, pressing Enter picks the first. */
-export async function choose({ ask }: Pick<Wizard, 'ask'>, question: string, menu: Menu, enter: boolean): Promise<string> {
-  const lines = menu.map(([words], i) => `  ${i + 1}. ${words}${enter && i === 0 ? ' (press Enter)' : ''}`);
+/** Asks for one of a menu's choices by number: a required question, so Enter alone asks again. */
+export async function choose(tools: Pick<Wizard, 'ask' | 'say'>, question: string, menu: Menu): Promise<string> {
+  const lines = menu.map(([words], i) => `  ${i + 1}. ${words}`);
   for (;;) {
-    const answer = (await ask(`${question}\n${lines.join('\n')}\nType its number: `)).trim();
-    const first = menu[0]?.[1];
-    if (!answer && enter && first) return first;
+    const answer = await needed(tools, `${question}\n${lines.join('\n')}\nType its number: `);
     const picked = /^\d+$/.test(answer) ? menu[Number(answer) - 1] : undefined;
     if (picked) return picked[1];
   }
@@ -316,7 +322,7 @@ export async function setUp(wizard: Wizard): Promise<boolean> {
     return false;
   }
   const name = await askName(wizard);
-  const choices = defaultChoices(name, await choose(wizard, 'Which coding AI do you use?', AIS, false));
+  const choices = defaultChoices(name, await choose(wizard, 'Which coding AI do you use?', AIS));
   const steps: [what: string, step: () => void | Promise<void>][] = [
     ['Sign in to GitHub first, with: gh auth login. Checking it', () => run('gh', ['auth', 'status'])],
     [
