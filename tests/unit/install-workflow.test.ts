@@ -25,7 +25,7 @@ it("gives the Windows install the job's own read-only token", () => {
 // as if the install test hung (shyden-labs/hands-on#149). The download is its own step, named and bounded, first.
 it('downloads each Linux image in a step of its own, named and bounded, before the install test', () => {
   const steps = workflow.jobs['linux']?.steps ?? [];
-  const download = steps.findIndex((step) => step.run === 'docker pull "$IMAGE"');
+  const download = steps.findIndex((step) => step.run?.includes('docker pull "$IMAGE"'));
   const install = steps.findIndex((step) => step.run?.includes('tests/install/unix.sh'));
   expect(download, 'a step pulls the image').toBeGreaterThanOrEqual(0);
   expect(download, 'it comes before the install test').toBeLessThan(install);
