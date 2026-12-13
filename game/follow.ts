@@ -149,6 +149,37 @@ const branchOf = (run: Tools['run']) => run('git', ['rev-parse', '--abbrev-ref',
 const POLL_SECONDS = 10;
 const WAIT_SECONDS = 15 * 60;
 
+/** One of a pull request's checks, as gh pr view --json statusCheckRollup gives it (measured 2026-12-13, shyden-labs/hands-on#173). */
+interface Check {
+  __typename: string;
+  status?: string;
+  state?: string;
+}
+
+/** A check run is done once COMPLETED; a commit status once it is no longer PENDING or EXPECTED (GitHub's StatusState). */
+const isDone = (check: Check) =>
+  check.__typename === 'CheckRun' ? check.status === 'COMPLETED' : !['PENDING', 'EXPECTED'].includes(check.state ?? 'PENDING');
+
+/** "50 s", "1 min", "1 min 10 s". */
+function duration(seconds: number): string {
+  const minutes = Math.floor(seconds / 60);
+  const rest = seconds % 60;
+  if (minutes === 0) return `${rest} s`;
+  return rest === 0 ? `${minutes} min` : `${minutes} min ${rest} s`;
+}
+
+/** How far the update's checks are, so a long wait never looks like a stall (shyden-labs/hands-on#173). */
+function progress(run: InstallTools['run'], number: number, seconds: number): string {
+  const { statusCheckRollup } = JSON.parse(run('gh', ['pr', 'view', String(number), '--json', 'statusCheckRollup'])) as {
+    statusCheckRollup: Check[];
+  };
+  const waited = `${duration(seconds)} waited.`;
+  if (statusCheckRollup.length === 0) return `Checks: none started yet, ${waited}`;
+  const done = statusCheckRollup.filter(isDone).length;
+  const percent = Math.floor((done / statusCheckRollup.length) * 100);
+  return `Checks: ${done} of ${statusCheckRollup.length} done (${percent}%), ${waited}`;
+}
+
 const closed = (url: string) => `Your copy's update was closed without merging: ${url}. Reopen it, and run this again once it has merged.`;
 
 /** Brings a copy made earlier up to the newest release, by its own update pull request. Returns whether it is. */
@@ -201,7 +232,11 @@ export function bringUp(tools: InstallTools): boolean {
         say(`Your copy's update has not merged yet: ${url(number)} shows which check is failing. Once it has merged, run this again.`);
         return false;
       }
-      if (look === 0) say("Waiting for your copy's checks before updating it (this takes a few minutes).");
+      say(
+        look === 0
+          ? "Waiting for your copy's checks before updating it (this takes a few minutes)."
+          : progress(run, number, look * POLL_SECONDS),
+      );
       wait(POLL_SECONDS);
     }
     run('git', ['pull', '--ff-only']);
