@@ -15,6 +15,8 @@ interface Setting {
   prints?: Record<string, string>;
   /** The answer to the warning before the AI is changed (shyden-labs/hands-on#165): yes unless a test says. */
   consent?: string;
+  /** What follows npm run setup --, such as --new-token. */
+  args?: string[];
 }
 /** The copy's Dependabot file as it comes from the original, with version updates on (shyden-labs/hands-on#98). */
 const DEPENDABOT_AT = '/code/hands-on/.github/dependabot.yml';
@@ -31,6 +33,7 @@ function copy({
   hidden = ['github_pat_secret'],
   prints = {},
   consent = 'y',
+  args = [],
 }: Setting = {}) {
   const disk: Record<string, string> = { [DEPENDABOT_AT]: DEPENDABOT_ON, ...outside };
   const ran: string[] = [];
@@ -56,6 +59,7 @@ function copy({
     root: '/code/hands-on',
     home: '/home/ada',
     env,
+    args,
     read: (path: string) => disk[path] ?? '',
     exists: (path: string) => path in disk,
     save: (path: string, text: string) => void (disk[path] = text),
@@ -398,6 +402,18 @@ describe('letting new releases reach the copy by themselves', () => {
     expect(asked.filter((q) => q.startsWith('Paste the token'))).toEqual([]);
     expect(ran.filter((call) => call.startsWith('gh secret set') || call.startsWith('gh variable set'))).toEqual([]);
     expect(said).toContain('The update token is already saved, and lasts until 2027-12-13.');
+  });
+  // A token deleted or revoked on GitHub still has a far expiry saved, so the owner can ask for a new one
+  // (shyden-labs/hands-on#183), as the update check's message tells them to.
+  it('asks for a new token when told to with --new-token, even one with more than 30 days left', async () => {
+    const { done, ran, asked, said } = copy({
+      prints: { 'gh secret list': 'HANDS_ON_UPDATE_TOKEN\n', 'gh variable get': '2027-12-13\n' },
+      args: ['--new-token'],
+    });
+    expect(await done).toBe(true);
+    expect(asked.filter((q) => q.startsWith('Paste the token'))).toHaveLength(1);
+    expect(ran).toContain('gh secret set HANDS_ON_UPDATE_TOKEN');
+    expect(said).not.toContain('The update token is already saved, and lasts until 2027-12-13.');
   });
   it.each([
     ['it expires within 30 days', { 'gh secret list': 'HANDS_ON_UPDATE_TOKEN\n', 'gh variable get': '2027-01-10\n' }, {}],

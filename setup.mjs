@@ -16,6 +16,7 @@ const worked = await setUp({
   root,
   home: homedir(),
   env: process.env,
+  args: process.argv.slice(2),
   read: (path) => (existsSync(path) ? readFileSync(path, 'utf8') : ''),
   save: (path, text) => {
     mkdirSync(dirname(path), { recursive: true });

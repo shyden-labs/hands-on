@@ -20,6 +20,14 @@ and your page shows the new version a few minutes later.
 You can do the same on GitHub: open your `hands-on` repository, then **Actions**, then **follow-releases**. The
 **...** menu there has **Disable workflow** and **Enable workflow**, and **Run workflow** updates now.
 
+Updates use a key you made during setup (the secret `HANDS_ON_UPDATE_TOKEN`). If that key is deleted, revoked or
+expires, the daily look fails and its run on GitHub says so at the top. With GitHub's notifications for Actions on (the
+default), GitHub also tells you the run failed. To save a new key, run this in your `hands-on` folder:
+
+```sh
+npm run setup -- --new-token
+```
+
 With updates off, **Run workflow** cannot start either: turn updates on again first, then update now.
 
 ## Settings
