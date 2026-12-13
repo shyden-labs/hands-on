@@ -14,6 +14,8 @@ permissions: {}
 
 jobs:
   release:
+    # A copy's setup makes its first release itself, so this would fail there (shyden-labs/hands-on#190).
+    if: github.repository == 'shyden-labs/hands-on'
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
