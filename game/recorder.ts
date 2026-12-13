@@ -9,6 +9,7 @@ import { localTime, markChecked, suspendedDays } from './limits.ts';
 import { ACHIEVEMENTS, LANGUAGES, TOPICS } from './list.ts';
 import { ART, artOf } from './medals.ts';
 import { pick } from './pick.ts';
+import { reportLink } from './report.ts';
 import { pageStore } from './store.ts';
 import type { Entry, Grade, Scored } from './types.ts';
 
@@ -97,6 +98,8 @@ export function record(to: {
   logs: string;
   search: (path: string) => string;
   repo?: string;
+  /** The Hands-On version the page is built from, such as v0.5.0; none outside a release. */
+  version?: string;
 }): string[] {
   const at = (name: string) => join(to.root, name);
   const read = (name: string) => (existsSync(at(name)) ? readFileSync(at(name), 'utf8') : '');
@@ -155,6 +158,8 @@ export function record(to: {
     name,
     // Where the page saves what its owner changes. A page built anywhere else cannot be edited.
     repo: to.repo ?? '',
+    // The Hands-On version it runs, shown beside the bug link and sent with a report (shyden-labs/hands-on#154).
+    version: to.version ?? '',
   }).replaceAll('<', String.raw`\u003c`);
   const picture = existsSync(at('photo.jpg')) ? `data:image/jpeg;base64,${readFileSync(at('photo.jpg')).toString('base64')}` : undefined;
   const photo = picture
@@ -164,7 +169,7 @@ export function record(to: {
     .replaceAll('__NAME__', () => safe(name))
     .replace('__ABOUT__', () => (line ? `<p class="lead">${safe(line)}</p>` : ''))
     .replace('__DATA__', () => data)
-    .replace('/* __STREAK__ */', () => [streakOf, heldUntilChecked, addResult, dayDetail, pageStore].map(String).join('\n'))
+    .replace('/* __STREAK__ */', () => [streakOf, heldUntilChecked, addResult, dayDetail, pageStore, reportLink].map(String).join('\n'))
     .replace('__PHOTO__', () => photo)
     // Last, so nothing in the rules is taken for a placeholder: the text to paste is SKILL.md itself (shyden-labs/hands-on#28).
     .replace('__SKILL__', () => safe(readFileSync(new URL('../skills/hands-on/SKILL.md', import.meta.url), 'utf8')));

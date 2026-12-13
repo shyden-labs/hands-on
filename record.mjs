@@ -31,6 +31,8 @@ const said = record({
   logs: `${homedir()}/.claude/projects`,
   search,
   repo: process.env['GITHUB_REPOSITORY'] ?? '',
+  // Set by .github/workflows/pages.yml to the release it builds; a page built anywhere else is no release.
+  version: process.env['HANDS_ON_VERSION'] ?? '',
 });
 if (args.length) {
   said.push(

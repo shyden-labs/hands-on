@@ -57,6 +57,17 @@ describe('a page that can be edited', () => {
     expect(shown(p.read('index.html'))).toMatchObject({ repo: 'me/hands-on' });
     expect(p.read('index.html')).toContain('function pageStore(');
   });
+  // The version it runs, shown on the page and sent with a bug report (shyden-labs/hands-on#154).
+  it('knows the Hands-On version it was built from', () => {
+    const p = player([]);
+    record({ root: p.root, args: [], now: NOW, logs: join(p.root, 'none'), search: () => '', version: 'v0.5.0' });
+    expect(shown(p.read('index.html'))).toMatchObject({ version: 'v0.5.0' });
+  });
+  it('has no version when it was not built from a release', () => {
+    const p = player([]);
+    p.run();
+    expect(shown(p.read('index.html'))).toMatchObject({ version: '' });
+  });
   it('has no repository when it was built anywhere but there', () => {
     const p = player([]);
     p.run();

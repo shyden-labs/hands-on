@@ -53,7 +53,7 @@ function build(log: Entry[], suspended: string[]): string {
   writeFileSync(join(root, 'log.json'), JSON.stringify(log));
   const days = Object.fromEntries(suspended.map((day) => [day, 'checked']));
   if (suspended.length) writeFileSync(join(root, 'limits.json'), JSON.stringify({ looked: 0, days }));
-  record({ root, args: [], now: NOW, logs: join(root, 'none'), search: () => '', repo: 'shyden-labs/hands-on' });
+  record({ root, args: [], now: NOW, logs: join(root, 'none'), search: () => '', repo: 'shyden-labs/hands-on', version: 'v0.5.0' });
   return pathToFileURL(join(root, 'index.html')).href;
 }
 
