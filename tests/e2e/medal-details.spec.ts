@@ -41,7 +41,8 @@ test('pressing a medal opens its details under it, on screen, and closes them ag
         await medal.click();
         await expect(details).toBeVisible();
         await expect(details.locator('.which b')).toHaveText(name);
-        expect.soft(await tagFromMedal(), `${name}: the metal tag stays where it was`).toBe(tagBefore);
+        // Within a pixel: the page's own smooth scroll leaves sub-pixel rounding, not a move.
+        expect.soft(Math.abs((await tagFromMedal()) - tagBefore), `${name}: the metal tag stays where it was`).toBeLessThanOrEqual(1);
         await expect(medal).toHaveAttribute('aria-expanded', 'true');
         await expect(medal).toHaveAttribute('aria-controls', (await details.getAttribute('id')) ?? 'missing');
         // Fully on screen without scrolling by hand, once the page has finished its own smooth scroll.
