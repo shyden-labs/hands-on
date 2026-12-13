@@ -247,6 +247,8 @@ git -C "$copy" -c user.name=Friend -c user.email=friend@example.com commit -q -m
 git -C "$copy" push -q --set-upstream origin main
 printf '{"ai":"claude-code"}\n' >"$copy/choices.json"
 [ "$user" = root ] || chown -R "$user" "$copy" "$origin"
+# The checks read the copy as this script's user, which may not own it: git refuses that unless told it is safe.
+look() { git -c safe.directory="$copy" -C "$copy" "$@"; }
 mv "$bin/gh" "$bin/gh.real"
 cat >"$bin/gh" <<EOF
 #!/bin/sh
@@ -275,9 +277,9 @@ for want in 'Your copy is on v0.1.0; the newest is v0.4.0. Updating it first.' "
   grep -qF -- "$want" "$tmp/brought.txt" || fail "the install over an older copy did not say $want: $(cat "$tmp/brought.txt")"
 done
 grep -qF 'gh pr merge update/v0.4.0 --auto --squash' "$tmp/gh.log" || fail "the update was not set to merge itself: $(cat "$tmp/gh.log")"
-[ "$(git -C "$copy" log -1 --format=%s)" = 'chore: update to v0.4.0 (Refs shyden-labs/hands-on#66)' ] ||
-  fail "the copy's main is not the update: $(git -C "$copy" log -1 --format=%s)"
-[ "$(git -C "$copy" rev-parse --abbrev-ref HEAD)" = main ] || fail 'the copy was left off its main'
+[ "$(look log -1 --format=%s)" = 'chore: update to v0.4.0 (Refs shyden-labs/hands-on#66)' ] ||
+  fail "the copy's main is not the update: $(look log -1 --format=%s)"
+[ "$(look rev-parse --abbrev-ref HEAD)" = main ] || fail 'the copy was left off its main'
 [ -f "$copy/setup.mjs" ] || fail "the copy does not hold the newest release's files"
 grep -q 'open-pull-requests-limit: 0' "$copy/.github/dependabot.yml" || fail "the copy's Dependabot version updates were not kept off"
 [ "$(cat "$copy/choices.json")" = '{"ai":"claude-code"}' ] || fail "the player's settings were not kept"
@@ -298,7 +300,7 @@ for want in "Your copy's update has not merged yet: https://github.com/friend/ha
   grep -qF -- "$want" "$tmp/stuck.txt" || fail "a stuck update did not say $want: $(cat "$tmp/stuck.txt")"
 done
 if grep -q 'Setting up your copy' "$tmp/stuck.txt"; then fail 'the setup ran after the update failed'; fi
-[ "$(git -C "$copy" rev-parse --abbrev-ref HEAD)" = main ] || fail 'a stuck update left the copy off its main'
+[ "$(look rev-parse --abbrev-ref HEAD)" = main ] || fail 'a stuck update left the copy off its main'
 rm -rf "$copy" "$origin" "$tmp/never-merges" "$tmp/looked"
 rm "$bin/gh"
 mv "$bin/gh.real" "$bin/gh"

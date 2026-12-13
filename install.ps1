@@ -252,6 +252,9 @@ function Copy-HandsOnRepository {
 # newest release's own follow code brings it up to date, the way a copy takes every release: its update pull request,
 # merged once its checks pass. The copy's own follow code may be too old to do that, so it is not the one run.
 function Update-HandsOnCopy {
+    [CmdletBinding(SupportsShouldProcess)]
+    param()
+    if (-not $PSCmdlet.ShouldProcess($script:HandsOn.Copy, 'Bring up to the newest release')) { return }
     $newest = $env:HANDS_ON_NEWEST
     $work = $null
     if (-not $newest) {

@@ -262,7 +262,26 @@ if args[:2] == ['pr', 'view']:
     sys.exit(0)
 sys.exit(subprocess.call([r'$real'] + args))
 "@
-    Set-Content (Join-Path $bin 'gh.cmd') "@`"$python`" `"$bringer`" %*`r`n@exit /b %ERRORLEVEL%"
+    # Node starts gh as gh.exe and never finds a gh.cmd, so this stand-in is a small program that hands each call to the
+    # script above, built with the C# compiler that comes with Windows' .NET Framework.
+    $shim = Join-Path $env:RUNNER_TEMP 'gh-shim.cs'
+    Set-Content $shim @"
+using System.Diagnostics;
+using System.Linq;
+class Gh {
+    static string Quote(string arg) { return "\"" + arg.Replace("\"", "\\\"") + "\""; }
+    static int Main(string[] args) {
+        var start = new ProcessStartInfo(@"$python", Quote(@"$bringer") + " " + string.Join(" ", args.Select(Quote)));
+        start.UseShellExecute = false;
+        var run = Process.Start(start);
+        run.WaitForExit();
+        return run.ExitCode;
+    }
+}
+"@
+    $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+    $built = & $csc /nologo /target:exe "/out:$(Join-Path $bin 'gh.exe')" $shim
+    if ($LASTEXITCODE -ne 0) { Exit-Proof "the stand-in gh could not be built: $built" }
     Set-Content $calls ''
     $env:HANDS_ON_STOP_AT = 'setup'
     $env:HANDS_ON_NEWEST = $root
@@ -300,6 +319,7 @@ sys.exit(subprocess.call([r'$real'] + args))
     if ((& git -C $copy rev-parse --abbrev-ref HEAD) -ne 'main') { Exit-Proof 'a stuck update left the copy off its main' }
     Remove-Item Env:HANDS_ON_STOP_AT, Env:HANDS_ON_NEWEST, Env:HANDS_ON_UPDATE_WAIT
     Remove-Item -Recurse -Force $copy, $origin, $stuck, $looked
+    Remove-Item (Join-Path $bin 'gh.exe')
 
     Remove-Item (Join-Path $bin 'gh.cmd'), $never
     $env:GH_TOKEN = $token
