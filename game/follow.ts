@@ -318,3 +318,26 @@ export function bringUp(tools: InstallTools): boolean {
     return false;
   }
 }
+
+/** npm run update: the install's own update by pull request, then this computer's copy refreshed (shyden-labs/hands-on#142). */
+export function updateByHand(tools: InstallTools): boolean {
+  const { say, run } = tools;
+  try {
+    if (isOriginal(run)) {
+      say('This is the original, not a copy of it.');
+      return false;
+    }
+    const main = () => run('git', ['rev-parse', 'refs/heads/main']).trim();
+    const before = main();
+    // The same update the install makes: a set-up copy's main takes it only by pull request.
+    if (!bringUp(tools)) return false;
+    if (main() === before) return true;
+    run('npm', ['ci']);
+    run('node', ['record.mjs', '--publish']);
+    say('Your results, picture and settings are as they were.');
+    return true;
+  } catch (error) {
+    say((error as Error).message.trim());
+    return false;
+  }
+}
