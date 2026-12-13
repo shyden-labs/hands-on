@@ -60,5 +60,6 @@
 {"at":"2026-12-12T15:38","kind":"code","ok":true,"given":true,"project":"hands-on","title":"Fill the fire status and its last-hour red","language":"JavaScript","topics":["functions","accessibility"],"lines":1,"blanks":0},
 {"at":"2026-12-13T18:35","kind":"code","ok":true,"project":"hands-on","title":"Name a refused update token","language":"TypeScript","topics":["bugfix","errors"],"lines":9,"blanks":0},
 {"at":"2026-12-13T18:39","kind":"code","ok":false,"project":"hands-on","title":"Replace a saved update token on request","language":"TypeScript","topics":["conditions","auth"],"lines":1,"blanks":0},
-{"at":"2026-12-13T18:45","kind":"code","ok":true,"project":"hands-on","title":"Replace a saved update token on request","language":"TypeScript","topics":["conditions","auth"],"lines":1,"blanks":0}
+{"at":"2026-12-13T18:45","kind":"code","ok":true,"project":"hands-on","title":"Replace a saved update token on request","language":"TypeScript","topics":["conditions","auth"],"lines":1,"blanks":0},
+{"at":"2026-12-13T18:51","kind":"code","ok":true,"project":"hands-on","title":"Report a failed update check on the run page","language":"TypeScript","topics":["ci","errors","conditions"],"lines":7,"blanks":0}
 ]
