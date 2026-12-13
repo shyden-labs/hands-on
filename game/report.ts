@@ -33,7 +33,7 @@ export function reportLink(version: string, agent: Agent): string {
   )
     .map(([pattern, name]) => {
       const found = pattern.exec(ua);
-      return found ? `${name} ${found[1] ?? ''}` : '';
+      return found ? `${name} ${found.slice(1).join('')}` : '';
     })
     .find(Boolean);
   const browser = brand ? `${brand.brand.replace(/^(Google|Microsoft) /, '')} ${brand.version}` : (fromAgent ?? '');

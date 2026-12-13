@@ -9,6 +9,7 @@ import { localTime, markChecked, suspendedDays } from './limits.ts';
 import { ACHIEVEMENTS, LANGUAGES, TOPICS } from './list.ts';
 import { ART, artOf } from './medals.ts';
 import { pick } from './pick.ts';
+import { reportLink } from './report.ts';
 import { pageStore } from './store.ts';
 import type { Entry, Grade, Scored } from './types.ts';
 
@@ -168,7 +169,7 @@ export function record(to: {
     .replaceAll('__NAME__', () => safe(name))
     .replace('__ABOUT__', () => (line ? `<p class="lead">${safe(line)}</p>` : ''))
     .replace('__DATA__', () => data)
-    .replace('/* __STREAK__ */', () => [streakOf, heldUntilChecked, addResult, dayDetail, pageStore].map(String).join('\n'))
+    .replace('/* __STREAK__ */', () => [streakOf, heldUntilChecked, addResult, dayDetail, pageStore, reportLink].map(String).join('\n'))
     .replace('__PHOTO__', () => photo)
     // Last, so nothing in the rules is taken for a placeholder: the text to paste is SKILL.md itself (shyden-labs/hands-on#28).
     .replace('__SKILL__', () => safe(readFileSync(new URL('../skills/hands-on/SKILL.md', import.meta.url), 'utf8')));

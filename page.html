@@ -2087,8 +2087,10 @@
         </p>
         <p>
           Hands-On is a pre-release, so there may be bugs. Please
-          <a href="https://github.com/shyden-labs/hands-on/issues/new?template=bug.yml">report any bug</a>, with screenshots or a video.
+          <a id="report" href="https://github.com/shyden-labs/hands-on/issues/new?template=bug.yml">report any bug</a>, with screenshots or
+          a video.
         </p>
+        <p id="version" hidden></p>
         <p class="ctas">
           <a class="cta" href="https://github.com/shyden-labs/hands-on/blob/main/docs/install.md">Get started</a>
         </p>
@@ -2162,6 +2164,12 @@
         const day = (s) =>
           new Date(s.slice(0, 10) + 'T12:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
         /* __STREAK__ */
+        // The version this page runs, and a bug link that fills it in with the system and the browser (shyden-labs/hands-on#154).
+        $('report').href = reportLink(D.version, { userAgent: navigator.userAgent, brands: navigator.userAgentData?.brands });
+        if (D.version) {
+          $('version').textContent = `This page runs Hands-On ${D.version}.`;
+          $('version').hidden = false;
+        }
         const today = Date.parse(new Intl.DateTimeFormat('en-CA', { timeZone: D.zone }).format(new Date()) + 'T00:00Z') / 864e5,
           S = streakOf(D.days, today, D.dayTarget, heldUntilChecked(D.held, D.built, today));
         const pct = (a, b) => Math.max(0, Math.min(100, (a / b) * 100)),
