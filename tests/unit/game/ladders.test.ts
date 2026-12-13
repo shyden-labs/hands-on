@@ -67,6 +67,11 @@ describe('every new medal', () => {
     // Projects in one day and one week (shyden-labs/hands-on#40): projects-at-once.test.ts.
     'projday',
     'projweek',
+    // Many projects at once (shyden-labs/hands-on#55): many-projects.test.ts.
+    'multiday',
+    'switches',
+    'keptgoing',
+    'solid',
     ...TOPICS.slice(16).map(([id]) => `topic-${id}`),
   ]);
   const added = ACHIEVEMENTS.filter((a) => !a.hidden && !old.has(a.id) && !later.has(a.card));

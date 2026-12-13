@@ -107,6 +107,10 @@ function playStyle(): Entry[] {
   }
   // A day in 30 projects: the top of projects in one day and in one week (shyden-labs/hands-on#40).
   for (let p = 0; p < 30; p++) log.push(code({ at: `${date(60)}T10:${String(p).padStart(2, '0')}`, project: `busy${p}` }));
+  // A day of 50 switches between two projects, then 500 days in two projects each (shyden-labs/hands-on#55).
+  for (let i = 0; i <= 50; i++)
+    log.push(code({ at: `${date(61)}T${String(Math.floor(i / 6)).padStart(2, '0')}:${String(i % 6)}0`, project: `sw${i % 2}` }));
+  for (let d = 62; d < 562; d++) for (const project of ['left', 'right']) log.push(code({ at: `${date(d)}T10:00`, project }));
   return log;
 }
 
@@ -158,6 +162,7 @@ export const HISTORIES: Record<string, { build: () => Entry[]; share: Share }> =
         'clock',
         'hours',
         'keptMine',
+        'solid',
         'projects',
         'times',
       ),
@@ -176,6 +181,7 @@ export const HISTORIES: Record<string, { build: () => Entry[]; share: Share }> =
         'doubles',
         'flawless',
         'fullMonths',
+        'keptGoing',
         'longestBreak',
         'monthRun',
         'noFreeze',
@@ -194,7 +200,7 @@ export const HISTORIES: Record<string, { build: () => Entry[]; share: Share }> =
   },
   playStyle: {
     build: playStyle,
-    share: tallies('topCombos', 'bests', 'projDay', 'projWeek'),
+    share: tallies('topCombos', 'bests', 'projDay', 'projWeek', 'multiDays', 'switches'),
   },
   misses: {
     build: misses,
