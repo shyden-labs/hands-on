@@ -180,6 +180,10 @@ export function progress(log: Entry[], held: Held = {}) {
     bests: 0,
     projDay: 0,
     projWeek: 0,
+    multiDays: 0,
+    switches: 0,
+    keptGoing: 0,
+    solid: 0,
     actions: 0,
     languages: 0,
     projects: 0,
@@ -228,6 +232,12 @@ export function progress(log: Entry[], held: Held = {}) {
   let projectsToday = new Set<string>();
   let projectsThisWeek = new Set<string>();
   let weekOf = Number.NaN;
+  // Today's last project and switches between projects, and each project's days and right answers.
+  let lastProject: string | undefined;
+  let switchesToday = 0;
+  let twoToday = false;
+  const projectDays = new Map<string, { last: string; n: number }>();
+  const projectWins = new Map<string, number>();
   let beatOn = '';
   let missed = false;
   let missDay = '';
@@ -327,6 +337,9 @@ export function progress(log: Entry[], held: Held = {}) {
     if (day === lastDay) return;
     bestBefore = m.bestDay;
     projectsToday = new Set();
+    lastProject = undefined;
+    switchesToday = 0;
+    twoToday = false;
     const date = new Date(`${day}T00:00Z`);
     m.days++;
     mixToday = new Set();
@@ -346,6 +359,24 @@ export function progress(log: Entry[], held: Held = {}) {
     lastDay = day;
   };
 
+  /** Counts what one right answer in a project adds to the many-projects medals (shyden-labs/hands-on#55). */
+  const countProject = (project: string, day: string) => {
+    // A day counts once, when its second project comes.
+    if (projectsToday.size === 2 && !twoToday) {
+      twoToday = true;
+      m.multiDays++;
+    }
+    if (lastProject !== undefined && lastProject !== project) m.switches = Math.max(m.switches, ++switchesToday);
+    lastProject = project;
+    const was = projectDays.get(project) ?? { last: '', n: 0 };
+    const kept = was.last === day ? was : { last: day, n: was.n + 1 };
+    projectDays.set(project, kept);
+    m.keptGoing = Math.max(m.keptGoing, kept.n);
+    const wins = (projectWins.get(project) ?? 0) + 1;
+    projectWins.set(project, wins);
+    m.solid += Number(wins === 10);
+  };
+
   /** Counts when one right answer came. */
   const countWhen = (e: Entry, day: string) => {
     const hour = Number(e.at.slice(11, 13));
@@ -359,6 +390,7 @@ export function progress(log: Entry[], held: Held = {}) {
     }
     projectsToday.add(e.project);
     projectsThisWeek.add(e.project);
+    countProject(e.project, day);
     m.projDay = Math.max(m.projDay, projectsToday.size);
     m.projWeek = Math.max(m.projWeek, projectsThisWeek.size);
     if (bestBefore > 0 && today > bestBefore && beatOn !== day) {

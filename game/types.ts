@@ -74,6 +74,12 @@ export interface Tally {
   /** The most projects with a right answer in one day, and in one week from Monday to Sunday (shyden-labs/hands-on#40). */
   projDay: number;
   projWeek: number;
+  /** Days with right answers in two or more projects; the most switches between projects in a day; the most days one
+   * project has had a right answer on; and the projects with 10 right answers (shyden-labs/hands-on#55). */
+  multiDays: number;
+  switches: number;
+  keptGoing: number;
+  solid: number;
   actions: number;
   languages: number;
   projects: number;

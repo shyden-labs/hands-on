@@ -669,6 +669,10 @@ Object.assign(ART, {
   combo: ['#fff0a8', '#7a4a00', fill('M56 18L30 56h17l-5 26 28-40H52Z', Y) + line('M56 18L30 56h17l-5 26 28-40H52Z', O, 3)],
   // Projects at once (shyden-labs/hands-on#40): three folders in one day, and a week's calendar strip of them.
   projday: ['#d8e6ff', '#1d3a7a', box(18, 30, 26, 20, 4, B) + box(37, 44, 26, 20, 4, P) + box(56, 58, 26, 20, 4, N)],
+  multiday: ['#d4f0e4', '#0e5a3a', box(18, 26, 30, 48, 5, B) + box(52, 26, 30, 48, 5, N) + line('M33 40v20M67 40v20', W, 4)],
+  switches: ['#ffe0c8', '#7a2e0a', line('M22 38h50l-10-10M78 62H28l10 10', O, 6)],
+  keptgoing: ['#e0f0ff', '#14406b', box(22, 54, 56, 22, 4, B) + many(5, (i) => box(26 + i * 10, 30, 6, 20, 2, i % 2 ? W : S))],
+  solid: ['#f0e6d0', '#5c3c13', many(3, (r) => many(4 - r, (c) => box(20 + r * 8 + c * 16, 66 - r * 16, 14, 14, 2, [O, Y, R][r])))],
   projweek: [
     '#e6dcff',
     '#3a1d7a',

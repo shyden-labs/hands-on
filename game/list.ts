@@ -506,6 +506,8 @@ const NAMES: Record<string, string> = {
   'collector-700': 'Legend of the Wall',
   'collector-1000': 'Completionist',
 };
+/** The steps of a ladder that counts days or times with no ceiling. */
+const EACH_STEP = [1, 2, 3, 5, 10, 15, 20, 25, 30, 40, 50, 60, 75, 90, 100, 125, 150, 175, 200, 250, 300, 350, 400, 450, 500];
 const GOALS = {
   wins: [1, 5, 10, 25, 50, 75, 100, 150, 200, 250, 300, 400, 500, 750, 1000, 1250, 1500, 2000, 2500, 3000, 4000, 5000, 6000, 7500, 10000],
   level: [2, 3, 5, 6, 10, 15, 20, 25, 30, 35, 40, 45, 46, 48, 50],
@@ -522,6 +524,10 @@ const GOALS = {
   // One best broken a day at most, each needing a busier day than any before: 25 is a day of 26 right or more.
   projday: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
   projweek: [2, 3, 4, 5, 6, 8, 10, 12, 14, 16, 18, 20, 22, 25, 30],
+  multiday: EACH_STEP,
+  switches: [1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50],
+  keptgoing: [2, 3, 5, 7, 10, 14, 21, 30, 45, 60, 75, 90, 100, 120, 150, 180, 200, 250, 300, 365, 400, 500, 600, 730, 1000],
+  solid: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 16, 18, 20, 25, 30, 35, 40, 45, 50, 60, 70, 85, 100],
   bests: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25],
   daily: [2, 3, 5, 7, 10, 14, 21, 30, 50, 75, 100, 150, 200, 250, 365, 400, 450, 500, 550, 600, 700, 750, 800, 900, 1000],
   active: [1, 3, 5, 10, 15, 25, 50, 75, 100, 150, 200, 250, 300, 365, 500, 600, 700, 750, 800, 900, 1000, 1250, 1500, 1750, 2000],
@@ -907,6 +913,42 @@ ladder(
   'projDay',
   (n) => `Get one right in ${n} different projects in one day`,
   'Juggler',
+);
+ladder(
+  'Craft',
+  'Projects',
+  'multiday',
+  'Days in two projects',
+  'multiDays',
+  (n) => `Get right answers in two or more projects on ${plural(n, 'day')}`,
+  'Two-Track',
+);
+ladder(
+  'Craft',
+  'Projects',
+  'switches',
+  'Switches in one day',
+  'switches',
+  (n) => `Switch project ${plural(n, 'time')} in one day, each time with a right answer`,
+  'Hopper',
+);
+ladder(
+  'Craft',
+  'Projects',
+  'keptgoing',
+  'One project kept going',
+  'keptGoing',
+  (n) => `Get right answers in one project on ${n} different days`,
+  'Keeper',
+);
+ladder(
+  'Craft',
+  'Projects',
+  'solid',
+  'Projects with 10 right',
+  'solid',
+  (n) => `Get 10 right in each of ${plural(n, 'project')}`,
+  'Cornerstone',
 );
 ladder(
   'Craft',
