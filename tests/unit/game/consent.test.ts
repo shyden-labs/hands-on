@@ -83,6 +83,16 @@ describe('the warning before the AI is changed', () => {
     expect(text).toContain('█ █ █  █████  ████   █ █ █   █   █ █ █  █  ██');
   });
 
+  it('makes the tape as wide as the box, so the warning is one clean block', async () => {
+    const { tools, said } = warned(['yes']);
+    await agreeToChange(tools, FILES);
+    const shown = said.map((line) => line.replace(new RegExp(`${ESC}\\[[0-9;]*m`, 'g'), ''));
+    const tape = shown.filter((line) => line.includes(' CAUTION '));
+    const box = shown.filter((line) => line.includes('PRE-RELEASE SOFTWARE'));
+    expect(tape).toHaveLength(2);
+    expect(tape.map((line) => line.length)).toEqual([box[0]?.length, box[0]?.length]);
+  });
+
   it('sounds once as it shows, before the wait', async () => {
     const { tools, events } = warned(['yes']);
     await agreeToChange(tools, FILES);
