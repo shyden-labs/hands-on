@@ -101,6 +101,8 @@ The command shows each step as it goes, from `Step 1 of 9` to `Step 9 of 9`.
    your home folder.
 4. **Step 8** asks two questions: the name your page shows, and which coding AI you use. Type each answer and press
    Enter. Everything else starts with a sensible setting, and you can change any of it later (see below).
+   Run again on a copy that is already set up, it keeps your answers and asks only a question it has no answer to
+   yet, saying `Your answers were kept: change them with npm run settings`.
    Then it opens a GitHub page to make a token, so new versions of Hands-On reach your copy by themselves. On that
    page, under "Repository access", pick "Only select repositories" and choose `hands-on`, press "Generate token",
    copy it, and paste it into the window. It shows as stars, one for each character: Backspace takes one away. Press Enter.
