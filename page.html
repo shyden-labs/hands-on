@@ -2688,8 +2688,7 @@
           return T;
         };
         let keepSeen = () => {};
-        const seenHere = new Set(),
-          news = new Set(),
+        const news = new Set(),
           mark = (n) => (n ? `<span class="new">${n} new</span>` : '');
         const chosen = {};
         let pick = 'Overview',
@@ -2798,7 +2797,6 @@
             pl.on ? `<div>${sum(pl)}</div>` : `<div class="bar"><i style="width:${pct(pl.have, pl.goal)}%"></i></div><div>${sum(pl)}</div>`,
             `</div></div>`,
           ].join('');
-          if (news.has(pl.id)) seenHere.add(pl.id);
         };
         const nav = () =>
           ($('nav').innerHTML = secs
@@ -2874,13 +2872,12 @@
             ? `<div class="tracks">${T}</div>`
             : `<p>${either(want === 'Completed', 'Nothing completed here yet.', 'Everything here is complete.')}</p>`;
           place();
-          // Being shown here counts as seen: it is saved now, and the NEW mark goes once another tab is opened.
-          for (const b of $('panel').querySelectorAll('[data-id]')) if (news.has(b.dataset.id)) seenHere.add(b.dataset.id);
-          if (seenHere.size) keepSeen();
         };
-        const leave = () => {
-          for (const id of seenHere) news.delete(id);
-          seenHere.clear();
+        // A NEW mark goes only when its medal is pressed, as an unread message is read only when opened; being shown
+        // in a tab is not seeing it (shyden-labs/hands-on#184). The look is saved at once.
+        const seen = (id) => {
+          if (!news.delete(id)) return;
+          keepSeen();
           tally();
           plat();
           nav();
@@ -2889,7 +2886,6 @@
           const b = e.target.closest('button');
           if (!b) return;
           const to = secs[[...$('nav').children].indexOf(b)];
-          if (to !== pick) leave();
           pick = to;
           show();
           const bar = $('nav'),
@@ -2909,7 +2905,7 @@
           const go = e.target.closest('[data-go]');
           if (go) {
             const a = A.find((x) => x.id === go.dataset.go);
-            leave();
+            seen(a.id);
             const at = secs.find((x) => a.tab === x);
             if (!at) return;
             pick = at;
@@ -2927,6 +2923,7 @@
           const id = b.dataset.id,
             k = b.dataset.k;
           chosen[k] = chosen[k] === id ? undefined : id;
+          seen(id);
           show();
           [...$('panel').querySelectorAll('[data-id]')].find((x) => x.dataset.id === id)?.focus({ preventScroll: true });
           if (chosen[k]) $(b.getAttribute('aria-controls'))?.scrollIntoView({ block: 'nearest' });
@@ -2979,7 +2976,7 @@
         // Anything unlocked that has not been looked at yet is new.
         const have = A.filter((a) => a.on).map((a) => a.id);
         const compare = (seen, save) => {
-          keepSeen = () => save(have.filter((id) => !news.has(id) || seenHere.has(id)));
+          keepSeen = () => save(have.filter((id) => !news.has(id)));
           if (!seen) return keepSeen();
           for (const id of have) if (!seen.includes(id)) news.add(id);
           if (news.size) {
