@@ -12,7 +12,6 @@ interface Player {
 }
 interface Chosen {
   call?: string;
-  pronouns?: string;
   ai?: string;
   mode?: string;
   fullyHandsOn?: string;
@@ -30,12 +29,11 @@ function list(player: Player, chosen: Chosen): string[] {
     `  1. Name: ${player.name}`,
     `  2. A line about you: ${player.about ?? 'none'}`,
     `  3. What the AI calls you: ${chosen.call ?? player.name}`,
-    `  4. Pronouns: ${chosen.pronouns ?? 'none, so the AI uses they/them'}`,
-    `  5. Coding AI: ${words(CHOICES.ai, chosen.ai)}`,
-    `  6. Hands-on mode: ${words(CHOICES.mode, chosen.mode)}`,
-    `  7. In fully hands-on, the AI may: ${words(CHOICES.fullyHandsOn, chosen.fullyHandsOn)}`,
-    `  8. Notifications: ${words(CHOICES.notify, chosen.notify)}`,
-    `  9. Sound: ${chosen.sound === false ? 'off' : 'on'}`,
+    `  4. Coding AI: ${words(CHOICES.ai, chosen.ai)}`,
+    `  5. Hands-on mode: ${words(CHOICES.mode, chosen.mode)}`,
+    `  6. In fully hands-on, the AI may: ${words(CHOICES.fullyHandsOn, chosen.fullyHandsOn)}`,
+    `  7. Notifications: ${words(CHOICES.notify, chosen.notify)}`,
+    `  8. Sound: ${chosen.sound === false ? 'off' : 'on'}`,
   ];
 }
 
@@ -64,24 +62,16 @@ async function change(tools: SettingsTools, pick: string, player: Player, chosen
     }
     case '3':
       return [player, { ...chosen, call: (await typed(tools, `What should the AI call you? (press Enter for ${name}) `)) ?? name }];
-    case '4': {
-      const { pronouns: _old, ...rest } = chosen;
-      const pronouns = await typed(
-        tools,
-        'Your pronouns, such as she/her, he/him or they/them (press Enter for none; the AI then uses they/them): ',
-      );
-      return [player, { ...rest, ...(pronouns && { pronouns }) }];
-    }
-    case '5':
+    case '4':
       return [player, { ...chosen, ai: await choose(tools, 'Which coding AI do you use?', CHOICES.ai, false) }];
-    case '6':
+    case '5':
       return [player, { ...chosen, mode: await choose(tools, 'How hands-on by default?', CHOICES.mode, true) }];
-    case '7':
+    case '6':
       return [
         player,
         { ...chosen, fullyHandsOn: await choose(tools, 'In fully hands-on, what may the AI still do itself?', CHOICES.fullyHandsOn, true) },
       ];
-    case '8':
+    case '7':
       return [player, { ...chosen, notify: await choose(tools, 'When should the AI notify you that it needs you?', CHOICES.notify, true) }];
     default:
       return [player, { ...chosen, sound: await yes(tools, 'Play a sound when the AI needs you?') }];
@@ -101,12 +91,14 @@ export async function changeSettings(tools: SettingsTools): Promise<boolean> {
     say('This copy is not set up yet. Run npm run setup first.');
     return false;
   }
-  let [player, chosen]: [Player, Chosen] = [{ ...before[0], name: before[0].name }, before[1]];
+  // Pronouns an older copy saved are dropped: the AI calls the player by the name they chose (shyden-labs/hands-on#126).
+  const { pronouns: _dropped, ...saved } = before[1] as Chosen & { pronouns?: string };
+  let [player, chosen]: [Player, Chosen] = [{ ...before[0], name: before[0].name }, saved];
   for (;;) {
     for (const line of list(player, chosen)) say(line);
     const pick = (await tools.ask('Type a number to change it, or press Enter to finish: ')).trim();
     if (!pick) break;
-    if (!/^[1-9]$/.test(pick)) continue;
+    if (!/^[1-8]$/.test(pick)) continue;
     [player, chosen] = await change(tools, pick, player, chosen);
   }
   const playerChanged = JSON.stringify(player) !== JSON.stringify(before[0]);

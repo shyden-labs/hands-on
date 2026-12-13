@@ -55,11 +55,11 @@ Or, by hand:
 1. Press **Use this template** on GitHub, make the copy public, and clone it.
 2. Sign in to GitHub's command line tool (`gh auth login`).
 3. Run `npm ci && npm run setup`, and answer its two questions: the name the page shows and which coding AI you use.
-   Everything else starts with a default; change any of it later with `npm run settings` (what the AI calls you and
-   your pronouns, how hands-on to be by default, notifications and the sound). The answers about the AI stay on your
+   Everything else starts with a default; change any of it later with `npm run settings` (what the AI calls you,
+   how hands-on to be by default, notifications and the sound). The answers about the AI stay on your
    machine, in `choices.json`, and are never published.
 4. The wizard tells your AI to use Hands-On at the start of every session, in its own instructions file (Claude Code,
-   OpenAI Codex, Gemini CLI, GitHub Copilot or Cursor). For any other AI, it prints the line to add yourself.
+   OpenAI Codex, Gemini CLI, GitHub Copilot or Cursor, now Grok Build). For any other AI, it prints the line to add yourself.
 5. For Claude Code, it also installs the Hands-On hooks in `~/.claude/settings.json`, keeping any already there: one
    makes Claude ask how hands-on to be at the start of every session, the other alerts you only when your choices allow
    it. Claude Code's own alerts are turned off, because a hook cannot stop them. The hooks are untested: no real Claude

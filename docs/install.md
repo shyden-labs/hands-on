@@ -124,6 +124,6 @@ Your page appears a few minutes later. Its address is on GitHub: open your `hand
 ## Changing your settings later
 
 In a terminal, go to your `hands-on` folder and run `npm run settings`. It lists every setting with its value: your
-name and a line about you on your page, what the AI calls you and your pronouns, which coding AI you use, how
+name and a line about you on your page, what the AI calls you, which coding AI you use, how
 hands-on to be by default, what the AI may do in fully hands-on, when to be notified, and the sound. Type a setting's
 number to change it, and press Enter on its own when you are done.

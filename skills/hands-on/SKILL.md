@@ -22,7 +22,7 @@ The setup wizard saved how the player wants to be treated in `choices.json`, in 
 session, and follow it. It stays on the player's machine: never publish it, quote it in a public place or put it in a
 result.
 
-- `call`: the name to use in every reply. `pronouns`: use them; when there are none, use they/them.
+- `call`: the name the player chose: call them by that name in every reply.
 - `ai`: the tool the player uses. When it is one Hands-On installs hooks for, the hooks enforce parts of this file;
   follow every rule here either way.
 - `mode`: `ask` (ask at the start of every session), or `auto`, `partial` or `full` (use that mode without asking).
