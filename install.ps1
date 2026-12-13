@@ -387,6 +387,30 @@ function Show-HandsOnFinish {
         }
         finally { Pop-Location }
     }
+    # The success screen comes last, once the page is published and opened (shyden-labs/hands-on#189; Shyden,
+    # 2026-12-13): first the page, updates and the user guide; then the fireworks; after them only carry on as normal,
+    # the command that starts the AI chosen, and the pre-release line with the bug link.
+    $lines = @('')
+    if ($page) { $lines += '   Your progress shows on your page:', '', "       $page" }
+    else { $lines += '   Your progress shows on your page. Its address', '   is under Settings, Pages, in your hands-on', '   repository on GitHub.' }
+    $lines += '',
+        '   Updates come by themselves once a day (on by default).',
+        '   In your hands-on folder, run:',
+        '',
+        '       gh workflow run follow-releases       (update now)',
+        '       gh workflow disable follow-releases   (turn updates off)',
+        '       gh workflow enable follow-releases    (turn them on again)',
+        '',
+        '   Or use the Actions tab of your hands-on repository on GitHub.',
+        '   Everything else you can change is in the user guide:',
+        '',
+        '       https://github.com/shyden-labs/hands-on/blob/main/docs/using.md',
+        ''
+    foreach ($line in $lines) { Write-HandsOnLine $line }
+    if (-not (Open-HandsOnCopy $repo $page)) {
+        $waited = if ($env:HANDS_ON_PAGE_WAIT) { $env:HANDS_ON_PAGE_WAIT } else { '180' }
+        Exit-HandsOn "your page is not published yet, after waiting $waited s." "Your copy is set up. Your page shows at $page within a few minutes; if it does not, look under Settings, Pages, in your hands-on repository on GitHub."
+    }
     # Design 4, fireworks, in bold white on green (Shyden, 2026-12-13, shyden-labs/hands-on#168); no colour with
     # NO_COLOR (no-color.org) or TERM=dumb. Each row is padded so the green makes one block.
     $colour = -not $env:NO_COLOR -and $env:TERM -ne 'dumb'
@@ -406,30 +430,12 @@ function Show-HandsOnFinish {
     )
     if ($start) { $lines += '   To start, open a new window and run:', '', "       $start" }
     else { $lines += '   To start, open a new window and start', '   your coding AI in your project.' }
-    $lines += ''
-    if ($page) { $lines += '   Your progress shows on your page:', '', "       $page" }
-    else { $lines += '   Your progress shows on your page. Its address', '   is under Settings, Pages, in your hands-on', '   repository on GitHub.' }
     $lines += '',
-        '   Updates come by themselves once a day (on by default).',
-        '   In your hands-on folder, run:',
-        '',
-        '       gh workflow run follow-releases       (update now)',
-        '       gh workflow disable follow-releases   (turn updates off)',
-        '       gh workflow enable follow-releases    (turn them on again)',
-        '',
-        '   Or use the Actions tab of your hands-on repository on GitHub.',
-        '   Everything else you can change is in the user guide:',
-        '',
-        '       https://github.com/shyden-labs/hands-on/blob/main/docs/using.md',
-        ''
-    foreach ($line in $lines) { Write-HandsOnLine $line }
-    Open-HandsOnCopy $repo $page
-    $lines = @('', "   And voil$([char]0x00E0), you're on your way!", '',
         '   ---------------------------------------------',
         '   Pre-release: if something goes wrong, please',
         '   report it, with screenshots or a video, at',
         '   https://github.com/shyden-labs/hands-on/issues/new?template=bug.yml',
-        '')
+        ''
     foreach ($line in $lines) { Write-HandsOnLine $line }
 }
 
@@ -453,7 +459,7 @@ function Open-HandsOnCopy([string]$Repo, [string]$Page) {
     if ($Repo) { foreach ($line in '   Your repository on GitHub:', '', "       $Repo", '') { Write-HandsOnLine $line } }
     if (-not $Page) {
         if ($Repo) { Write-HandsOnLine '   Opening your repository in your browser.'; Open-HandsOnPage $Repo }
-        return
+        return $true
     }
     $wait = if ($env:HANDS_ON_PAGE_WAIT) { [int]$env:HANDS_ON_PAGE_WAIT } else { 180 }
     $waited = 0
@@ -465,8 +471,7 @@ function Open-HandsOnCopy([string]$Repo, [string]$Page) {
         catch {
             if ($waited -ge $wait) {
                 if ($Repo) { Write-HandsOnLine '   Opening your repository in your browser.'; Open-HandsOnPage $Repo }
-                Write-HandsOnLine '   Your page is not published yet: it shows there in a few minutes.'
-                return
+                return $false
             }
             if ($waited -eq 0) { Write-HandsOnLine '   Waiting for GitHub to publish your page (this takes a minute or two)...' }
             Start-Sleep -Seconds 10
@@ -476,6 +481,7 @@ function Open-HandsOnCopy([string]$Repo, [string]$Page) {
     Write-HandsOnLine '   Opening your repository and your page in your browser.'
     if ($Repo) { Open-HandsOnPage $Repo }
     Open-HandsOnPage $Page
+    return $true
 }
 
 function Install-HandsOn {
