@@ -89,10 +89,11 @@ You can use either PowerShell or Command Prompt. PowerShell is the easier one.
 The command shows each step as it goes, from `Step 1 of 9` to `Step 9 of 9`.
 
 1. **Steps 1 to 5** install Node, GitHub's gh tool and git. Nothing needs doing: wait for `Step 6 of 9`.
-2. **Step 6, signing in to GitHub.** The window shows a one-time code of eight letters and numbers, such as
-   `A1B2-C3D4`, and asks you to press Enter. Press Enter: your web browser opens GitHub. Sign in, or press
-   **Create an account** and follow GitHub's steps. Type the code when GitHub asks for it, then press
-   **Authorize**. Go back to the window you pasted the command into.
+2. **Step 6, signing in to GitHub.** Your web browser opens GitHub's sign-in page, and the window shows a one-time
+   code of eight letters and numbers, such as `A1B2-C3D4`. Sign in, or press **Create an account** and follow
+   GitHub's steps. Type the code when GitHub asks for it, then press **Authorize**. The window carries on by itself.
+   If no browser opens, open the address the window shows. If the sign-in does not finish (the code ran out, or you
+   pressed Cancel), the window asks `Try again with a new code? (Y/n)`: press Enter to get a new code.
 3. **Step 7** makes your own copy of Hands-On on GitHub and on this computer, in a folder called `hands-on` in
    your home folder.
 4. **Step 8** asks two questions: the name your page shows, and which coding AI you use. Type each answer and press
