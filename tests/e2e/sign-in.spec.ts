@@ -52,6 +52,14 @@ const forWorker = (github: GitHub) => async (input: RequestInfo | URL, init?: Re
   return json({ message: 'Not Found' }, 404);
 };
 
+/**
+ * Sends the browser on to an address. A 302 fulfilled here is followed by the browser but its next request is not
+ * routed (measured on CI, run 49123328622: ERR_NAME_NOT_RESOLVED for sign-in.test), so the redirect is a page that
+ * navigates on; the Worker's own 302 and its Location are pinned by tests/unit/sign-in-worker.test.ts.
+ */
+const follow = (route: Route, location: string) =>
+  route.fulfill({ contentType: 'text/html', body: `<script>location.replace(${JSON.stringify(location)})</script>` });
+
 /** Serves the built page at https://pages.test, and stands in for GitHub and the Worker. */
 async function standIn(player: Page, over: Partial<GitHub> = {}): Promise<GitHub> {
   const github: GitHub = { login: 'shyden-labs', refuseSaves: false, challenge: '', saved: [], revoked: [], ...over };
@@ -74,7 +82,7 @@ async function standIn(player: Page, over: Partial<GitHub> = {}): Promise<GitHub
     expect.soft(asked.get('code_challenge_method')).toBe('S256');
     github.challenge = asked.get('code_challenge') ?? '';
     const back = `${WORKER}/callback?code=c1&state=${encodeURIComponent(asked.get('state') ?? '')}`;
-    await route.fulfill({ status: 302, headers: { location: back } });
+    await follow(route, back);
   });
   await player.route(`${WORKER}/**`, async (route: Route) => {
     const asked = route.request();
@@ -87,11 +95,14 @@ async function standIn(player: Page, over: Partial<GitHub> = {}): Promise<GitHub
       const env: Env = { CLIENT_ID, CLIENT_SECRET: 'secret', APP_ID: '1', APP_KEY };
       const answer = await handle(request, env, forWorker(github));
       console.log(`worker: ${asked.method()} ${asked.url()} -> ${answer.status} ${answer.headers.get('location') ?? ''}`);
-      await route.fulfill({
-        status: answer.status,
-        headers: Object.fromEntries(answer.headers),
-        body: Buffer.from(await answer.arrayBuffer()),
-      });
+      const location = answer.headers.get('location');
+      if (answer.status === 302 && location) await follow(route, location);
+      else
+        await route.fulfill({
+          status: answer.status,
+          headers: Object.fromEntries(answer.headers),
+          body: Buffer.from(await answer.arrayBuffer()),
+        });
     } catch (error) {
       // A failure here is named in the test's output, never a hung request.
       console.log(`worker: ${asked.method()} ${asked.url()} threw ${(error as Error).stack ?? String(error)}`);
