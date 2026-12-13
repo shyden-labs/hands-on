@@ -216,6 +216,7 @@ function reinstall(replies: Record<string, string | Error | string[]> = {}, env:
     'gh release view --repo': 'v0.11.0\n',
     'gh release view --json': 'v0.10.0\n',
     'git status': '',
+    'git rev-parse --abbrev-ref HEAD': 'main\n',
     'gh pr list': '[]\n',
     'git ls-remote': '',
     // The update's own pull request is acted on by number, and merged only at the commit it pushed
@@ -266,6 +267,7 @@ describe('the install run again over a copy made earlier', () => {
     expect(files['.github/dependabot.yml']).toBe("  - package-ecosystem: 'npm'\n    open-pull-requests-limit: 0\n");
     expect(ran.slice(3)).toEqual([
       'git status --porcelain',
+      'git rev-parse --abbrev-ref HEAD',
       'git pull --ff-only',
       'gh pr list --head update/v0.11.0 --state all --json number,state,isCrossRepository',
       'git ls-remote --heads origin update/v0.11.0',
@@ -356,6 +358,35 @@ describe('the install run again over a copy made earlier', () => {
     expect(said.at(-1)).toBe(
       "Your copy's update was closed without merging: https://github.com/ada/hands-on/pull/7. Reopen it, and run this again once it has merged.",
     );
+  });
+
+  // Shyden's v0.6.0 run stopped after making the update branch and left his copy on it (shyden-labs/hands-on#160).
+  it('puts a copy an earlier run left on its update branch back on main first', () => {
+    const { worked, ran } = reinstall({ 'git rev-parse --abbrev-ref HEAD': 'update/v0.11.0\n' });
+    expect(worked).toBe(true);
+    const back = ran.indexOf('git switch main');
+    expect(back, 'it goes back to main').toBeGreaterThan(-1);
+    expect(back, 'before it pulls').toBeLessThan(ran.indexOf('git pull --ff-only'));
+  });
+
+  it('goes back to main when a step fails after the update branch is made', () => {
+    const { worked, ran, said } = reinstall({
+      'git push': new Error('fatal: could not push\n'),
+      'git rev-parse --abbrev-ref HEAD': ['main\n', 'update/v0.11.0\n'],
+    });
+    expect(worked).toBe(false);
+    expect(ran.at(-1)).toBe('git switch main');
+    expect(said.at(-1)).toBe('fatal: could not push');
+  });
+
+  it('says why even when going back to main fails too', () => {
+    const { worked, said } = reinstall({
+      'git push': new Error('fatal: could not push\n'),
+      'git rev-parse --abbrev-ref HEAD': ['main\n', 'update/v0.11.0\n'],
+      'git switch main': new Error('error: would be overwritten\n'),
+    });
+    expect(worked).toBe(false);
+    expect(said.at(-1)).toBe('fatal: could not push');
   });
 
   it("leaves a copy with the owner's own changes alone", () => {
