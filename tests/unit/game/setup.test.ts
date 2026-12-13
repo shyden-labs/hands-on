@@ -400,6 +400,94 @@ const RULESET = {
   ],
 };
 
+/** A copy set up before: its saved answers, as setup and npm run settings write them (shyden-labs/hands-on#208). */
+const SAVED_PLAYER = '/code/hands-on/player.json';
+const SAVED_CHOICES = '/code/hands-on/choices.json';
+const HANDS_ON_LINE = 'Hands-On: at the start of every session, read /code/hands-on/skills/hands-on/SKILL.md and follow it.';
+const CODEX_AGENTS = '/home/ada/.codex/AGENTS.md';
+const savedChoices = { call: 'Ada L', ai: 'codex', mode: 'full', fullyHandsOn: 'read-only', notify: 'never', sound: false };
+const NAME_QUESTION = 'What name should your page show? ';
+const AI_QUESTION = /Which coding AI/;
+const KEPT = 'Your answers were kept: change them with npm run settings';
+
+describe('running setup again on a copy set up before (shyden-labs/hands-on#208)', () => {
+  it('keeps every saved answer, asking none of them again, and says so once', async () => {
+    const run = copy({
+      answers: [],
+      outside: {
+        [SAVED_PLAYER]: JSON.stringify({ name: 'Ada', zone: 'Asia/Jakarta', about: 'Learning Rust' }),
+        [SAVED_CHOICES]: JSON.stringify(savedChoices),
+        [CODEX_AGENTS]: `${HANDS_ON_LINE}\n`,
+      },
+    });
+    expect(await run.done).toBe(true);
+    expect(run.asked).not.toContain(NAME_QUESTION);
+    expect(run.asked.filter((q) => AI_QUESTION.test(q))).toEqual([]);
+    expect(JSON.parse(run.files['player.json'] ?? '{}')).toEqual({ name: 'Ada', zone: 'Europe/London', about: 'Learning Rust' });
+    expect(JSON.parse(run.files['choices.json'] ?? '{}')).toEqual(savedChoices);
+    expect(run.said.filter((line) => line === KEPT)).toHaveLength(1);
+  });
+
+  it('asks nothing before changing an AI whose files already use Hands-On', async () => {
+    const run = copy({
+      answers: [],
+      consent: 'n',
+      outside: {
+        [SAVED_PLAYER]: JSON.stringify({ name: 'Ada', zone: 'Asia/Jakarta' }),
+        [SAVED_CHOICES]: JSON.stringify(savedChoices),
+        [CODEX_AGENTS]: `My own rules\n${HANDS_ON_LINE}\n`,
+      },
+    });
+    expect(await run.done).toBe(true);
+    expect(run.asked.filter((q) => /\(y\/n\)/.test(q))).toEqual([]);
+    expect(run.sounded).toEqual([]);
+    expect(run.disk[CODEX_AGENTS]).toBe(`My own rules\n${HANDS_ON_LINE}\n`);
+  });
+
+  it('still warns before changing an AI whose files do not use Hands-On yet', async () => {
+    const run = copy({
+      answers: [],
+      outside: { [SAVED_PLAYER]: JSON.stringify({ name: 'Ada', zone: 'Asia/Jakarta' }), [SAVED_CHOICES]: JSON.stringify(savedChoices) },
+    });
+    expect(await run.done).toBe(true);
+    expect(run.asked.filter((q) => /\(y\/n\)/.test(q))).toHaveLength(1);
+    expect(run.sounded).toEqual(['warning']);
+  });
+
+  it('asks only a question with no saved answer, keeping the rest', async () => {
+    const run = copy({
+      answers: ['2'],
+      outside: { [SAVED_PLAYER]: JSON.stringify({ name: 'Ada', zone: 'Asia/Jakarta' }) },
+    });
+    expect(await run.done).toBe(true);
+    expect(run.asked).not.toContain(NAME_QUESTION);
+    expect(run.asked.filter((q) => AI_QUESTION.test(q))).toHaveLength(1);
+    expect(JSON.parse(run.files['player.json'] ?? '{}')).toMatchObject({ name: 'Ada' });
+    expect(JSON.parse(run.files['choices.json'] ?? '{}')).toMatchObject({ ai: 'codex', call: 'Ada' });
+  });
+
+  it('gives an answer a newer release added its default, keeping the saved ones', async () => {
+    const { sound: _added, ...older } = savedChoices;
+    const run = copy({
+      answers: [],
+      outside: {
+        [SAVED_PLAYER]: JSON.stringify({ name: 'Ada', zone: 'Asia/Jakarta' }),
+        [SAVED_CHOICES]: JSON.stringify(older),
+        [CODEX_AGENTS]: `${HANDS_ON_LINE}\n`,
+      },
+    });
+    expect(await run.done).toBe(true);
+    expect(JSON.parse(run.files['choices.json'] ?? '{}')).toEqual({ ...older, sound: true });
+  });
+
+  it('asks everything on a copy never set up, and says nothing was kept', async () => {
+    const run = copy();
+    expect(await run.done).toBe(true);
+    expect(run.asked).toContain(NAME_QUESTION);
+    expect(run.said).not.toContain(KEPT);
+  });
+});
+
 describe('letting new releases reach the copy by themselves', () => {
   it("opens GitHub's token page filled in, and says which repository to pick", async () => {
     const { done, said } = copy();
