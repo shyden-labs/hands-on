@@ -431,16 +431,6 @@
       .edit form {
         max-width: 420px;
       }
-      .keybox {
-        margin: 14px 0;
-      }
-      .keybox label {
-        display: block;
-        margin-bottom: 6px;
-      }
-      .keybox p {
-        margin-top: 8px;
-      }
       dialog {
         width: min(420px, calc(100vw - 24px));
         max-height: calc(100dvh - 24px);
@@ -1867,6 +1857,16 @@
         border-top: 1px solid var(--line);
         color: var(--soft);
       }
+      /* Sign out looks like the link it replaces, and is a button because it does something (shyden-labs/hands-on#185). */
+      .linkish {
+        font: inherit;
+        color: var(--accent);
+        background: none;
+        border: 0;
+        padding: 0;
+        text-decoration: underline;
+        cursor: pointer;
+      }
       @media (max-width: 760px) {
         .top,
         .rules {
@@ -2120,15 +2120,6 @@
         <button type="button" data-do="left">Rotate left</button><button type="button" data-do="right">Rotate right</button
         ><button type="button" data-do="flip">Flip</button><button type="button" data-do="reset">Reset</button>
       </div>
-      <div id="keyBox" class="keybox" hidden>
-        <label for="key">GitHub key</label>
-        <div class="row"><input type="password" id="key" autocomplete="off" /></div>
-        <p>
-          <a href="https://github.com/settings/personal-access-tokens/new?name=hands-on&amp;contents=write" target="_blank" rel="noopener"
-            >Make a key on GitHub</a
-          >, for this repository only. It is kept in this browser.
-        </p>
-      </div>
       <output id="cropSaid" class="said"></output>
       <div class="tools ends">
         <button type="button" data-do="cancel">Cancel</button><button type="button" class="go" id="keep">Save picture</button>
@@ -2136,6 +2127,10 @@
     </dialog>
     <footer class="band">
       <p>Made with care by <a href="https://shyden.co.uk">Shyden Labs</a>. Last updated <span id="updated"></span>.</p>
+      <p class="signing">
+        <a id="signIn" href="#" hidden>Sign in with GitHub</a><button type="button" id="signOut" class="linkish" hidden>Sign out</button>
+      </p>
+      <output id="signSaid" class="said" aria-live="polite"></output>
     </footer>
     <script type="module">
       {
@@ -3168,7 +3163,7 @@
         addEventListener('scroll', whereAmI, { passive: true });
         addEventListener('resize', whereAmI);
         whereAmI();
-        // Only the owner can save, so only the owner, who opens the page at #edit, is offered the controls.
+        // Only the owner can save, so only the owner, signed in with GitHub, is offered the controls (shyden-labs/hands-on#185).
         const photo = (url) => {
           if (!/^(https:\/\/raw\.githubusercontent\.com\/|data:image\/|blob:)/.test(url)) return;
           const i = new Image();
@@ -3177,16 +3172,26 @@
           i.src = url;
         };
         let store = null;
-        const KEY = 'hands-on-key',
-          useKey = (key) => {
+        const useToken = (key) => {
             store = key ? pageStore({ repo: D.repo, key, ask: (url, o) => fetch(url, { ...o, cache: 'no-store' }) }) : null;
           },
-          keepKey = (key) => {
+          signSaid = (t) => ($('signSaid').textContent = t),
+          // Reading storage throws in a sandboxed frame (the claude.ai copy), so the tab's storage is read only when it is
+          // used, and stands in as empty where it cannot be read.
+          tabStore = () => {
             try {
-              if (key) localStorage.setItem(KEY, key);
-              else localStorage.removeItem(KEY);
-            } catch {}
-            if (!key) useKey('');
+              return sessionStorage;
+            } catch {
+              return { getItem: () => null, setItem: () => {}, removeItem: () => {} };
+            }
+          },
+          leaving = {
+            worker: D.signIn.worker,
+            repo: D.repo,
+            get keep() {
+              return tabStore();
+            },
+            ask: (url, o) => fetch(url, o),
           },
           wears = (id) => {
             worn = id.trim();
@@ -3216,25 +3221,61 @@
             soon = setTimeout(() => store?.save('seen.json', btoa(JSON.stringify(ids))).catch(() => {}), 3000);
           });
         };
+        /** Back to a visitor's view: no controls, and Sign in with GitHub again. */
+        const asSignedOut = async (why) => {
+          await signOut(leaving);
+          useToken('');
+          wear = null;
+          badges();
+          $('edit').hidden = true;
+          $('form').hidden = true;
+          $('signOut').hidden = true;
+          $('signIn').hidden = false;
+          signSaid(why);
+        };
+        /** A save GitHub refused: the token has expired or been revoked, so the owner signs in again. */
+        const refused = (e) => {
+          if (e?.refused) asSignedOut('GitHub signed you out. Sign in again to save.');
+          throw e;
+        };
         const connect = async () => {
-          if (!D.repo) return compareHere();
+          // The key pasted into older pages is no longer used, so it is not kept.
           try {
-            useKey(localStorage.getItem(KEY));
+            localStorage.removeItem('hands-on-key');
           } catch {}
+          if (!D.repo) return compareHere();
+          const canSignIn = Boolean(D.signIn.clientId);
           try {
+            if (canSignIn)
+              await finishSignIn({
+                ...leaving,
+                href: location.href,
+                clean: (url) => history.replaceState(history.state, '', url),
+              });
+          } catch (e) {
+            signSaid(e.message);
+          }
+          try {
+            useToken(tabStore().getItem('hands-on-token'));
             if (store) await asOwner();
           } catch (e) {
-            if (e.refused) keepKey('');
+            if (e.refused) await asSignedOut('GitHub signed you out. Sign in again to save.');
           }
+          $('signIn').hidden = !canSignIn || Boolean(store);
+          $('signIn').onclick = (e) => {
+            e.preventDefault();
+            startSignIn({ ...leaving, clientId: D.signIn.clientId, go: (url) => location.assign(url) }).catch((err) =>
+              signSaid(err.message),
+            );
+          };
           if (!store) {
             compareHere();
             await asVisitor();
+            return;
           }
-          if (!store && location.hash !== '#edit') return;
-          wear = (id) => {
-            if (!store) throw new Error('change your picture first, to add your GitHub key.');
-            return store.save('badge.txt', btoa(id));
-          };
+          $('signOut').hidden = false;
+          $('signOut').onclick = () => asSignedOut('Signed out.');
+          wear = (id) => store.save('badge.txt', btoa(id)).catch(refused);
           badges();
           $('edit').hidden = false;
           const say = (t) => ($('said').textContent = t);
@@ -3361,34 +3402,19 @@
             paint();
           };
           $('crop').onclose = () => touch.clear();
-          const askForKey = (why) => {
-            $('keyBox').hidden = false;
-            $('key').value = '';
-            $('key').focus();
-            $('cropSaid').textContent = why + 'Paste your GitHub key, then save again.';
-          };
           $('keep').onclick = async () => {
-            const typed = $('key').value.trim();
-            if (!store && !typed) return askForKey('');
             $('keep').disabled = true;
             $('cropSaid').textContent = 'Saving the picture…';
             try {
-              if (!store) useKey(typed);
               const url = cv.toDataURL('image/jpeg', 0.9);
-              await store.save('photo.jpg', url.split(',')[1]);
-              if (typed) keepKey(typed);
-              $('key').value = '';
-              $('keyBox').hidden = true;
+              await store.save('photo.jpg', url.split(',')[1]).catch(refused);
               photo(url);
               $('crop').close();
               say('Picture saved.');
               $('form').hidden = true;
             } catch (e) {
-              const why = 'The picture was not saved: ' + (e?.message || 'please try again.');
-              if (e?.refused) {
-                keepKey('');
-                askForKey(why + ' ');
-              } else $('cropSaid').textContent = why;
+              $('cropSaid').textContent = 'The picture was not saved: ' + (e?.message || 'please try again.');
+              if (e?.refused) $('crop').close();
             }
             $('keep').disabled = false;
           };

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { RESULTS } from '../../../game/publish.ts';
-import { setUp } from '../../../game/setup.ts';
+import { opener, setUp } from '../../../game/setup.ts';
 
 interface Setting {
   answers?: string[];
@@ -17,6 +17,12 @@ interface Setting {
   consent?: string;
   /** What follows npm run setup --, such as --new-token. */
   args?: string[];
+  /** The shared app the copy's page signs in with (shyden-labs/hands-on#185); none means the app does not exist yet. */
+  signIn?: { worker: string; clientId: string; app: string };
+  /** The Worker's answers to whether the app is installed on the copy, in turn; the last one stays. */
+  installed?: boolean[];
+  /** What opening an address in the browser does: nothing, or throws. */
+  openFails?: boolean;
 }
 /** The copy's Dependabot file as it comes from the original, with version updates on (shyden-labs/hands-on#98). */
 const DEPENDABOT_AT = '/code/hands-on/.github/dependabot.yml';
@@ -34,7 +40,12 @@ function copy({
   prints = {},
   consent = 'y',
   args = [],
+  signIn,
+  installed = [true],
+  openFails = false,
 }: Setting = {}) {
+  const opened: string[] = [];
+  const got: string[] = [];
   const disk: Record<string, string> = { [DEPENDABOT_AT]: DEPENDABOT_ON, ...outside };
   const ran: string[] = [];
   const asked: string[] = [];
@@ -83,6 +94,15 @@ function copy({
     },
     say: (line) => void said.push(line),
     write: (name, text) => void (files[name] = text),
+    open: (url) => {
+      opened.push(url);
+      if (openFails) throw new Error('no browser');
+    },
+    get: (url) => {
+      got.push(url);
+      return Promise.resolve({ installed: (installed.length > 1 ? installed.shift() : installed[0]) ?? false });
+    },
+    ...(signIn && { signIn }),
     run: (command, args, input) => {
       const call = [command, ...args].join(' ');
       ran.push(call);
@@ -92,7 +112,7 @@ function copy({
       return Object.entries(output).find(([start]) => call.startsWith(start))?.[1] ?? '';
     },
   });
-  return { asked, ran, said, files, disk, given, paused, sounded, done: setting };
+  return { asked, ran, said, files, disk, given, paused, sounded, opened, got, done: setting };
 }
 
 /** What the wizard saves for everything it does not ask, for a player who picked OpenAI Codex (shyden-labs/hands-on#90). */
@@ -463,5 +483,78 @@ describe('letting new releases reach the copy by themselves', () => {
     const { done, ran } = copy({ prints: { 'gh api repos/{owner}/{repo}/rulesets': '[{"id":7,"name":"main"}]\n' } });
     expect(await done).toBe(true);
     expect(ran.join('\n')).not.toContain('--method POST repos/{owner}/{repo}/rulesets');
+  });
+});
+
+// Sign in with GitHub (shyden-labs/hands-on#185): the setup has the shared Hands-On app installed on the copy.
+describe('letting the page sign its owner in', () => {
+  const signIn = { worker: 'https://sign-in.test', clientId: 'Iv1.test', app: 'hands-on' };
+  const INSTALL = 'https://github.com/apps/hands-on/installations/new';
+  /** The pauses the setup makes without this step, such as the warning's wait. */
+  const pausesWithout = async () => {
+    const { done, paused } = copy();
+    await done;
+    return paused.length;
+  };
+
+  it("opens the app's install page, waits until it is installed, and goes on", async () => {
+    const { done, said, opened, got, paused } = copy({ signIn, installed: [false, false, true] });
+    expect(await done).toBe(true);
+    expect(said).toContain(`Opening ${INSTALL} so your page can sign you in. If it does not open, go there yourself.`);
+    expect(opened).toEqual([INSTALL]);
+    expect(got).toEqual(Array(3).fill('https://sign-in.test/installed?repo=ada/hands-on'));
+    expect(paused.length - (await pausesWithout()), 'one 5 s wait between each ask').toBe(2);
+    expect(paused.at(-1)).toBe(5);
+    expect(said).toContain('Done: Letting your page sign you in');
+    expect(said.indexOf('Done: Letting your page sign you in')).toBeGreaterThan(said.indexOf('Done: Turning on GitHub Pages'));
+  });
+
+  it('opens nothing when the app is already installed, as on a second run', async () => {
+    const { done, said, opened } = copy({ signIn, installed: [true] });
+    expect(await done).toBe(true);
+    expect(opened).toEqual([]);
+    expect(said).toContain('Done: Letting your page sign you in');
+  });
+
+  it('still prints the address and waits when no browser opens', async () => {
+    const { done, said } = copy({ signIn, installed: [false, true], openFails: true });
+    expect(await done).toBe(true);
+    expect(said).toContain(`Opening ${INSTALL} so your page can sign you in. If it does not open, go there yourself.`);
+  });
+
+  it('stops after 10 minutes, naming what it waited for', async () => {
+    const { done, said, paused } = copy({ signIn, installed: [false] });
+    expect(await done).toBe(false);
+    expect(paused.length - (await pausesWithout())).toBe(120);
+    expect(paused.at(-1)).toBe(5);
+    expect(said).toContain(
+      'Letting your page sign you in did not work: the Hands-On app was not installed on ada/hands-on within 10 minutes. Put that right, then run this again.',
+    );
+  });
+
+  it("stops, naming why, when the copy's GitHub address cannot be read", async () => {
+    const { done, said, got } = copy({ signIn, origin: '/somewhere/on/disk' });
+    expect(await done).toBe(false);
+    expect(got).toEqual([]);
+    expect(said).toContain(
+      "Letting your page sign you in did not work: git's origin, /somewhere/on/disk, is not a GitHub repository. Put that right, then run this again.",
+    );
+  });
+
+  it('is left out while the shared app does not exist yet', async () => {
+    const { done, said, opened, got } = copy();
+    expect(await done).toBe(true);
+    expect(said.join('\n')).not.toContain('sign you in');
+    expect([opened, got]).toEqual([[], []]);
+  });
+});
+
+describe('opening an address in the browser', () => {
+  it.each([
+    ['darwin', ['open', ['https://x.test']]],
+    ['linux', ['xdg-open', ['https://x.test']]],
+    ['win32', ['cmd', ['/c', 'start', '""', 'https://x.test']]],
+  ] as const)('on %s', (platform, command) => {
+    expect(opener(platform, 'https://x.test')).toEqual(command);
   });
 });

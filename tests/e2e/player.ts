@@ -53,14 +53,23 @@ function build(log: Entry[], suspended: string[]): string {
   writeFileSync(join(root, 'log.json'), JSON.stringify(log));
   const days = Object.fromEntries(suspended.map((day) => [day, 'checked']));
   if (suspended.length) writeFileSync(join(root, 'limits.json'), JSON.stringify({ looked: 0, days }));
-  record({ root, args: [], now: NOW, logs: join(root, 'none'), search: () => '', repo: 'shyden-labs/hands-on', version: 'v0.5.0' });
+  record({
+    root,
+    args: [],
+    now: NOW,
+    logs: join(root, 'none'),
+    search: () => '',
+    repo: 'shyden-labs/hands-on',
+    version: 'v0.5.0',
+    signIn: { worker: 'https://sign-in.test', clientId: 'Iv1.test' },
+  });
   return pathToFileURL(join(root, 'index.html')).href;
 }
 
 /**
  * The page, open, at the moment it was built. Nothing outside this machine is fetched, and no script may fail.
  * `rightToday` is how many the player got right today (six unless a test says otherwise; fewer means only those, in one
- * project); `owner` puts the owner's saved key in the browser, as signing in on the page does. `story` is a whole log to
+ * project); `owner` puts the owner's token in the tab, as signing in with GitHub does (shyden-labs/hands-on#185). `story` is a whole log to
  * use instead, with the days (such as 2026-12-10) the AI's usage limit suspended, already checked. It is one object, not
  * two arrays, because Playwright reads an array whose second item is an object as a value with its options.
  */
@@ -78,7 +87,7 @@ export const test = base.extend<{ rightToday: number; owner: boolean; story: Sto
     await page.route(/^https?:/, (route) => route.abort());
     if (owner)
       await page.addInitScript(() => {
-        localStorage.setItem('hands-on-key', 'github_pat_owner');
+        sessionStorage.setItem('hands-on-token', 'ghu_owner');
       });
     await page.clock.setFixedTime(NOW);
     await page.goto(build(log, story.suspended));

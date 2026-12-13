@@ -1,5 +1,6 @@
 // The setup wizard's steps: makes a fresh copy of this repository belong to its new owner.
 
+import { SIGN_IN } from './sign-in.ts';
 import { agreeToChange, aiFiles, backUp, backupReport, LEFT_AS_IT_WAS, type Backup } from './consent.ts';
 import { installClaudeCode } from './hooks.ts';
 import { Buffer } from 'node:buffer';
@@ -67,6 +68,43 @@ export interface Wizard {
   playSound: (kind: 'warning') => Promise<void>;
   /** Runs a command, giving it input to read when there is some, and throws what it said if it fails. */
   run: (command: string, args: string[], input?: string) => string;
+  /** Opens an address in the player's browser (shyden-labs/hands-on#185; shyden-labs/hands-on#188 reuses it). */
+  open: (url: string) => void;
+  /** Asks an address for JSON. */
+  get: (url: string) => Promise<unknown>;
+  /** The shared app the copy's page signs in with: SIGN_IN unless a test says. */
+  signIn?: { worker: string; clientId: string; app: string };
+}
+
+/** The command that opens an address in the browser, on each system. */
+export function opener(platform: NodeJS.Platform, url: string): [command: string, args: string[]] {
+  if (platform === 'darwin') return ['open', [url]];
+  if (platform === 'win32') return ['cmd', ['/c', 'start', '""', url]];
+  return ['xdg-open', [url]];
+}
+
+/**
+ * Has the shared Hands-On app installed on the copy, so its page can sign its owner in (shyden-labs/hands-on#185):
+ * opens the app's install page, then asks the sign-in Worker every 5 seconds, for up to 10 minutes, until it is.
+ */
+async function letPageSignIn({ run, say, open, get, pause }: Wizard, { worker, app }: { worker: string; app: string }): Promise<void> {
+  const origin = run('git', ['remote', 'get-url', 'origin']).trim();
+  const repo = /github\.com[/:]([\w-]+\/[\w.-]+?)(?:\.git)?$/.exec(origin)?.[1];
+  if (!repo) throw new Error(`git's origin, ${origin}, is not a GitHub repository`);
+  const installed = async () => ((await get(`${worker}/installed?repo=${repo}`)) as { installed?: boolean }).installed === true;
+  if (await installed()) return;
+  const address = `https://github.com/apps/${app}/installations/new`;
+  say(`Opening ${address} so your page can sign you in. If it does not open, go there yourself.`);
+  try {
+    open(address);
+  } catch {
+    // No browser here: the address is printed above.
+  }
+  for (let tries = 0; tries < 120; tries++) {
+    await pause(5);
+    if (await installed()) return;
+  }
+  throw new Error(`the Hands-On app was not installed on ${repo} within 10 minutes`);
 }
 
 const because = (error: unknown) => (error as Error).message.trim();
@@ -337,7 +375,7 @@ export function tellTheAi(wizard: Pick<Wizard, 'read' | 'save' | 'say' | 'root' 
 
 /** Sets the copy up. Returns whether every step worked. */
 export async function setUp(wizard: Wizard): Promise<boolean> {
-  const { run, say, write, zone } = wizard;
+  const { run, say, write, zone, signIn = SIGN_IN } = wizard;
   if (isOriginal(run)) {
     say('This is the original, not a copy of it. Run this in your copy.');
     return false;
@@ -398,6 +436,7 @@ export async function setUp(wizard: Wizard): Promise<boolean> {
         turnOnPages(wizard);
       },
     ],
+    ...(signIn.app ? [['Letting your page sign you in', () => letPageSignIn(wizard, signIn)] as [string, () => unknown]] : []),
     [
       "Turning off Dependabot's version updates, which each release brings instead",
       () => {
