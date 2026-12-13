@@ -29,9 +29,19 @@ test('pressing a medal opens its details under it, on screen, and closes them ag
         });
         // In place before the press: a scroll still running would carry the bubble away (shyden-labs/hands-on#121).
         expect(edge, 'the medal sits at the bottom edge before it is pressed').toBeCloseTo(-2, 0);
+        // The Bronze, Silver or Gold tag beside the medal's group, measured from the medal: pressing it must not move
+        // the tag (shyden-labs/hands-on#145; Shyden, 2026-12-13: "the \"bronze\"/\"silver\" etc etc label moves. it shouldn't").
+        const tagFromMedal = () =>
+          medal.evaluate((el) => {
+            const tag = el.closest('.rank')?.querySelector(':scope > .metal');
+            if (!tag) throw new Error('the medal has no metal tag');
+            return Math.round(tag.getBoundingClientRect().top - el.getBoundingClientRect().top);
+          });
+        const tagBefore = await tagFromMedal();
         await medal.click();
         await expect(details).toBeVisible();
         await expect(details.locator('.which b')).toHaveText(name);
+        expect.soft(await tagFromMedal(), `${name}: the metal tag stays where it was`).toBe(tagBefore);
         await expect(medal).toHaveAttribute('aria-expanded', 'true');
         await expect(medal).toHaveAttribute('aria-controls', (await details.getAttribute('id')) ?? 'missing');
         // Fully on screen without scrolling by hand, once the page has finished its own smooth scroll.
