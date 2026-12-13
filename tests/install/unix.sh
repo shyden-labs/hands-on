@@ -234,7 +234,8 @@ printf '{"ai":"claude-code"}\n' >"$copy/choices.json"
 real_curl="$(command -v curl)"
 printf '#!/bin/sh\ncase "$*" in *friend.github.io*) exit 0 ;; esac\nexec %s "$@"\n' "$real_curl" >"$bin/curl"
 chmod 0755 "$bin/curl"
-as_friend "HANDS_ON_ONLY=finish sh '$tmp/install.sh'" >"$tmp/finish.txt" 2>&1 || fail "the ending failed: $(cat "$tmp/finish.txt")"
+# A colour terminal, as a player's is: CI's own says TERM=dumb, where the finish rightly shows no colour.
+as_friend "TERM=xterm-256color HANDS_ON_ONLY=finish sh '$tmp/install.sh'" >"$tmp/finish.txt" 2>&1 || fail "the ending failed: $(cat "$tmp/finish.txt")"
 for want in '*   .    +    *    .   *    +   .    *   .   +    *' "YOU'RE ALL SET!" 'Hands-On is ready.' \
   'Keep working on your own projects as normal' '       claude' '       https://friend.github.io/hands-on/' \
   'Opening your repository and your page in your browser.' "you're on your way!" \

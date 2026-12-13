@@ -374,7 +374,7 @@ function Invoke-HandsOnFanfare([string]$Copy) {
         if (-not (Test-Path $sound)) { throw 'no sound file' }
         (New-Object System.Media.SoundPlayer $sound).PlaySync()
     }
-    catch { [Console]::Write([char]7) }
+    catch { [Console]::Out.Write([char]7) }
 }
 
 # The new copy's repository, opened at once, and its page once GitHub has published it, which takes a minute or two
@@ -396,7 +396,7 @@ function Open-HandsOnCopy([string]$Repo, [string]$Page) {
         catch {
             if ($waited -ge $wait) {
                 if ($Repo) { Write-HandsOnLine '   Opening your repository in your browser.'; Open-HandsOnPage $Repo }
-                Write-HandsOnLine '   Your page is not published yet: it shows at its address above in a few minutes.'
+                Write-HandsOnLine '   Your page is not published yet: it shows there in a few minutes.'
                 return
             }
             if ($waited -eq 0) { Write-HandsOnLine '   Waiting for GitHub to publish your page (this takes a minute or two)...' }

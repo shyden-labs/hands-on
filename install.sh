@@ -137,7 +137,7 @@ open_copy() {
   until curl -fsI -o /dev/null "$page" 2>/dev/null; do
     if [ "$waited" -ge "$wait" ]; then
       [ -z "$repo" ] || { say '   Opening your repository in your browser.'; open_page "$repo"; }
-      say '   Your page is not published yet: it shows at its address above in a few minutes.'
+      say '   Your page is not published yet: it shows there in a few minutes.'
       return 0
     fi
     [ "$waited" -gt 0 ] || say '   Waiting for GitHub to publish your page (this takes a minute or two)...'
