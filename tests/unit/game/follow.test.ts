@@ -335,6 +335,28 @@ describe('the install run again over a copy made earlier', () => {
     ]);
   });
 
+  // Shyden, 2026-12-13: "the checks have failed. even though the CLI setup says it's still waiting".
+  it('stops at once when a check has failed, naming it and giving the link, as the update can then never merge', () => {
+    const failed = (conclusion: string, name: string) => ({ __typename: 'CheckRun', name, status: 'COMPLETED', conclusion });
+    const { worked, said, waited } = reinstall({
+      'gh pr view 7 --json statusCheckRollup': rollup(
+        checkRun('COMPLETED'),
+        failed('FAILURE', 'install / macos'),
+        failed('TIMED_OUT', 'browser'),
+        failed('NEUTRAL', 'CodeQL'),
+        { __typename: 'StatusContext', context: 'sonar', state: 'ERROR' },
+        checkRun('IN_PROGRESS'),
+      ),
+      'gh pr view 7 --json state': 'OPEN\n',
+    });
+    expect(worked).toBe(false);
+    expect(waited).toEqual([10]);
+    expect(said.slice(1)).toEqual([
+      "Waiting for your copy's checks before updating it (this takes a few minutes). Watch them at https://github.com/ada/hands-on/pull/7/checks",
+      "Your copy's update cannot merge, as these checks failed: install / macos, browser, sonar. See https://github.com/ada/hands-on/pull/7/checks, and once it has merged, run this again.",
+    ]);
+  });
+
   it('says the time waited in minutes once it passes one', () => {
     const { said } = reinstall({ 'gh pr view 7 --json state': 'OPEN\n' }, { HANDS_ON_UPDATE_WAIT: '130' });
     expect(said.filter((line) => line.startsWith('Checks:')).slice(4, 7)).toEqual([
