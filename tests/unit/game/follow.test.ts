@@ -341,6 +341,8 @@ describe('the install run again over a copy made earlier', () => {
       'gh pr view 7 --json url --jq .url',
       POLL,
       'git pull --ff-only',
+      // Squash-merged, so git does not see it as merged: it is deleted by name (shyden-labs/hands-on#209).
+      'git branch -D update/v0.11.0',
     ]);
     expect(waited).toEqual([10]);
     expect(said).toEqual([
@@ -378,6 +380,12 @@ describe('the install run again over a copy made earlier', () => {
   });
 
   // Shyden, 2026-12-13: "the checks have failed. even though the CLI setup says it's still waiting".
+  it('still takes the update when its merged branch cannot be deleted from the copy (shyden-labs/hands-on#209)', () => {
+    const { worked, said } = reinstall({ 'git branch -D': new Error("error: branch 'update/v0.11.0' not found.") });
+    expect(worked).toBe(true);
+    expect(said.at(-1)).toBe('Your copy is now on v0.11.0.');
+  });
+
   it('stops at once when a check has failed, naming it and giving the link, as the update can then never merge', () => {
     const failed = (conclusion: string, name: string) => ({ __typename: 'CheckRun', name, status: 'COMPLETED', conclusion });
     const { worked, said, waited } = reinstall({
