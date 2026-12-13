@@ -245,7 +245,7 @@ describe("the languages come from the player's active GitHub projects (shyden-la
   it('refuses a language the projects do not use, naming the ones they do', () => {
     const p = player([]);
     expect(() => runWith(p, [answer({ language: 'CSS' })], () => scanned)).toThrow('language is one of Kotlin, Markdown, TypeScript');
-    expect(existsSync(join(p.root, 'log.json'))).toBe(false);
+    expect(JSON.parse(p.read('log.json'))).toEqual([]);
   });
   it('without a scan, as in the page build, reads the saved list', () => {
     const p = player([], { 'languages.json': JSON.stringify(scanned) });
@@ -261,6 +261,6 @@ describe("the languages come from the player's active GitHub projects (shyden-la
       }),
     ).toThrow('gh api user/repos failed: HTTP 401');
     expect(JSON.parse(p.read('languages.json'))).toEqual(scanned);
-    expect(existsSync(join(p.root, 'log.json'))).toBe(false);
+    expect(JSON.parse(p.read('log.json'))).toEqual([]);
   });
 });
