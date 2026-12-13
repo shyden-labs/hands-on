@@ -61,3 +61,12 @@ export function scanLanguages(run: Run, now: Date): string[] {
   }
   return [...found].sort((a, b) => a.localeCompare(b, 'en'));
 }
+
+/**
+ * The scan to run where the recorder runs, or none in the page build (GITHUB_REPOSITORY set), whose token cannot list
+ * the player's projects: there the saved languages.json is used (Shyden, 2026-12-13: "Use the saved list").
+ */
+export function scanFor(env: Record<string, string | undefined>, run: Run, now: Date): (() => string[]) | undefined {
+  if (env['GITHUB_REPOSITORY']) return undefined;
+  return () => scanLanguages(run, now);
+}

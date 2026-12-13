@@ -3,7 +3,7 @@
 // the last 90 days. The languages are GitHub's language-bar ones, plus YAML, JSON, SQL and Markdown when a project
 // has files of those kinds, which GitHub's bar leaves out.
 import { describe, expect, it } from 'vitest';
-import { scanLanguages } from '../../../game/languages.ts';
+import { scanFor, scanLanguages } from '../../../game/languages.ts';
 
 const NOW = new Date('2026-12-13T00:00:00Z');
 const LIST =
@@ -79,5 +79,24 @@ describe("the languages in the player's active GitHub projects", () => {
       throw new Error('not logged in');
     };
     expect(() => scanLanguages(run, NOW)).toThrow('Reading your GitHub projects failed: not logged in');
+  });
+});
+
+describe('where the languages are scanned (shyden-labs/hands-on#40)', () => {
+  it("scans with gh on the player's computer", () => {
+    const ran: string[] = [];
+    const scanner = scanFor(
+      {},
+      (command, args) => {
+        ran.push([command, ...args].join(' '));
+        return '';
+      },
+      NOW,
+    );
+    expect(scanner?.()).toEqual([]);
+    expect(ran).toEqual([LIST]);
+  });
+  it("does not scan in the page build, whose token cannot list the player's projects: the saved list is used", () => {
+    expect(scanFor({ GITHUB_REPOSITORY: 'ada/hands-on' }, () => '', NOW)).toBeUndefined();
   });
 });
