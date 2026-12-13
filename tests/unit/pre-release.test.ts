@@ -12,7 +12,7 @@ const count = (text: string, needle: string) => text.split(needle).length - 1;
 
 describe('the bug report form', () => {
   // Set questions, not one free-text box, so a report holds what debugging needs (Shyden, 2026-12-13).
-  it('asks where, what happened, what was expected, the steps, the output, how often, the system, the AI and the version', () => {
+  it('asks where, what happened, what was expected, the steps, the output, how often, the system, the browser, the AI and the version', () => {
     expect([...form().matchAll(/^\s+id: (\S+)$/gm)].map((m) => m[1])).toEqual([
       'where',
       'what-happened',
@@ -22,6 +22,7 @@ describe('the bug report form', () => {
       'how-often',
       'computer',
       'system-version',
+      'browser',
       'ai',
       'version',
       'pictures',
@@ -50,6 +51,18 @@ describe('the bug report form', () => {
     expect(part('version')).not.toContain('package.json');
   });
 
+  // Shyden, 2026-12-13: "We should also ask things like, operating system and browser" (shyden-labs/hands-on#155).
+  it('asks which browser and its version, for a problem on the page', () => {
+    expect(part('browser')).toMatch(/^input/);
+    expect(part('browser')).toMatch(/label: Your browser and its version/);
+    expect(part('browser')).toMatch(/on the page/);
+    for (const browser of ['Chrome', 'Safari', 'Firefox']) expect(part('browser'), browser).toContain(browser);
+  });
+
+  it('lets a version that cannot be found be answered Not sure', () => {
+    expect(part('version')).toContain('Not sure');
+  });
+
   it('offers each coding AI the setup offers, and another', () => {
     expect(part('ai')).toMatch(/^dropdown/);
     for (const ai of ['Claude Code', 'OpenAI Codex', 'Cursor', 'Gemini CLI', 'Antigravity CLI', 'GitHub Copilot', 'Another'])
@@ -75,8 +88,8 @@ describe('the bug report form', () => {
     expect(pictures).toMatch(/videos/i);
   });
 
-  it('needs where, what happened, what was expected, the steps, how often and the computer, so every report can be followed up', () => {
-    for (const id of ['where', 'what-happened', 'expected', 'steps', 'how-often', 'computer']) {
+  it('needs where, what happened, what was expected, the steps, how often, the computer, the AI and the version, so every report can be followed up', () => {
+    for (const id of ['where', 'what-happened', 'expected', 'steps', 'how-often', 'computer', 'ai', 'version']) {
       const part =
         form()
           .split(/\n\s*- type: /)
