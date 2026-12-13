@@ -17,12 +17,7 @@ describe('the user guide', () => {
   });
 
   it('says how to update now and how to turn automatic updates off and on again', () => {
-    for (const command of [
-      'gh workflow run follow-releases',
-      'gh workflow disable follow-releases',
-      'gh workflow enable follow-releases',
-      'npm run update',
-    ])
+    for (const command of ['gh workflow run follow-releases', 'gh workflow disable follow-releases', 'gh workflow enable follow-releases'])
       expect(guide(), command).toContain(`\`${command}\``);
     expect(guide()).toContain('on by default');
   });

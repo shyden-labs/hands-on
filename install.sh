@@ -94,6 +94,17 @@ finish() {
     say '   is under Settings, Pages, in your hands-on'
     say '   repository on GitHub.'
   fi
+  say '   Updates come by themselves once a day (on by default).'
+  say '   In your hands-on folder, run:'
+  say ''
+  say '       gh workflow run follow-releases       (update now)'
+  say '       gh workflow disable follow-releases   (turn updates off)'
+  say '       gh workflow enable follow-releases    (turn them on again)'
+  say ''
+  say '   Or use the Actions tab of your hands-on repository on GitHub.'
+  say '   Everything else you can change is in the user guide:'
+  say ''
+  say '       https://github.com/shyden-labs/hands-on/blob/main/docs/using.md'
   say ''
   open_copy "$repo" "$page"
   say ''
