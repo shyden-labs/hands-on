@@ -150,24 +150,19 @@ const POLL_SECONDS = 10;
 const WAIT_SECONDS = 15 * 60;
 
 /** One of a pull request's checks, as gh pr view --json statusCheckRollup gives it (measured 2026-12-13, shyden-labs/hands-on#173). */
-interface Check {
-  __typename: string;
-  name?: string;
-  context?: string;
-  status?: string;
-  conclusion?: string;
-  state?: string;
-}
+type Check =
+  | { __typename: 'CheckRun'; name: string; status: string; conclusion: string }
+  | { __typename: 'StatusContext'; context: string; state: string };
 
 /** A check run is done once COMPLETED; a commit status once it is no longer PENDING or EXPECTED (GitHub's StatusState). */
 const isDone = (check: Check) =>
-  check.__typename === 'CheckRun' ? check.status === 'COMPLETED' : !['PENDING', 'EXPECTED'].includes(check.state ?? 'PENDING');
+  check.__typename === 'CheckRun' ? check.status === 'COMPLETED' : !['PENDING', 'EXPECTED'].includes(check.state);
 
 /** A failed check means the update can never merge by itself. NEUTRAL and SKIPPED pass, as GitHub's required checks allow them. */
 const isFailed = (check: Check) =>
   check.__typename === 'CheckRun'
-    ? ['FAILURE', 'TIMED_OUT', 'CANCELLED', 'ACTION_REQUIRED', 'STARTUP_FAILURE'].includes(check.conclusion ?? '')
-    : ['FAILURE', 'ERROR'].includes(check.state ?? '');
+    ? ['FAILURE', 'TIMED_OUT', 'CANCELLED', 'ACTION_REQUIRED', 'STARTUP_FAILURE'].includes(check.conclusion)
+    : ['FAILURE', 'ERROR'].includes(check.state);
 
 /** "50 s", "1 min", "1 min 10 s". */
 function duration(seconds: number): string {
@@ -250,7 +245,7 @@ export function bringUp(tools: InstallTools): boolean {
         const checks = checksOf(run, number);
         const failed = checks.filter(isFailed);
         if (failed.length > 0) {
-          const names = failed.map((check) => check.name ?? check.context).join(', ');
+          const names = failed.map((check) => (check.__typename === 'CheckRun' ? check.name : check.context)).join(', ');
           say(
             `Your copy's update cannot merge, as these checks failed: ${names}. See ${url(number)}/checks, and once it has merged, run this again.`,
           );
