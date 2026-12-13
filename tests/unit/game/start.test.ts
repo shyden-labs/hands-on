@@ -24,6 +24,9 @@ describe('the command that starts the coding AI', () => {
     ['no saved choices', ''],
     ['choices that are not JSON', 'not json'],
     ['an AI it does not know', saved('someone-new')],
+    ['an AI saved as something other than text', `${JSON.stringify({ ai: 5 })}\n`],
+    ['a name every object has', saved('constructor')],
+    ['no AI saved', `${JSON.stringify({ call: 'Ada' })}\n`],
   ])('is none for %s', (_what, text) => {
     expect(startCommand(text)).toBe('');
   });

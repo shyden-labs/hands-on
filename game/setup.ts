@@ -264,19 +264,20 @@ function instructionsFor(ai: string, { home, env }: Pick<Wizard, 'home' | 'env'>
  * code.claude.com/docs/en/quickstart, github.com/openai/codex, cursor.com/cli, github.com/google-gemini/gemini-cli and
  * github.com/github/copilot-cli. Another coding AI, or a chat AI, has no one command (shyden-labs/hands-on#125).
  */
-const START: Record<string, string> = {
-  'claude-code': 'claude',
-  codex: 'codex',
-  cursor: 'agent',
-  'gemini-cli': 'gemini',
-  copilot: 'copilot',
-};
+const START = new Map<unknown, string>([
+  ['claude-code', 'claude'],
+  ['codex', 'codex'],
+  ['cursor', 'agent'],
+  ['gemini-cli', 'gemini'],
+  ['copilot', 'copilot'],
+]);
 
 /** The command that starts the coding AI saved in choices.json's text, or '' when there is none. */
 export function startCommand(choices: string): string {
   try {
+    // A Map, so a saved value such as "constructor" or a number finds nothing, as an unknown AI does.
     const { ai } = JSON.parse(choices) as { ai?: unknown };
-    return typeof ai === 'string' ? (START[ai] ?? '') : '';
+    return START.get(ai) ?? '';
   } catch {
     return '';
   }
