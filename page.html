@@ -87,10 +87,20 @@
         bottom: 72px;
         max-height: calc(100vh - 96px);
         overflow: auto;
-        padding: 10px 14px;
+        padding: 12px 8px;
         background: var(--surface);
-        border: 1px solid var(--soft);
-        border-radius: 14px;
+        /* A card, as the page's others are, whose edge stands out 3:1 in light and dark (shyden-labs/hands-on#107). */
+        border: 1px solid color-mix(in srgb, var(--soft) 78%, var(--surface));
+        border-radius: 18px;
+        box-shadow: 0 14px 34px -18px color-mix(in srgb, var(--ink) 40%, transparent);
+      }
+      .toc-title {
+        margin: 2px 12px 8px;
+        color: var(--soft);
+        font-size: 12px;
+        font-weight: 650;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
       }
       .toc.open {
         display: block;
@@ -100,19 +110,30 @@
         margin: 0;
         padding: 0;
       }
+      .toc li + li {
+        margin-top: 2px;
+      }
       .toc a {
         display: block;
-        padding: 8px 10px;
-        border-left: 3px solid transparent;
+        padding: 8px 12px;
+        border-radius: 10px;
         color: var(--ink);
         text-decoration: none;
+        transition: background-color 0.15s ease;
       }
       .toc a:hover {
-        text-decoration: underline;
+        background: color-mix(in srgb, var(--accent) 9%, var(--surface));
       }
+      /* The section in view: a tinted pill with an accent bar on its left. */
       .toc a[aria-current] {
-        border-left-color: var(--accent);
+        background: color-mix(in srgb, var(--accent) 15%, var(--surface));
+        box-shadow: inset 3px 0 0 var(--accent);
         font-weight: 650;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .toc a {
+          transition: none;
+        }
       }
       @media (min-width: 1700px) {
         .toc-open {
@@ -123,10 +144,8 @@
           top: 50%;
           bottom: auto;
           left: 24px;
-          width: 190px;
+          width: 200px;
           transform: translateY(-50%);
-          background: none;
-          border: 0;
         }
       }
       body {
@@ -833,16 +852,39 @@
       .prize.fresh .pic {
         filter: drop-shadow(0 0 5px #ff7aa8) drop-shadow(0 0 10px #ff7aa8);
       }
-      .pips [aria-pressed='true'] {
+      .pips [aria-expanded='true'] {
         outline: 2px solid var(--ink);
         outline-offset: 3px;
         border-radius: 14px;
       }
+      /* A pressed medal's details: a bubble straight under the medal's own line of medals, its arrow at the medal
+         (shyden-labs/hands-on#110), so they are read without scrolling, on every card and every width. */
       .about {
-        align-self: end;
-        border-top: 1px solid var(--line);
-        padding-top: 14px;
-        min-height: 92px;
+        position: relative;
+        grid-column: 1 / -1;
+        margin-top: 4px;
+        scroll-margin-block: 16px;
+        padding: 12px 14px;
+        background: color-mix(in srgb, var(--accent) 5%, var(--surface));
+        border: 1px solid color-mix(in srgb, var(--soft) 78%, var(--surface));
+        border-radius: 14px;
+        box-shadow: 0 10px 26px -16px color-mix(in srgb, var(--ink) 45%, transparent);
+      }
+      .about[hidden] {
+        display: none;
+      }
+      .about::before {
+        content: '';
+        position: absolute;
+        top: -7px;
+        left: calc(var(--x, 24px) - 6px);
+        width: 12px;
+        height: 12px;
+        background: inherit;
+        border: inherit;
+        border-width: 1px 0 0 1px;
+        border-radius: 2px 0 0;
+        transform: rotate(45deg);
       }
       .about b {
         font-weight: 650;
@@ -1547,16 +1589,34 @@
         color: var(--soft);
         font-size: 15px;
       }
+      /* The key: each fire's shape and name, then what it means (shyden-labs/hands-on#108). */
       .scale {
-        display: flex;
-        align-items: center;
-        gap: 5px;
+        flex-basis: 100%;
         font-size: 14px;
       }
       .scale .heat {
-        display: contents;
+        display: grid;
+        grid-template: none / repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+        grid-auto-flow: row;
+        grid-auto-columns: auto;
+        gap: 10px 24px;
+        width: auto;
+        margin: 0;
+      }
+      .scale dt {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        color: var(--ink);
+        font-weight: 650;
+      }
+      .scale dd {
+        margin: 2px 0 0 23px;
+        color: var(--soft);
+        line-height: 1.45;
       }
       .scale i {
+        flex: none;
         width: 15px;
         height: 15px;
         border-radius: 4px;
@@ -1783,10 +1843,6 @@
         :root {
           --pip: 58px;
         }
-        .about .which {
-          min-height: 60px;
-          align-content: center;
-        }
         .track h4 {
           white-space: nowrap;
           overflow: hidden;
@@ -1874,6 +1930,7 @@
     </header>
     <button type="button" class="toc-open" id="tocOpen" aria-expanded="false" aria-controls="toc">Sections</button>
     <nav class="toc" id="toc" aria-label="On this page">
+      <p class="toc-title" aria-hidden="true">On this page</p>
       <ul>
         <li><a href="#streak">Streak</a></li>
         <li><a href="#achievements">Medals</a></li>
@@ -1970,8 +2027,7 @@
           assistant.
         </p>
         <p class="ctas">
-          <a class="cta" href="https://github.com/shyden-labs/hands-on/blob/main/docs/install.md">Install with one command</a>
-          <a class="cta" href="https://github.com/shyden-labs/hands-on/generate">Use this template</a>
+          <a class="cta" href="https://github.com/shyden-labs/hands-on/blob/main/docs/install.md">Get started</a>
         </p>
         <details class="paste" id="paste">
           <summary>For an AI that reads no files</summary>
@@ -2349,13 +2405,32 @@
             e.preventDefault();
             go(squares[squares.indexOf(stop) + step]);
           };
+          /* What each fire means for the day and for the streak, in plain words (shyden-labs/hands-on#108), with the
+             numbers from this page's daily target; streakOf in game/engine.ts is what they describe. */
+          const t = D.dayTarget,
+            means = {
+              lit: [
+                `${t} to ${2 * t - 1} right: the day counts towards the streak.`,
+                `${2 * t} to ${3 * t - 1} right: twice what a day needs.`,
+                `${3 * t} or more right: three times what a day needs.`,
+              ],
+              ice: 'The day did not count, but a freeze covered it, so the streak carried on.',
+              held: "The AI's usage limit was reached, or the day is still to be checked: the streak is kept safe.",
+              ashes: 'No right answers, and no freeze left to cover the day: a streak running into it ended here.',
+              glow: `Some right, but fewer than the ${t} a day needs: the day does not count, and like cold ashes it ends a streak unless a freeze covers it.`,
+            };
           $('scale').innerHTML =
-            '<span class="heat">' +
+            '<dl class="heat">' +
             Object.entries(named)
-              .flatMap(([kind, name]) => (kind === 'lit' ? HEATS.map((h, i) => [`lit" data-heat="${i + 1}`, h]) : [[kind, name]]))
-              .map(([kind, name]) => `<i class="${kind}"></i> ${name[0].toUpperCase()}${name.slice(1)}`)
-              .join(' ') +
-            '</span>';
+              .flatMap(([kind, name]) =>
+                kind === 'lit' ? HEATS.map((h, i) => [`lit" data-heat="${i + 1}`, h, means.lit[i]]) : [[kind, name, means[kind]]],
+              )
+              .map(
+                ([kind, name, meaning]) =>
+                  `<div><dt><i class="${kind}"></i>${name[0].toUpperCase()}${name.slice(1)}</dt><dd>${meaning}</dd></div>`,
+              )
+              .join('') +
+            '</dl>';
           box.parentElement.scrollLeft = box.parentElement.scrollWidth;
         }
         $('stages').innerHTML = [...new Set(D.levels.map((l) => l.stage))]
@@ -2552,19 +2627,37 @@
           if (!S.length) return '';
           const n = L.filter((a) => a.on).length,
             next = L.find((a) => !a.on);
-          const sel =
-            S.find((a) => a.id === chosen[k]) ||
-            S.find((a) => news.has(a.id)) ||
-            S.filter((a) => !a.on).sort((x, y) => left(y) - left(x) || L.indexOf(x) - L.indexOf(y))[0] ||
-            S.at(-1);
+          const sel = S.find((a) => a.id === chosen[k]),
+            box = `about-${String(k).replace(/[^\w-]+/g, '-')}`;
           const pip = (a) =>
             fits(a)
               ? `<button type="button" class="medal t${tier(a)}${eitherOf(
                   a.on,
                   () => ' got',
                   () => either(a.have && a === next, ' next', ''),
-                )}${either(news.has(a.id), ' fresh', '')}" data-k="${esc(k)}" data-id="${esc(a.id)}" aria-pressed="${a === sel}" aria-label="${esc(a.name)}, ${a.grade}, ${either(a.on, 'won', 'not won yet')}${either(news.has(a.id), ', new', '')}">${medal(a, labelOf(a))}${either(news.has(a.id), '<i class="newtag">NEW</i>', '')}</button>`
+                )}${either(news.has(a.id), ' fresh', '')}" data-k="${esc(k)}" data-id="${esc(a.id)}" aria-expanded="${a === sel}" aria-controls="${box}" aria-label="${esc(a.name)}, ${a.grade}, ${either(a.on, 'won', 'not won yet')}${either(news.has(a.id), ', new', '')}">${medal(a, labelOf(a))}${either(news.has(a.id), '<i class="newtag">NEW</i>', '')}</button>`
               : '<i class="hole"></i>';
+          // The pressed medal's details, put straight after it; show() then moves them to the end of its line.
+          const details = sel
+            ? [
+                `<div class="about" id="${box}" role="region" aria-label="${esc(sel.name)}, details"><div class="which"><b>`,
+                esc(sel.name),
+                `</b>`,
+                pill(tier(sel)),
+                news.has(sel.id) ? '<span class="new">NEW</span>' : '',
+                `</div><p>`,
+                esc(sel.what),
+                `</p>`,
+                sel.on || sel.goal === 1
+                  ? `<div class="prog"><div>${eitherOf(
+                      sel.on,
+                      () => sum(sel),
+                      () => 'Not won yet',
+                    )}</div></div>`
+                  : `<div class="prog"><div class="bar"><i style="width:${pct(sel.have, sel.goal)}%"></i></div><div>${sum(sel)}</div></div>`,
+                `</div>`,
+              ].join('')
+            : '';
           return [
             `<article class="track`,
             n === L.length ? ' done' : '',
@@ -2582,26 +2675,13 @@
               .map(
                 (t) =>
                   `<div class="rank">${pill(t)}<div class="pips">${L.filter((a) => tier(a) === t)
-                    .map(pip)
+                    .map((a) => pip(a) + either(a === sel, details, ''))
                     .join('')}</div></div>`,
               )
               .join(''),
-            `</div><div class="about"><div class="which"><b>`,
-            esc(sel.name),
-            `</b>`,
-            pill(tier(sel)),
-            news.has(sel.id) ? '<span class="new">NEW</span>' : '',
-            `</div><p>`,
-            esc(sel.what),
-            `</p>`,
-            sel.on || sel.goal === 1
-              ? `<div class="prog"><div>${eitherOf(
-                  sel.on,
-                  () => sum(sel),
-                  () => 'Not won yet',
-                )}</div></div>`
-              : `<div class="prog"><div class="bar"><i style="width:${pct(sel.have, sel.goal)}%"></i></div><div>${sum(sel)}</div></div>`,
-            `</div></article>`,
+            `</div>`,
+            sel ? '' : `<div class="about" id="${box}" role="region" aria-label="Medal details" hidden></div>`,
+            `</article>`,
           ].join('');
         };
         const tally = () =>
@@ -2685,6 +2765,25 @@
             ...METALS.map((t, i) => `<span class="t${i}"><i></i>${t}</span>`),
             '</div>',
           ].join('');
+        /* Each open bubble goes after the last medal on its medal's own line, so it opens right under the medal at
+           every width, and its arrow points at the medal (shyden-labs/hands-on#110). */
+        const place = () => {
+          for (const about of $('panel').querySelectorAll('.pips > .about')) {
+            const pips = about.parentElement,
+              medal = pips.querySelector(`[aria-controls="${about.id}"][aria-expanded="true"]`);
+            if (!medal) continue;
+            pips.append(about);
+            const line = [...pips.children].filter((x) => x !== about && x.offsetTop === medal.offsetTop);
+            line.at(-1).after(about);
+            const [m, a] = [medal.getBoundingClientRect(), about.getBoundingClientRect()];
+            about.style.setProperty('--x', `${m.left + m.width / 2 - a.left}px`);
+          }
+        };
+        let placing = 0;
+        addEventListener('resize', () => {
+          cancelAnimationFrame(placing);
+          placing = requestAnimationFrame(place);
+        });
         const show = () => {
           [...$('nav').children].forEach((b, i) => b.setAttribute('aria-pressed', secs[i] === pick));
           [...$('seg').children].forEach((b, i) => b.setAttribute('aria-pressed', views[i] === want));
@@ -2696,6 +2795,7 @@
           $('panel').innerHTML = T
             ? `<div class="tracks">${T}</div>`
             : `<p>${either(want === 'Completed', 'Nothing completed here yet.', 'Everything here is complete.')}</p>`;
+          place();
           // Being shown here counts as seen: it is saved now, and the NEW mark goes once another tab is opened.
           for (const b of $('panel').querySelectorAll('[data-id]')) if (news.has(b.dataset.id)) seenHere.add(b.dataset.id);
           if (seenHere.size) keepSeen();
@@ -2745,11 +2845,22 @@
           }
           const b = e.target.closest('[data-id]');
           if (!b) return;
-          const id = b.dataset.id;
-          chosen[b.dataset.k] = id;
+          // Pressing a medal opens its details; pressing it again closes them.
+          const id = b.dataset.id,
+            k = b.dataset.k;
+          chosen[k] = chosen[k] === id ? undefined : id;
           show();
           [...$('panel').querySelectorAll('[data-id]')].find((x) => x.dataset.id === id)?.focus({ preventScroll: true });
+          if (chosen[k]) $(b.getAttribute('aria-controls'))?.scrollIntoView({ block: 'nearest' });
         };
+        // Escape closes the details of the card in focus, and the medal keeps the focus.
+        $('panel').addEventListener('keydown', (e) => {
+          const b = e.key === 'Escape' && e.target.closest('[data-id]');
+          if (!b || !chosen[b.dataset.k]) return;
+          chosen[b.dataset.k] = undefined;
+          show();
+          [...$('panel').querySelectorAll('[data-id]')].find((x) => x.dataset.id === b.dataset.id)?.focus({ preventScroll: true });
+        });
         tally();
         plat();
         nav();

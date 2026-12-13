@@ -1,4 +1,5 @@
 // The streak calendar shows every day as a fire: lit, in ice, paused, ashes or a glow (shyden-labs/hands-on#36).
+import type { Page } from '@playwright/test';
 import { answer, contrast, expect, test } from './player.ts';
 
 /** `n` right answers on a day of December 2026. */
@@ -22,12 +23,31 @@ test.use({
 /** A day's square in the calendar, by its date in December 2026 (0 is the last day of November). */
 const day = (date: number) => `#heat [data-n="${Date.UTC(2026, 11, date) / 86_400_000}"]`;
 
-for (const [state, date, kind, said] of [
-  ['a lit fire', 9, 'lit', 'lit fire, 3 right, so the day counts'],
-  ['a fire in ice', 8, 'ice', 'fire in ice, saved by a freeze'],
-  ['a paused fire', 10, 'held', 'paused fire, suspended'],
-  ['cold ashes', 12, 'ashes', 'cold ashes, missed'],
-  ['a small glow', 11, 'glow', 'small glow, 1 right, not enough to count'],
+/**
+ * What the key under the calendar says each fire means, in plain words (shyden-labs/hands-on#108; Shyden, 2026-12-13:
+ * "'Cold ashes' is correct. but what does it actually mean?"). The numbers are this page's target of 3 a day.
+ */
+const MEANS = {
+  'Lit fire': '3 to 5 right: the day counts towards the streak.',
+  'Bright fire': '6 to 8 right: twice what a day needs.',
+  'Blazing fire': '9 or more right: three times what a day needs.',
+  'Fire in ice': 'The day did not count, but a freeze covered it, so the streak carried on.',
+  'Paused fire': "The AI's usage limit was reached, or the day is still to be checked: the streak is kept safe.",
+  'Cold ashes': 'No right answers, and no freeze left to cover the day: a streak running into it ended here.',
+  'Small glow':
+    'Some right, but fewer than the 3 a day needs: the day does not count, and like cold ashes it ends a streak unless a freeze covers it.',
+} as const;
+
+/** The key's entry for one fire: its name, then what it means. */
+const keyEntry = (page: Page, name: keyof typeof MEANS) =>
+  page.locator('#scale dl > div').filter({ has: page.locator('dt', { hasText: new RegExp(`^${name}$`) }) });
+
+for (const [state, date, kind, said, name] of [
+  ['a lit fire', 9, 'lit', 'lit fire, 3 right, so the day counts', 'Lit fire'],
+  ['a fire in ice', 8, 'ice', 'fire in ice, saved by a freeze', 'Fire in ice'],
+  ['a paused fire', 10, 'held', 'paused fire, suspended', 'Paused fire'],
+  ['cold ashes', 12, 'ashes', 'cold ashes, missed', 'Cold ashes'],
+  ['a small glow', 11, 'glow', 'small glow, 1 right, not enough to count', 'Small glow'],
 ] as const) {
   test(`a day with ${state} shows it, says it, and stands out`, async ({ player }) => {
     const square = player.locator(day(date));
@@ -42,7 +62,13 @@ for (const [state, date, kind, said] of [
     expect(mark.shape, 'the day is drawn as a shape, not only a colour').toMatch(/^url\(/);
     expect(mark.paint, 'the shape is painted in the day colour').toBe(mark.ink);
     expect(await contrast(square), 'the shape stands out from the card (WCAG 1.4.11)').toBeGreaterThanOrEqual(3);
-    await expect(player.locator('#scale')).toContainText(said.split(',')[0]?.replace(/^\w/, (c) => c.toUpperCase()) ?? '');
+    // The key names this fire, shows its shape, and says in plain words what it means.
+    const entry = keyEntry(player, name);
+    await expect(entry).toHaveCount(1);
+    await expect(entry.locator('dt i')).toHaveClass(new RegExp(`\\b${kind}\\b`));
+    await expect(entry.locator('dd')).toHaveText(MEANS[name]);
+    expect.soft(await contrast(entry.locator('dt')), 'the name is readable').toBeGreaterThanOrEqual(4.5);
+    expect.soft(await contrast(entry.locator('dd')), 'the meaning is readable').toBeGreaterThanOrEqual(4.5);
   });
 }
 
@@ -85,5 +111,10 @@ test('a lit day burns bigger and hotter with more right, like a heat map in fire
   expect(paints.size, 'each intensity is its own colour').toBe(3);
   const key = player.locator('#scale');
   await expect(key.locator('i.lit[data-heat]')).toHaveCount(3);
-  for (const name of ['Lit fire', 'Bright fire', 'Blazing fire']) await expect(key).toContainText(name);
+  for (const name of ['Lit fire', 'Bright fire', 'Blazing fire'] as const) {
+    await expect(keyEntry(player, name).locator('dt i.lit[data-heat]')).toHaveCount(1);
+    await expect(keyEntry(player, name).locator('dd')).toHaveText(MEANS[name]);
+  }
+  // Every fire in the key has a meaning, and none is left without one.
+  await expect(key.locator('dl > div')).toHaveCount(Object.keys(MEANS).length);
 });
