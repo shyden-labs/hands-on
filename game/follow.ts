@@ -26,25 +26,62 @@ function isNewer(a: string, b: string): boolean {
 /** Where an update stands: just opened, open from an earlier run, or closed without merging. */
 type Opening = 'opened' | 'open' | 'closed';
 
-/** Opens the update's pull request unless one is there already. `merge` says how it merges once opened. */
-function openUpdate(tools: Tools, version: string, merge: () => string[]): Opening {
+/** The update's own pull request, as `gh pr list --json number,state,isCrossRepository` gives it. */
+interface Pull {
+  number: number;
+  state: string;
+  isCrossRepository: boolean;
+}
+
+/**
+ * The update's own pull requests. A copy is public, so anyone can fork it and open a pull request from a branch of the
+ * same name: those are never the update (shyden-labs/hands-on#161).
+ */
+function ownPulls(run: Tools['run'], branch: string): Pull[] {
+  const pulls = JSON.parse(
+    run('gh', ['pr', 'list', '--head', branch, '--state', 'all', '--json', 'number,state,isCrossRepository']),
+  ) as Pull[];
+  return pulls.filter((pull) => !pull.isCrossRepository);
+}
+
+/** The commit the update's branch holds on GitHub, if it is there. */
+function pushedHead(run: Tools['run'], branch: string): string {
+  return run('git', ['ls-remote', '--heads', 'origin', branch]).trim().split(/\s/, 1).join('');
+}
+
+/** Sets the update's pull request to merge, only at the commit the update pushed. */
+function setToMerge(run: Tools['run'], number: number, head: string, merge: () => string[]): void {
+  run('gh', ['pr', 'merge', String(number), '--match-head-commit', head, ...merge()]);
+}
+
+/**
+ * Opens the update's pull request unless one is there already, and gives where it stands and its number. `merge` says
+ * how a newly opened one merges.
+ */
+function openUpdate(tools: Tools, version: string, merge: () => string[]): { opening: Opening; number: number } {
   const { run } = tools;
   const branch = `update/${version}`;
-  const states = (JSON.parse(run('gh', ['pr', 'list', '--head', branch, '--state', 'all', '--json', 'state'])) as { state: string }[]).map(
-    ({ state }) => state,
-  );
-  if (states.includes('OPEN')) return 'open';
-  if (states.length > 0) return 'closed';
+  const pulls = ownPulls(run, branch);
+  const open = pulls.find((pull) => pull.state === 'OPEN');
+  if (open) return { opening: 'open', number: open.number };
+  // None open, so any there was closed without merging.
+  const [earlier] = pulls;
+  if (earlier) return { opening: 'closed', number: earlier.number };
   // A run that pushed the branch but stopped before opening its pull request left it ready: it is opened as it is.
-  if (!run('git', ['ls-remote', '--heads', 'origin', branch]).trim()) {
+  let head = pushedHead(run, branch);
+  if (!head) {
     run('git', ['switch', '--create', branch]);
     takeVersion(tools, version);
     run('git', ['commit', '--message', title(version)]);
     run('git', ['push', 'origin', branch]);
+    head = run('git', ['rev-parse', 'HEAD']).trim();
   }
-  run('gh', ['pr', 'create', '--head', branch, '--title', title(version), '--body', BODY]);
-  run('gh', ['pr', 'merge', branch, ...merge()]);
-  return 'opened';
+  const url = run('gh', ['pr', 'create', '--head', branch, '--title', title(version), '--body', BODY]);
+  const found = /\/pull\/(\d+)/.exec(url);
+  if (!found) throw new Error(`gh opened no pull request for the update: ${url.trim()}`);
+  const number = Number(found[1]);
+  setToMerge(run, number, head, merge);
+  return { opening: 'opened', number };
 }
 
 /** The daily run's words for where the update stands. */
@@ -72,7 +109,7 @@ export function follow(tools: Tools & { env: Record<string, string | undefined> 
       say(`Already at ${mine}, the newest version.`);
       return true;
     }
-    say(DAILY[openUpdate(tools, version, () => ['--auto', '--squash'])](version));
+    say(DAILY[openUpdate(tools, version, () => ['--auto', '--squash']).opening](version));
     return true;
   } catch (error) {
     say((error as Error).message.trim());
@@ -132,30 +169,30 @@ export function bringUp(tools: InstallTools): boolean {
     // The copy on this computer may be behind the one on GitHub, which the update is made from.
     run('git', ['pull', '--ff-only']);
     const branch = `update/${version}`;
-    const url = () => run('gh', ['pr', 'view', branch, '--json', 'url', '--jq', '.url']).trim();
+    const url = (number: number) => run('gh', ['pr', 'view', String(number), '--json', 'url', '--jq', '.url']).trim();
     // A copy never set up has no ruleset and no auto-merge yet, so nothing protects its main: the update merges now.
     // Read from the REST API: gh repo view has no field for it (shyden-labs/hands-on#161).
     const merge = () =>
       run('gh', ['api', 'repos/{owner}/{repo}', '--jq', '.allow_auto_merge']).trim() === 'true' ? ['--auto', '--squash'] : ['--squash'];
-    const opening = openUpdate(tools, version, merge);
+    const { opening, number } = openUpdate(tools, version, merge);
     if (opening === 'closed') {
-      say(closed(url()));
+      say(closed(url(number)));
       return false;
     }
     // An earlier run may have opened it and stopped before setting it to merge: setting it again changes nothing else.
-    if (opening === 'open') run('gh', ['pr', 'merge', branch, ...merge()]);
+    if (opening === 'open') setToMerge(run, number, pushedHead(run, branch), merge);
     // Back on main at once, so a run that stops while it waits leaves the copy as it found it.
     run('git', ['switch', 'main']);
     const looks = Math.ceil((Number(env['HANDS_ON_UPDATE_WAIT']) || WAIT_SECONDS) / POLL_SECONDS);
     for (let look = 0; ; look += 1) {
-      const state = run('gh', ['pr', 'view', branch, '--json', 'state', '--jq', '.state']).trim();
+      const state = run('gh', ['pr', 'view', String(number), '--json', 'state', '--jq', '.state']).trim();
       if (state === 'MERGED') break;
       if (state === 'CLOSED') {
-        say(closed(url()));
+        say(closed(url(number)));
         return false;
       }
       if (look === looks) {
-        say(`Your copy's update has not merged yet: ${url()} shows which check is failing. Once it has merged, run this again.`);
+        say(`Your copy's update has not merged yet: ${url(number)} shows which check is failing. Once it has merged, run this again.`);
         return false;
       }
       if (look === 0) say("Waiting for your copy's checks before updating it (this takes a few minutes).");

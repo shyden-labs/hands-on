@@ -107,6 +107,13 @@ describe("a copy's daily look for a newer release", () => {
     expect(said.at(-1)).toBe('The update to v0.11.0 was closed without merging, so it is left alone. npm run update takes it by hand.');
   });
 
+  it('says so when gh gives no pull request back', () => {
+    const { worked, ran, said } = day({ 'gh pr create': 'nothing\n' });
+    expect(worked).toBe(false);
+    expect(ran.filter((call) => call.startsWith('gh pr merge'))).toEqual([]);
+    expect(said.at(-1)).toBe('gh opened no pull request for the update: nothing');
+  });
+
   it('opens the pull request from a branch an earlier run pushed', () => {
     const { worked, ran } = day({ 'git ls-remote': 'abc123\trefs/heads/update/v0.11.0\n' });
     expect(worked).toBe(true);
