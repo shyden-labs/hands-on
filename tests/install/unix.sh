@@ -310,7 +310,7 @@ chmod 0755 "$bin/gh"
 chmod 0666 "$tmp/gh.log"
 bring="HANDS_ON_TTY='$tmp/yes' HANDS_ON_STOP_AT=setup HANDS_ON_NEWEST='${SRC:-/src}'"
 as_friend "$bring sh '$tmp/install.sh'" >"$tmp/brought.txt" 2>&1 || fail "the install over an older copy failed: $(cat "$tmp/brought.txt")"
-for want in 'Your copy is on v0.1.0; the newest is v0.4.0. Updating it first.' "Waiting for your copy's checks" \
+for want in 'Your copy is on v0.1.0; the newest is v0.4.0. Updating it first.' "Waiting for your copy's checks" 'Watch them at https://github.com/friend/hands-on/pull/1/checks' \
   'Your copy is now on v0.4.0.' 'Stopped before setting up your copy, as asked.'; do
   grep -qF -- "$want" "$tmp/brought.txt" || fail "the install over an older copy did not say $want: $(cat "$tmp/brought.txt")"
 done
