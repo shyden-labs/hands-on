@@ -122,6 +122,7 @@ describe('setting up a copy', () => {
       'gh repo view --json owner --jq .owner.login',
       'gh secret set HANDS_ON_UPDATE_TOKEN',
       'gh variable set HANDS_ON_UPDATE_TOKEN_EXPIRES --body 2027-12-13',
+      'gh api --method PUT repos/{owner}/{repo}/vulnerability-alerts',
       'gh api --method PATCH repos/{owner}/{repo} -F allow_auto_merge=true',
       'gh api repos/{owner}/{repo}/rulesets',
       'gh api --method POST repos/{owner}/{repo}/rulesets --input -',
@@ -183,6 +184,7 @@ describe('setting up a copy', () => {
     ['gh auth status', 'not logged in', 'Sign in to GitHub first'],
     ['gh api --method POST repos/{owner}/{repo}/pages', 'HTTP 403', 'Turning on GitHub Pages'],
     ['gh secret set', 'HTTP 403', 'Saving the update token'],
+    ['gh api --method PUT repos/{owner}/{repo}/vulnerability-alerts', 'HTTP 403', 'Turning on the dependency graph'],
     ['gh api --method POST repos/{owner}/{repo}/rulesets', 'HTTP 422', 'Letting updates merge themselves'],
     ['node record.mjs', 'no network', 'Publishing the page'],
   ])('stops and says what to do when "%s" fails', async (start, why, says) => {

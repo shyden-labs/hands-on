@@ -410,6 +410,13 @@ export async function setUp(wizard: Wizard): Promise<boolean> {
     ],
     ['Saving the update token', () => saveUpdateToken(wizard)],
     [
+      // Dependency review asks GitHub for the dependency diff, which a copy made from the template is refused while
+      // its Dependabot alerts are off. Turning them on also turns on the dependency graph (GitHub REST API, "Enable
+      // vulnerability alerts"; shyden-labs/hands-on#177). Asking again when they are on changes nothing.
+      'Turning on the dependency graph and Dependabot alerts',
+      () => run('gh', ['api', '--method', 'PUT', 'repos/{owner}/{repo}/vulnerability-alerts']),
+    ],
+    [
       'Letting updates merge themselves',
       () => {
         letUpdatesMerge(wizard);
