@@ -297,13 +297,14 @@ printf '{"ai":"claude-code"}\n' >"$copy/choices.json"
 # in bold white on green, the level-up fanfare (the terminal bell where no player is found), then the copy's repository
 # opened at once and its page once it answers. A stand-in curl answers for the page, as GitHub does once it is published.
 real_curl="$(command -v curl)"
-printf '#!/bin/sh\ncase "$*" in *friend.github.io*) exit 0 ;; esac\nexec %s "$@"\n' "$real_curl" >"$bin/curl"
+# With $tmp/unpublished it answers as GitHub does before then (shyden-labs/hands-on#189).
+printf '#!/bin/sh\ncase "$*" in *friend.github.io*) if [ -e %s/unpublished ]; then exit 22; fi; exit 0 ;; esac\nexec %s "$@"\n' "$tmp" "$real_curl" >"$bin/curl"
 chmod 0755 "$bin/curl"
 # A colour terminal, as a player's is: CI's own says TERM=dumb, where the finish rightly shows no colour.
 as_friend "TERM=xterm-256color HANDS_ON_ONLY=finish sh '$tmp/install.sh'" >"$tmp/finish.txt" 2>&1 || fail "the ending failed: $(cat "$tmp/finish.txt")"
 for want in '*   .    +    *    .   *    +   .    *   .   +    *' "YOU'RE ALL SET!" 'Hands-On is ready.' \
   'Keep working on your own projects as normal' '       claude' '       https://friend.github.io/hands-on/' \
-  'Opening your repository and your page in your browser.' "you're on your way!" \
+  'Opening your repository and your page in your browser.' \
   'https://github.com/shyden-labs/hands-on/issues/new?template=bug.yml' \
   'Updates come by themselves once a day (on by default).' 'In your hands-on folder, run:' \
   '       gh workflow run follow-releases       (update now)' \
@@ -313,6 +314,31 @@ for want in '*   .    +    *    .   *    +   .    *   .   +    *' "YOU'RE ALL SE
   'https://github.com/shyden-labs/hands-on/blob/main/docs/using.md'; do
   grep -qF -- "$want" "$tmp/finish.txt" || fail "the ending does not show $want: $(cat "$tmp/finish.txt")"
 done
+# The success screen comes last (shyden-labs/hands-on#189; Shyden, 2026-12-13): the page published and opened first;
+# after the fireworks only carry on as normal and the command that starts the AI, then the pre-release line and bug link.
+opened_at="$(grep -nF 'Opening your repository and your page in your browser.' "$tmp/finish.txt" | head -n 1 | cut -d: -f1)"
+banner_at="$(grep -nF "YOU'RE ALL SET!" "$tmp/finish.txt" | head -n 1 | cut -d: -f1)"
+[ "${opened_at:-0}" -gt 0 ] && [ "${opened_at:-0}" -lt "${banner_at:-0}" ] ||
+  fail "the page was not opened before the success screen: $(cat "$tmp/finish.txt")"
+after="$(sed -n "$((${banner_at:-0} + 1)),\$p" "$tmp/finish.txt")"
+for gone in 'friend.github.io' 'Opening your' 'Your repository on GitHub' 'Updates come' 'gh workflow' 'docs/using.md'; do
+  case "$after" in *"$gone"*) fail "after the success screen it still shows $gone: $after" ;; esac
+done
+for want in 'Keep working on your own projects as normal' '       claude' 'issues/new?template=bug.yml'; do
+  case "$after" in *"$want"*) ;; *) fail "after the success screen it does not show $want: $after" ;; esac
+done
+case "$after" in *'       claude'*'issues/new?template=bug.yml'*) ;; *) fail "the bug link does not come last: $after" ;; esac
+# A page GitHub has not published within the wait: no success screen; it says so, gives the address and what to do, and
+# ends in failure (shyden-labs/hands-on#189).
+: >"$tmp/unpublished"
+if as_friend "HANDS_ON_PAGE_WAIT=0 HANDS_ON_ONLY=finish sh '$tmp/install.sh'" >"$tmp/unpublished.txt" 2>&1; then
+  fail "a page not yet published ended in success: $(cat "$tmp/unpublished.txt")"
+fi
+rm "$tmp/unpublished"
+if grep -qF "YOU'RE ALL SET!" "$tmp/unpublished.txt"; then fail "a page not yet published showed the success screen: $(cat "$tmp/unpublished.txt")"; fi
+for want in 'not published yet' 'https://friend.github.io/hands-on/' 'Settings, Pages'; do
+  grep -qF -- "$want" "$tmp/unpublished.txt" || fail "a page not yet published did not show $want: $(cat "$tmp/unpublished.txt")"
+done
 grep -q "$(printf '\033')\\[1;97;42m" "$tmp/finish.txt" || fail "the ending is not in bold white on green: $(cat "$tmp/finish.txt")"
 grep -q "$(printf '\007')" "$tmp/finish.txt" || fail 'the ending made no sound: the bell, where no player is found'
 grep -qF 'https://github.com/friend/hands-on' "$tmp/opened.log" || fail "the repository was not opened: $(cat "$tmp/opened.log")"
@@ -320,7 +346,11 @@ grep -qF 'https://friend.github.io/hands-on/' "$tmp/opened.log" || fail "the pag
 # Widths are counted without the colour codes, which take no room on the screen.
 ending="$(sed -n '/\*   \.    +/,$p' "$tmp/finish.txt" | sed "s/$(printf '\033')\[[0-9;]*m//g" | tr -d "$(printf '\007')")"
 [ -z "$(printf '%s\n' "$ending" | awk 'length > 80')" ] || fail "a line of the ending is wider than 80 columns: $ending"
-[ "$(printf '%s\n' "$ending" | grep -c '^$')" -ge 6 ] || fail "the ending's blocks are not spaced apart: $ending"
+# Each block after the fireworks is set apart by a blank line: carry on, the start command, the pre-release line.
+for block in 'Keep working on your own projects as normal' 'To start, open a new terminal window' '---------'; do
+  printf '%s\n' "$ending" | awk -v want="$block" 'index($0, want) { found = 1; spaced = (previous == ""); exit } { previous = $0 } END { exit !(found && spaced) }' ||
+    fail "the block $block is not set apart by a blank line: $ending"
+done
 # A page whose address cannot be read is pointed to, and the ending still finishes.
 : >"$tmp/no-pages"
 as_friend "HANDS_ON_ONLY=finish sh '$tmp/install.sh'" >"$tmp/nopage.txt" 2>&1 || fail "the ending failed without the page: $(cat "$tmp/nopage.txt")"

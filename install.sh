@@ -51,13 +51,42 @@ open_page() {
   esac
 }
 
-# The finish line (shyden-labs/hands-on#137; Shyden chose design D, 2026-12-13): a boxed banner, then short blocks
-# spaced apart: carry on as normal, the command that starts the AI chosen (shyden-labs/hands-on#125), and the copy's
-# page, read from GitHub (REST API, GET /repos/{owner}/{repo}/pages). Plain ASCII, nothing wider than 80 columns.
+# The finish line (shyden-labs/hands-on#137; Shyden chose design D, 2026-12-13): short blocks spaced apart, plain
+# ASCII, nothing wider than 80 columns. The success screen comes last, once the page is published and opened
+# (shyden-labs/hands-on#189; Shyden, 2026-12-13): first the page (read from GitHub, REST API, GET
+# /repos/{owner}/{repo}/pages), updates and the user guide; then the fireworks; after them only carry on as normal, the
+# command that starts the AI chosen (shyden-labs/hands-on#125), and the pre-release line with the bug link.
 finish() {
   start="$(limited 'start.mjs' 60 node "$COPY/start.mjs" 2>/dev/null)" || start=''
   page="$(cd "$COPY" 2>/dev/null && limited 'gh api pages' 60 gh api 'repos/{owner}/{repo}/pages' --jq .html_url 2>/dev/null)" || page=''
   repo="$(cd "$COPY" 2>/dev/null && limited 'gh repo view' 60 gh repo view --json url --jq .url 2>/dev/null)" || repo=''
+  say ''
+  if [ -n "$page" ]; then
+    say '   Your progress shows on your page:'
+    say ''
+    say "       $page"
+  else
+    say '   Your progress shows on your page. Its address'
+    say '   is under Settings, Pages, in your hands-on'
+    say '   repository on GitHub.'
+  fi
+  say ''
+  say '   Updates come by themselves once a day (on by default).'
+  say '   In your hands-on folder, run:'
+  say ''
+  say '       gh workflow run follow-releases       (update now)'
+  say '       gh workflow disable follow-releases   (turn updates off)'
+  say '       gh workflow enable follow-releases    (turn them on again)'
+  say ''
+  say '   Or use the Actions tab of your hands-on repository on GitHub.'
+  say '   Everything else you can change is in the user guide:'
+  say ''
+  say '       https://github.com/shyden-labs/hands-on/blob/main/docs/using.md'
+  say ''
+  if ! open_copy "$repo" "$page"; then
+    fail "your page is not published yet, after waiting ${HANDS_ON_PAGE_WAIT:-180} s." \
+      "Your copy is set up. Your page shows at $page within a few minutes; if it does not, look under Settings, Pages, in your hands-on repository on GitHub."
+  fi
   # Design 4, fireworks, in bold white on green (Shyden, 2026-12-13, shyden-labs/hands-on#168); no colour with NO_COLOR
   # (no-color.org) or TERM=dumb. Each row is padded so the green makes one block.
   green='' plain=''
@@ -84,31 +113,6 @@ finish() {
     say '   To start, open a new terminal window and start'
     say '   your coding AI in your project.'
   fi
-  say ''
-  if [ -n "$page" ]; then
-    say '   Your progress shows on your page:'
-    say ''
-    say "       $page"
-  else
-    say '   Your progress shows on your page. Its address'
-    say '   is under Settings, Pages, in your hands-on'
-    say '   repository on GitHub.'
-  fi
-  say '   Updates come by themselves once a day (on by default).'
-  say '   In your hands-on folder, run:'
-  say ''
-  say '       gh workflow run follow-releases       (update now)'
-  say '       gh workflow disable follow-releases   (turn updates off)'
-  say '       gh workflow enable follow-releases    (turn them on again)'
-  say ''
-  say '   Or use the Actions tab of your hands-on repository on GitHub.'
-  say '   Everything else you can change is in the user guide:'
-  say ''
-  say '       https://github.com/shyden-labs/hands-on/blob/main/docs/using.md'
-  say ''
-  open_copy "$repo" "$page"
-  say ''
-  say "   And voilà, you're on your way!"
   say ''
   say '   ---------------------------------------------'
   say '   Pre-release: if something goes wrong, please'
@@ -148,8 +152,7 @@ open_copy() {
   until curl -fsI -o /dev/null "$page" 2>/dev/null; do
     if [ "$waited" -ge "$wait" ]; then
       [ -z "$repo" ] || { say '   Opening your repository in your browser.'; open_page "$repo"; }
-      say '   Your page is not published yet: it shows there in a few minutes.'
-      return 0
+      return 1
     fi
     [ "$waited" -gt 0 ] || say '   Waiting for GitHub to publish your page (this takes a minute or two)...'
     sleep 10

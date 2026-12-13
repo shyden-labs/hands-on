@@ -269,37 +269,54 @@ sys.exit(subprocess.call([r'$real'] + args))
     Copy-Item -Recurse (Join-Path $root 'game'), (Join-Path $root 'start.mjs') $copy
     Set-Content (Join-Path $copy 'choices.json') '{"ai":"claude-code"}'
     $env:HANDS_ON_ONLY = 'finish'
+    # A page GitHub has not published within the wait (friend.github.io never answers here): no success screen; it says
+    # so, gives the address and what to do, and ends in failure (shyden-labs/hands-on#189; Shyden, 2026-12-13).
     $finish = Invoke-Pasted 'finish'
-    if ($finish.Code -ne 0) { Exit-Proof "the ending failed: $($finish.Text)" }
-    # The fireworks finish (shyden-labs/hands-on#168; Shyden, 2026-12-13, design 4), in bold white on green.
+    if ($finish.Code -eq 0) { Exit-Proof "a page not yet published ended in success: $($finish.Text)" }
+    if ($finish.Text.Contains("YOU'RE ALL SET!")) { Exit-Proof "a page not yet published showed the success screen: $($finish.Text)" }
+    foreach ($want in 'not published yet', 'https://friend.github.io/hands-on/', 'Settings, Pages') {
+        if (-not $finish.Text.Contains($want)) { Exit-Proof "a page not yet published did not show $($want): $($finish.Text)" }
+    }
+    if (-not (Get-Content $openedlog -Raw).Contains('https://github.com/friend/hands-on')) { Exit-Proof "the repository was not opened: $(Get-Content $openedlog -Raw)" }
+    # A page that answers is opened, and only then the fireworks finish (shyden-labs/hands-on#168; Shyden, 2026-12-13,
+    # design 4), in bold white on green.
+    Set-Content $localpage ''
+    $live = Invoke-Pasted 'live'
+    Remove-Item $localpage
+    if ($live.Code -ne 0) { Exit-Proof "the ending failed with a live page: $($live.Text)" }
     foreach ($want in '*   .    +    *    .   *    +   .    *   .   +    *', "YOU'RE ALL SET!", 'Hands-On is ready.',
-        'Keep working on your own projects as normal', '       claude', '       https://friend.github.io/hands-on/',
-        "you're on your way!", 'https://github.com/shyden-labs/hands-on/issues/new?template=bug.yml',
+        'Keep working on your own projects as normal', '       claude', '       http://127.0.0.1:8000/',
+        'https://github.com/shyden-labs/hands-on/issues/new?template=bug.yml',
         'Updates come by themselves once a day (on by default).', 'In your hands-on folder, run:',
         '       gh workflow run follow-releases       (update now)',
         '       gh workflow disable follow-releases   (turn updates off)',
         '       gh workflow enable follow-releases    (turn them on again)',
         'Or use the Actions tab of your hands-on repository on GitHub.',
         'https://github.com/shyden-labs/hands-on/blob/main/docs/using.md') {
-        if (-not $finish.Text.Contains($want)) { Exit-Proof "the ending does not show $($want): $($finish.Text)" }
+        if (-not $live.Text.Contains($want)) { Exit-Proof "the ending does not show $($want): $($live.Text)" }
     }
-    if (-not $finish.Text.Contains("$([char]27)[1;97;42m")) { Exit-Proof "the ending is not in bold white on green: $($finish.Text)" }
-    if (-not (Get-Content $openedlog -Raw).Contains('https://github.com/friend/hands-on')) { Exit-Proof "the repository was not opened: $(Get-Content $openedlog -Raw)" }
-    if (-not $finish.Text.Contains('not published yet')) { Exit-Proof "a page not yet published was not said to be so: $($finish.Text)" }
+    if (-not $live.Text.Contains("$([char]27)[1;97;42m")) { Exit-Proof "the ending is not in bold white on green: $($live.Text)" }
+    if (-not (Get-Content $openedlog -Raw).Contains('http://127.0.0.1:8000/')) { Exit-Proof "the page was not opened: $(Get-Content $openedlog -Raw)" }
+    # The success screen comes last (shyden-labs/hands-on#189): the page published and opened first; after the fireworks
+    # only carry on as normal and the command that starts the AI, then the pre-release line and bug link.
+    $opened = $live.Text.IndexOf('Opening your repository and your page in your browser.')
+    $banner = $live.Text.IndexOf("YOU'RE ALL SET!")
+    if ($opened -lt 0 -or $opened -gt $banner) { Exit-Proof "the page was not opened before the success screen: $($live.Text)" }
+    $after = $live.Text.Substring($banner)
+    foreach ($gone in '127.0.0.1:8000', 'Opening your', 'Your repository on GitHub', 'Updates come', 'gh workflow', 'docs/using.md') {
+        if ($after.Contains($gone)) { Exit-Proof "after the success screen it still shows $($gone): $after" }
+    }
+    foreach ($want in 'Keep working on your own projects as normal', '       claude', 'issues/new?template=bug.yml') {
+        if (-not $after.Contains($want)) { Exit-Proof "after the success screen it does not show $($want): $after" }
+    }
+    if ($after.IndexOf('       claude') -gt $after.IndexOf('issues/new?template=bug.yml')) { Exit-Proof "the bug link does not come last: $after" }
     # Widths are counted without the colour codes, which take no room on the screen.
-    $lines = ($finish.Text -replace "$([char]27)\[[0-9;]*m", '') -split "\r?\n"
+    $lines = ($live.Text -replace "$([char]27)\[[0-9;]*m", '') -split "\r?\n"
     $top = [array]::IndexOf($lines, ($lines | Where-Object { $_.Contains('*   .    +') } | Select-Object -First 1))
     $ending = $lines[$top..($lines.Count - 1)]
     $wide = @($ending | Where-Object { $_.Length -gt 80 })
     if ($wide.Count) { Exit-Proof "a line of the ending is wider than 80 columns: $($wide -join ' | ')" }
     if (@($ending | Where-Object { $_ -eq '' }).Count -lt 6) { Exit-Proof "the ending's blocks are not spaced apart: $($ending -join ' | ')" }
-    # A page that answers is opened too, and said to be opening.
-    Set-Content $localpage ''
-    $live = Invoke-Pasted 'live'
-    Remove-Item $localpage
-    if ($live.Code -ne 0) { Exit-Proof "the ending failed with a live page: $($live.Text)" }
-    if (-not (Get-Content $openedlog -Raw).Contains('http://127.0.0.1:8000/')) { Exit-Proof "the page was not opened: $(Get-Content $openedlog -Raw)" }
-    if (-not $live.Text.Contains('Opening your repository and your page in your browser.')) { Exit-Proof "it did not say both are opening: $($live.Text)" }
     # A page whose address cannot be read is pointed to, and the ending still finishes.
     Set-Content $nopages ''
     $nopage = Invoke-Pasted 'nopage'
