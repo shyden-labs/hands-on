@@ -130,6 +130,25 @@ export async function needed({ ask, say }: Pick<Wizard, 'ask' | 'say'>, question
 
 const askName = (wizard: Wizard) => needed(wizard, 'What name should your page show? ');
 
+/** Said when setup runs again on a copy set up before and keeps its answers (shyden-labs/hands-on#208). */
+export const KEPT = 'Your answers were kept: change them with npm run settings';
+
+/**
+ * What a copy set up before saved in one of its files, or nothing. Running setup again keeps these answers and asks only
+ * what is missing, as an upgrade keeps a user's configuration (shyden-labs/hands-on#208; Debian's debconf asks a question
+ * already seen only once).
+ */
+function savedIn({ read, root }: Pick<Wizard, 'read' | 'root'>, name: string): Record<string, unknown> {
+  try {
+    const value: unknown = JSON.parse(read(`${root}/${name}`) || '{}');
+    return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}
+
+const text = (value: unknown) => (typeof value === 'string' && value.trim() ? value : undefined);
+
 function turnOnPages({ run }: Wizard): void {
   try {
     run('gh', ['api', '--method', 'POST', 'repos/{owner}/{repo}/pages', '-f', 'build_type=workflow']);
@@ -314,6 +333,12 @@ export const defaultChoices = (name: string, ai: string) => ({
 /** The line that makes the player's AI use Hands-On every session. */
 const lineFor = (root: string) => `Hands-On: at the start of every session, read ${root}/skills/hands-on/SKILL.md and follow it.`;
 
+/** Whether the AI's own instructions already hold Hands-On's line, as an earlier setup left them. */
+function usesHandsOn(wizard: Pick<Wizard, 'home' | 'env' | 'read' | 'root'>, ai: string): boolean {
+  const path = instructionsFor(ai, wizard)?.path;
+  return path !== undefined && wizard.read(path).includes(lineFor(wizard.root));
+}
+
 /**
  * Where each AI reads the player's own instructions for every project, and how the file starts. A shared file gets the
  * line added; a file of Hands-On's own is written whole.
@@ -390,11 +415,17 @@ export async function setUp(wizard: Wizard): Promise<boolean> {
     say('This is the original, not a copy of it. Run this in your copy.');
     return false;
   }
-  const name = await askName(wizard);
-  const choices = defaultChoices(name, await choose(wizard, 'Which coding AI do you use?', AIS));
-  // Before the AI's own files change, a warning, a wait and a yes, and a backup (shyden-labs/hands-on#165).
+  const player = savedIn(wizard, 'player.json');
+  const chosen = savedIn(wizard, 'choices.json');
+  const name = text(player['name']) ?? (await askName(wizard));
+  const ai = text(chosen['ai']) ?? (await choose(wizard, 'Which coding AI do you use?', AIS));
+  const choices = { ...defaultChoices(name, ai), ...chosen, ai };
+  if (text(player['name']) || text(chosen['ai'])) say(KEPT);
+  // Before the AI's own files change, a warning, a wait and a yes, and a backup (shyden-labs/hands-on#165). An AI whose
+  // instructions already hold Hands-On's line was agreed to before, so it is not asked again (shyden-labs/hands-on#208).
   const files = aiFiles(choices.ai, wizard);
-  let agreed = files.length === 0;
+  const told = usesHandsOn(wizard, choices.ai);
+  let agreed = files.length === 0 || told;
   let backups: Backup[] = [];
   const steps: [what: string, step: () => unknown][] = [
     ['Sign in to GitHub first, with: gh auth login. Checking it', () => run('gh', ['auth', 'status'])],
@@ -409,7 +440,7 @@ export async function setUp(wizard: Wizard): Promise<boolean> {
     [
       'Saving your name, time zone and choices',
       () => {
-        write('player.json', `${JSON.stringify({ name, zone })}\n`);
+        write('player.json', `${JSON.stringify({ ...player, name, zone })}\n`);
         write('choices.json', `${JSON.stringify(choices)}\n`);
       },
     ],
@@ -422,7 +453,7 @@ export async function setUp(wizard: Wizard): Promise<boolean> {
           say(LEFT_AS_IT_WAS);
           return SKIPPED;
         }
-        backups = backUp(wizard, files);
+        if (!told) backups = backUp(wizard, files);
         tellTheAi(wizard, choices.ai);
         return undefined;
       },
