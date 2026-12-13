@@ -28,7 +28,17 @@ test('only the owner is offered editing, and GitHub refuses a wrong key', async 
     });
 
   await key.fill('wrong');
+  // The save asks GitHub first (game/store.ts); the test waits for GitHub's own answer, not a fixed 5 s, failing at a
+  // stated ceiling that names the call (shyden-labs/hands-on#119). Measured 2026-12-13: 0.34 to 0.42 s from a Mac; once
+  // over 5 s on CI. The ceiling leaves room inside the test's 30 s.
+  const ASKED = 'https://api.github.com/repos/shyden-labs/hands-on/contents/photo.jpg';
+  const answered = player
+    .waitForResponse((reply) => reply.url().startsWith(ASKED), { timeout: 15_000 })
+    .catch((error: unknown) => {
+      throw new Error(`GitHub did not answer ${ASKED} within 15 s`, { cause: error });
+    });
   await player.locator('#keep').click();
+  expect((await answered).status(), 'GitHub refuses the wrong key').toBe(401);
   await expect(said).toContainText('not saved: GitHub did not accept the key');
   await expect(key).toHaveValue('');
   await player.reload();
