@@ -49,8 +49,24 @@ function Exit-HandsOn([string]$Reason, [string]$Next) {
     throw 'Hands-On was not installed.'
 }
 
+# A fetch that fails for a moment is tried again within its step, 5 s then 15 s apart, each failure named, and fails at
+# the third (shyden-labs/hands-on#205; industry standard: retries with backoff for transient network failures). Returns
+# what the fetch gave, or throws its last failure.
+function Invoke-HandsOnAgain([string]$What, [scriptblock]$Fetch) {
+    $try = 1
+    foreach ($pause in 5, 15, 0) {
+        try { return & $Fetch }
+        catch {
+            if (-not $pause) { throw }
+            Write-HandsOnLine "$What did not work (try $try of 3); trying again in $pause s."
+            Start-Sleep -Seconds $pause
+            $try++
+        }
+    }
+}
+
 function Save-HandsOnDownload([string]$Url, [string]$Path, [string]$What) {
-    try { Invoke-WebRequest -Uri $Url -OutFile $Path -UseBasicParsing }
+    try { Invoke-HandsOnAgain "The download of $Url" { Invoke-WebRequest -Uri $Url -OutFile $Path -UseBasicParsing } }
     catch { Exit-HandsOn "$What could not be downloaded." $script:HandsOn.Again }
 }
 
@@ -158,13 +174,16 @@ function Install-HandsOnNode([hashtable]$Arch, [string]$Work) {
 
 # The newest release, from where GitHub sends its "latest" link; no API call, so no API limit.
 function Get-HandsOnLatestGh {
-    $request = [Net.WebRequest]::Create('https://github.com/cli/cli/releases/latest')
-    $request.Method = 'HEAD'
-    $request.AllowAutoRedirect = $false
     try {
-        $response = $request.GetResponse()
-        $latest = $response.Headers['Location']
-        $response.Close()
+        $latest = Invoke-HandsOnAgain "Finding gh's newest version" {
+            $request = [Net.WebRequest]::Create('https://github.com/cli/cli/releases/latest')
+            $request.Method = 'HEAD'
+            $request.AllowAutoRedirect = $false
+            $response = $request.GetResponse()
+            $location = $response.Headers['Location']
+            $response.Close()
+            $location
+        }
     }
     catch { $latest = '' }
     if ($latest -notmatch '/v(\d+\.\d+\.\d+)$') { Exit-HandsOn 'the newest version of gh could not be found on GitHub.' $script:HandsOn.Again }
@@ -202,7 +221,7 @@ function Install-HandsOnGit([hashtable]$Arch, [string]$Work) {
     }
     $headers = @{ 'User-Agent' = 'hands-on-installer' }
     if ($env:GITHUB_TOKEN) { $headers['Authorization'] = "Bearer $env:GITHUB_TOKEN" }
-    try { $release = Invoke-RestMethod -Uri 'https://api.github.com/repos/git-for-windows/git/releases/latest' -Headers $headers -UseBasicParsing }
+    try { $release = Invoke-HandsOnAgain "Finding git's newest version" { Invoke-RestMethod -Uri 'https://api.github.com/repos/git-for-windows/git/releases/latest' -Headers $headers -UseBasicParsing } }
     catch { Exit-HandsOn 'the newest version of git could not be found on GitHub.' "$($script:HandsOn.Again) If it says too many requests, wait an hour." }
     $asset = $release.assets | Where-Object { $_.name -match "^MinGit-[\d.]+-$($Arch.Git)\.zip$" } | Select-Object -First 1
     if (-not $asset) { Exit-HandsOn 'no git for this computer was found in the newest release.' 'Install git from git-scm.com, then run this again.' }
