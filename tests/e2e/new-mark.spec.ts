@@ -1,0 +1,52 @@
+// A medal's NEW mark clears only when that medal is pressed, never for being shown in a tab (shyden-labs/hands-on#184).
+import type { Page } from '@playwright/test';
+import { expect, test } from './player.ts';
+
+/** The medals in the open tab that are marked NEW. */
+const fresh = (player: Page) => player.locator('#panel [data-id][aria-label$=", new"]');
+const tab = (player: Page, n: number) => player.locator('#nav button').nth(n);
+
+test('a NEW mark stays through tabs and reloads, and goes only when its medal is pressed', async ({ player }) => {
+  // Nothing looked at yet, so every medal won is new.
+  await player.evaluate(() => {
+    localStorage.setItem('achievements-seen', '[]');
+  });
+  await player.reload();
+  await tab(player, 1).click();
+  await expect(fresh(player).first()).toBeVisible();
+  const id = (await fresh(player).first().getAttribute('data-id')) ?? '';
+  const many = await fresh(player).count();
+  expect(many, 'more than one new medal here, so one can be pressed and another left').toBeGreaterThan(1);
+  const medal = player.locator(`#panel [data-id="${id}"]`);
+
+  await test.step('switching tabs clears nothing', async () => {
+    await tab(player, 2).click();
+    await tab(player, 1).click();
+    await expect(fresh(player)).toHaveCount(many);
+    await expect(medal.locator('.newtag')).toHaveText('NEW');
+  });
+
+  await test.step('a reload clears nothing', async () => {
+    await player.reload();
+    await tab(player, 1).click();
+    await expect(fresh(player)).toHaveCount(many);
+  });
+
+  await test.step('pressing the medal clears its mark at once, everywhere it shows', async () => {
+    await medal.click();
+    await expect(medal.locator('.newtag')).toHaveCount(0);
+    await expect(medal).not.toHaveAttribute('aria-label', /, new$/);
+    const details = (await medal.getAttribute('aria-controls')) ?? '';
+    await expect(player.locator(`#${details} .new`)).toHaveCount(0);
+    await expect(fresh(player)).toHaveCount(many - 1);
+    await tab(player, 0).click();
+    await expect(player.locator(`#panel [data-go="${id}"] .new`)).toHaveCount(0);
+  });
+
+  await test.step('and it stays seen after a reload, while the others stay new', async () => {
+    await player.reload();
+    await tab(player, 1).click();
+    await expect(medal.locator('.newtag')).toHaveCount(0);
+    await expect(fresh(player)).toHaveCount(many - 1);
+  });
+});
