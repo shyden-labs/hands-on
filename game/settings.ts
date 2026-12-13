@@ -1,6 +1,6 @@
 // npm run settings: every setting the wizard no longer asks, changed at any time (shyden-labs/hands-on#90).
 import { installClaudeCode } from './hooks.ts';
-import { CHOICES, choose, tellTheAi, type Menu, type Wizard } from './setup.ts';
+import { CHOICES, choose, NEEDED, needed, tellTheAi, type Menu, type Wizard } from './setup.ts';
 
 /** What changing the settings needs: the copy's files, the player's machine, a terminal and commands. */
 export type SettingsTools = Pick<Wizard, 'root' | 'home' | 'env' | 'read' | 'save' | 'write' | 'ask' | 'say' | 'run'>;
@@ -37,16 +37,17 @@ function list(player: Player, chosen: Chosen): string[] {
   ];
 }
 
-/** Asks a yes or no question until it gets one; Enter means yes. */
-async function yes({ ask }: Pick<Wizard, 'ask'>, question: string): Promise<boolean> {
+/** Asks a yes or no question until it gets one: a required question, so Enter alone asks again. */
+async function yes({ ask, say }: Pick<Wizard, 'ask' | 'say'>, question: string): Promise<boolean> {
   for (;;) {
-    const answer = (await ask(`${question} (Y/n) `)).trim().toLowerCase();
-    if (['', 'y', 'yes'].includes(answer)) return true;
+    const answer = (await ask(`${question} (y/n) `)).trim().toLowerCase();
+    if (!answer) say(NEEDED);
+    if (['y', 'yes'].includes(answer)) return true;
     if (['n', 'no'].includes(answer)) return false;
   }
 }
 
-/** A typed line, trimmed; nothing typed gives undefined. */
+/** An optional question's typed line, trimmed; Enter alone gives undefined. */
 const typed = async ({ ask }: Pick<Wizard, 'ask'>, question: string) => (await ask(question)).trim() || undefined;
 
 /** Asks for the one setting picked, and gives back both files as they should now be. */
@@ -54,25 +55,28 @@ async function change(tools: SettingsTools, pick: string, player: Player, chosen
   const { name } = player;
   switch (pick) {
     case '1':
-      return [{ ...player, name: (await typed(tools, `What name should your page show? (press Enter to keep ${name}) `)) ?? name }, chosen];
+      return [{ ...player, name: await needed(tools, 'What name should your page show? ') }, chosen];
     case '2': {
       const { about: _old, ...rest } = player;
-      const about = await typed(tools, 'A line about you, shown under your name (press Enter for none): ');
+      const about = await typed(tools, 'A short line about yourself for your page, such as Learning Rust (Press Enter for none): ');
       return [{ ...rest, ...(about && { about }) }, chosen];
     }
     case '3':
-      return [player, { ...chosen, call: (await typed(tools, `What should the AI call you? (press Enter for ${name}) `)) ?? name }];
+      return [
+        player,
+        { ...chosen, call: (await typed(tools, `What should the AI call you? (Press Enter for none: it uses ${name}) `)) ?? name },
+      ];
     case '4':
-      return [player, { ...chosen, ai: await choose(tools, 'Which coding AI do you use?', CHOICES.ai, false) }];
+      return [player, { ...chosen, ai: await choose(tools, 'Which coding AI do you use?', CHOICES.ai) }];
     case '5':
-      return [player, { ...chosen, mode: await choose(tools, 'How hands-on by default?', CHOICES.mode, true) }];
+      return [player, { ...chosen, mode: await choose(tools, 'How hands-on by default?', CHOICES.mode) }];
     case '6':
       return [
         player,
-        { ...chosen, fullyHandsOn: await choose(tools, 'In fully hands-on, what may the AI still do itself?', CHOICES.fullyHandsOn, true) },
+        { ...chosen, fullyHandsOn: await choose(tools, 'In fully hands-on, what may the AI still do itself?', CHOICES.fullyHandsOn) },
       ];
     case '7':
-      return [player, { ...chosen, notify: await choose(tools, 'When should the AI notify you that it needs you?', CHOICES.notify, true) }];
+      return [player, { ...chosen, notify: await choose(tools, 'When should the AI notify you that it needs you?', CHOICES.notify) }];
     default:
       return [player, { ...chosen, sound: await yes(tools, 'Play a sound when the AI needs you?') }];
   }
