@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { quietly } from '../../../game/setup.ts';
 
 vi.mock('node:child_process', () => ({ execFileSync: vi.fn() }));
@@ -56,5 +56,42 @@ describe('running a command for the wizard', () => {
       /^`gh pr view 7` did not finish within 2 seconds, so it was stopped\.$/,
     );
     expect(ran).toHaveBeenLastCalledWith('gh', ['pr', 'view', '7'], expect.objectContaining({ timeout: 2000 }));
+  });
+});
+
+// A test can shorten the 10-minute limit, to watch a real install stop on a hung call (shyden-labs/hands-on#175, AC 3).
+describe('the limit a test can set', () => {
+  afterEach(() => vi.unstubAllEnvs());
+  const timesOut = () =>
+    ran.mockImplementationOnce(() => {
+      throw Object.assign(new Error('spawnSync gh ETIMEDOUT'), { code: 'ETIMEDOUT', stderr: '' });
+    });
+  it('takes HANDS_ON_CALL_LIMIT_SECONDS as the limit, named in its message', () => {
+    vi.stubEnv('HANDS_ON_CALL_LIMIT_SECONDS', '5');
+    timesOut();
+    expect(() => quietly('/copy')('gh', ['pr', 'view', '7'])).toThrow(
+      /^`gh pr view 7` did not finish within 5 seconds, so it was stopped\.$/,
+    );
+    expect(ran).toHaveBeenLastCalledWith('gh', ['pr', 'view', '7'], expect.objectContaining({ timeout: 5000 }));
+  });
+  it('keeps 10 minutes when it is empty', () => {
+    vi.stubEnv('HANDS_ON_CALL_LIMIT_SECONDS', '');
+    ran.mockReturnValueOnce('');
+    quietly('/copy')('gh', []);
+    expect(ran).toHaveBeenLastCalledWith('gh', [], expect.objectContaining({ timeout: 600_000 }));
+  });
+  it('lets a limit given in the code win over it', () => {
+    vi.stubEnv('HANDS_ON_CALL_LIMIT_SECONDS', '5');
+    ran.mockReturnValueOnce('');
+    quietly('/copy', 2000)('gh', []);
+    expect(ran).toHaveBeenLastCalledWith('gh', [], expect.objectContaining({ timeout: 2000 }));
+  });
+  it.each(['0', '-3', '1.5', 'ten', '5s'])('refuses %j, naming the setting, before running anything', (value) => {
+    vi.stubEnv('HANDS_ON_CALL_LIMIT_SECONDS', value);
+    ran.mockClear();
+    expect(() => quietly('/copy')).toThrow(
+      `HANDS_ON_CALL_LIMIT_SECONDS must be a whole number of seconds above 0, not ${JSON.stringify(value)}.`,
+    );
+    expect(ran).not.toHaveBeenCalled();
   });
 });
