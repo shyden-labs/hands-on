@@ -17,7 +17,11 @@ import { isOriginal, liveVersion } from './update.ts';
 /** Long enough for the slowest command, npm ci; a call past it is stopped and named (shyden-labs/hands-on#175). */
 const LIMIT_MS = 10 * 60 * 1000;
 
-export function quietly(root: string): Wizard['run'] {
+/** A time limit in words: seconds under a minute, else minutes. */
+const inWords = (ms: number) => (ms < 60_000 ? String(ms / 1000) + ' seconds' : String(ms / 60_000) + ' minutes');
+
+/** Runs commands in the copy, each stopped after `limitMs` (10 minutes in the install) naming itself. */
+export function quietly(root: string, limitMs = LIMIT_MS): Wizard['run'] {
   return (command, args, input) => {
     try {
       // Input, such as a secret, goes in on stdin so it never shows in the list of running commands.
@@ -26,12 +30,12 @@ export function quietly(root: string): Wizard['run'] {
         encoding: 'utf8',
         input,
         stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
-        timeout: LIMIT_MS,
+        timeout: limitMs,
       });
     } catch (error) {
       const { stderr, code } = error as { stderr?: string; code?: string };
       if (code === 'ETIMEDOUT') {
-        throw new Error(`\`${[command, ...args].join(' ')}\` did not finish within ${LIMIT_MS / 60_000} minutes, so it was stopped.`, {
+        throw new Error(`\`${[command, ...args].join(' ')}\` did not finish within ${inWords(limitMs)}, so it was stopped.`, {
           cause: error,
         });
       }
