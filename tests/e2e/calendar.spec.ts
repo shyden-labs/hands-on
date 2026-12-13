@@ -1,6 +1,6 @@
 // The streak calendar shows every day as a fire: lit, in ice, paused, ashes or a glow (shyden-labs/hands-on#36).
 import type { Page } from '@playwright/test';
-import { answer, contrast, expect, test } from './player.ts';
+import { answer, contrast, expect, test, WIDTHS } from './player.ts';
 
 /** `n` right answers on a day of December 2026. */
 const right = (day: number, n: number) =>
@@ -91,12 +91,21 @@ test("every state has its own shape, and each month's name sits over the week it
   expect(months[0], 'the first name is the first month begun in view').toBe('Jan');
   // The week of Monday 30 November holds 1 December: its heading is December's name.
   await expect(player.locator(day(0)).locator('xpath=preceding-sibling::span[1]')).toHaveText('Dec');
-  // The name fits inside the calendar, though it heads one of its last weeks.
-  const [name, calendar] = await Promise.all([
-    player.locator(day(0)).locator('xpath=preceding-sibling::span[1]').boundingBox(),
-    player.locator('#heat').boundingBox(),
-  ]);
-  expect((name?.x ?? 0) + (name?.width ?? 0)).toBeLessThanOrEqual((calendar?.x ?? 0) + (calendar?.width ?? 0));
+  // The name fits inside the calendar, though it heads one of its last weeks, at every width (shyden-labs/hands-on#144).
+  for (const width of WIDTHS)
+    await test.step(`${width} pixels wide`, async () => {
+      await player.setViewportSize({ width, height: 900 });
+      await player.reload();
+      const [name, calendar] = await Promise.all([
+        player.locator(day(0)).locator('xpath=preceding-sibling::span[1]').boundingBox(),
+        player.locator('#heat').boundingBox(),
+      ]);
+      if (!name || !calendar) throw new Error('the month name or the calendar has no box');
+      expect
+        .soft(name.x + name.width, `${width}px: December's name ends inside the calendar`)
+        .toBeLessThanOrEqual(calendar.x + calendar.width);
+      expect.soft(name.x, `${width}px: December's name starts inside the calendar`).toBeGreaterThanOrEqual(calendar.x);
+    });
 });
 
 test('days before the first piece of code stay plain squares', async ({ player }) => {
