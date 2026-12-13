@@ -226,6 +226,21 @@ else
     wanted="$wanted $libraries"
   fi
   if [ -n "${wanted# }" ]; then
+    # Bazzite and other Fedora Atomic systems (shyden-labs/hands-on#106) have a read-only system that refuses dnf.
+    # Measured on Bazzite's image, 2026-12-13: git and Node's libraries come with it, so this is rare. Their own way
+    # to add a command-line tool is Homebrew, which they include (docs.bazzite.gg); nothing is installed here.
+    if [ -e /run/ostree-booted ]; then
+      case "$wanted" in
+        *git*)
+          fail "this computer has no git, and its system can't be changed the usual way (Bazzite and other Fedora Atomic systems)." \
+            'Open a terminal, type: brew install git   and press Enter. When it finishes, run this again.'
+          ;;
+        *)
+          fail "Node needs a system library this computer lacks, and its system can't be changed the usual way (Bazzite and other Fedora Atomic systems)." \
+            'Report it on the Hands-On page, naming your system, so it can be fixed.'
+          ;;
+      esac
+    fi
     if [ -z "$manager" ]; then
       fail "this computer needs more software (git, or a library Node needs), and has no package manager this command knows." \
         'Install git and libatomic with your system'"'"'s software centre, then run this again.'
