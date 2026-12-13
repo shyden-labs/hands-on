@@ -20,7 +20,7 @@ test("install.sh keeps npm's output, shown only when it fails, and asks npm for 
   const line = readFileSync('install.sh', 'utf8')
     .split('\n')
     .find((text) => text.includes('npm ci'));
-  expect(line).toMatch(/^out="\$\(npm ci .*--no-update-notifier.* 2>&1\)" \|\| \{ printf '%s\\n' "\$out"; fail /);
+  expect(line).toMatch(/^out="\$\(limited 'npm ci' \d+ npm ci .*--no-update-notifier.* 2>&1\)" \|\| \{ printf '%s\\n' "\$out"; fail /);
 });
 
 test("install.ps1 keeps npm's output, shown only when it fails, and asks npm for no upgrade notice", () => {
@@ -62,7 +62,8 @@ const shCalls = readFileSync('install.sh', 'utf8')
     return { text: text.trim(), code: /^\s*(?:say|next) /.test(code) ? (code.match(/\$\([^)]*\)/g) ?? []).join(' ') : code };
   })
   .filter(({ code }) => code.match(shTool));
-const shLimited = /\blimited '([^']+)' (\d+) (?:node|npm|gh|git)\b/g;
+// The name is quoted, so it reads '' here, as all quoted text does.
+const shLimited = /\blimited '' (\d+) (?:node|npm|gh|git)\b/g;
 
 test('install.sh has tool calls to check', () => {
   expect(shCalls.length).toBeGreaterThan(0);
