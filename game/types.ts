@@ -67,6 +67,10 @@ export interface Tally {
   alternatives: number;
   keptMine: number;
   keptClaude: number;
+  /** Times a run of right answers reached the top combo, 10 in a row (shyden-labs/hands-on#41). */
+  topCombos: number;
+  /** Days with more right answers than any day before them (shyden-labs/hands-on#41). */
+  bests: number;
   actions: number;
   languages: number;
   projects: number;

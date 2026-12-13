@@ -92,6 +92,21 @@ function misses(): Entry[] {
   return log;
 }
 
+/**
+ * How the player plays (shyden-labs/hands-on#41): 26 days each busier than the last (a personal best broken on each
+ * after the first), then 500 runs of 10 right in a row, each ended by a miss (the top combo reached 500 times).
+ */
+function playStyle(): Entry[] {
+  const log: Entry[] = [];
+  for (let d = 0; d < 26; d++) for (let i = 0; i <= d; i++) log.push(code({ at: `${date(d)}T10:${String(i).padStart(2, '0')}` }));
+  for (let run = 0; run < 500; run++) {
+    const at = `${date(30 + Math.floor(run / 20))}T${String(run % 20).padStart(2, '0')}:`;
+    for (let i = 0; i < 10; i++) log.push(code({ at: `${at}${String(i).padStart(2, '0')}` }));
+    log.push(code({ at: `${at}30`, ok: false }));
+  }
+  return log;
+}
+
 type Share = (medal: Medal) => boolean;
 const tallies =
   (...names: (keyof Tally)[]): Share =>
@@ -173,6 +188,10 @@ export const HISTORIES: Record<string, { build: () => Entry[]; share: Share }> =
   volume: {
     build: volume,
     share: either(tallies('wins', 'blanks', 'keptClaude', 'language', 'lines', 'topic'), ids('hidden-23', 'hidden-24', 'mastery-reclaim')),
+  },
+  playStyle: {
+    build: playStyle,
+    share: tallies('topCombos', 'bests'),
   },
   misses: {
     build: misses,

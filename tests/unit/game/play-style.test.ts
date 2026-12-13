@@ -11,9 +11,11 @@ const DAY1 = on('2026-12-14');
 const DAY2 = on('2026-12-15');
 const DAY3 = on('2026-12-16');
 const miss = (over: Partial<Entry> = {}) => code({ ok: false, ...over });
-/** How far towards one medal a log has gone. */
-const have = (log: Entry[], id: string) => progress(log).achievements.find((a) => a.id === id)?.have;
-const won = (log: Entry[], id: string) => have(log, id) === 1;
+/** Whether a log has won one medal: its count has reached the medal's goal. */
+const won = (log: Entry[], id: string) => {
+  const medal = progress(log).achievements.find((a) => a.id === id);
+  return medal !== undefined && medal.have === medal.goal;
+};
 const steps = (card: string) => ACHIEVEMENTS.filter((a) => a.card === card);
 
 for (const [card, title] of [
