@@ -143,6 +143,22 @@ describe("a copy's daily look for a newer release", () => {
     expect(worked).toBe(false);
     expect(said.at(-1)).toBe('no network');
   });
+
+  // Seen on a real copy (shyden-labs/hands-on#183): its token was deleted on GitHub, and gh's own hint
+  // (gh auth login) fixes the wrong login, so the message names the secret and how to replace it.
+  it('names the refused token and how to save a new one', () => {
+    const refused = new Error(
+      'Command failed: gh release view --repo shyden-labs/hands-on --json tagName --jq .tagName\n' +
+        'HTTP 401: Bad credentials (https://api.github.com/repos/shyden-labs/hands-on/releases/latest)\n' +
+        'Try authenticating with:  gh auth login -h github.com\n',
+    );
+    const { worked, said } = day({ 'gh release view --repo': refused });
+    expect(worked).toBe(false);
+    expect(said.at(-1)).toBe(
+      'GitHub refused the secret HANDS_ON_UPDATE_TOKEN: its token was deleted, revoked or has expired, so no update can be opened. ' +
+        'In your copy, run npm run setup -- --new-token to save a new one.',
+    );
+  });
 });
 
 /** The run after a commit lands on the copy's main: its answers, and what was run. */
