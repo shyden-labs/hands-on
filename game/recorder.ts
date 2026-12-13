@@ -10,6 +10,7 @@ import { ACHIEVEMENTS, LANGUAGES, TOPICS } from './list.ts';
 import { ART, artOf } from './medals.ts';
 import { pick } from './pick.ts';
 import { reportLink } from './report.ts';
+import { finishSignIn, SIGN_IN, signOut, startSignIn } from './sign-in.ts';
 import { pageStore } from './store.ts';
 import type { Entry, Grade, Scored } from './types.ts';
 
@@ -100,6 +101,8 @@ export function record(to: {
   repo?: string;
   /** The Hands-On version the page is built from, such as v0.5.0; none outside a release. */
   version?: string;
+  /** The sign-in Worker and the GitHub App's client id the page signs in with (shyden-labs/hands-on#185). */
+  signIn?: { worker: string; clientId: string };
 }): string[] {
   const at = (name: string) => join(to.root, name);
   const read = (name: string) => (existsSync(at(name)) ? readFileSync(at(name), 'utf8') : '');
@@ -160,6 +163,8 @@ export function record(to: {
     repo: to.repo ?? '',
     // The Hands-On version it runs, shown beside the bug link and sent with a report (shyden-labs/hands-on#154).
     version: to.version ?? '',
+    // The sign-in Worker and app its owner signs in with (shyden-labs/hands-on#185).
+    signIn: to.signIn ?? SIGN_IN,
   }).replaceAll('<', String.raw`\u003c`);
   const picture = existsSync(at('photo.jpg')) ? `data:image/jpeg;base64,${readFileSync(at('photo.jpg')).toString('base64')}` : undefined;
   const photo = picture
@@ -169,7 +174,9 @@ export function record(to: {
     .replaceAll('__NAME__', () => safe(name))
     .replace('__ABOUT__', () => (line ? `<p class="lead">${safe(line)}</p>` : ''))
     .replace('__DATA__', () => data)
-    .replace('/* __STREAK__ */', () => [streakOf, heldUntilChecked, addResult, dayDetail, pageStore, reportLink].map(String).join('\n'))
+    .replace('/* __STREAK__ */', () =>
+      [streakOf, heldUntilChecked, addResult, dayDetail, pageStore, reportLink, startSignIn, finishSignIn, signOut].map(String).join('\n'),
+    )
     .replace('__PHOTO__', () => photo)
     // Last, so nothing in the rules is taken for a placeholder: the text to paste is SKILL.md itself (shyden-labs/hands-on#28).
     .replace('__SKILL__', () => safe(readFileSync(new URL('../skills/hands-on/SKILL.md', import.meta.url), 'utf8')));

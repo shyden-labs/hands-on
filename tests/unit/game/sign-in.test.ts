@@ -1,0 +1,187 @@
+import { createHash } from 'node:crypto';
+import { describe, expect, it } from 'vitest';
+import { finishSignIn, signOut, startSignIn } from '../../../game/sign-in.ts';
+
+/**
+ * The page's side of Sign in with GitHub (shyden-labs/hands-on#185; plan
+ * docs/superpowers/plans/2026-12-13-sign-in-with-github.md, Task 2): PKCE, the state, and a token kept for the tab only.
+ */
+
+// RFC 7636, appendix B: these 32 octets make this verifier, whose S256 challenge is this.
+const RFC_OCTETS = [
+  116, 24, 223, 180, 151, 153, 224, 37, 79, 250, 96, 125, 216, 173, 187, 186, 22, 212, 37, 77, 105, 214, 191, 240, 91, 88, 5, 88, 83, 132,
+  141, 121,
+];
+const RFC_VERIFIER = 'dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk';
+const RFC_CHALLENGE = 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM';
+const WORKER = 'https://sign-in.test';
+const REPO = 'ShydenMcM/hands-on';
+const PENDING = 'hands-on-sign-in';
+const TOKEN = 'hands-on-token';
+
+/** sessionStorage, stood in. */
+function tab(start: Record<string, string> = {}) {
+  const items = new Map(Object.entries(start));
+  return {
+    items,
+    getItem: (name: string) => items.get(name) ?? null,
+    setItem: (name: string, value: string) => void items.set(name, value),
+    removeItem: (name: string) => void items.delete(name),
+  };
+}
+/** The RFC's octets for the verifier, and sixteen 1s for the state. */
+const random = <T extends Uint8Array<ArrayBuffer>>(bytes: T): T => {
+  bytes.set(bytes.length === 32 ? RFC_OCTETS : Array<number>(bytes.length).fill(1));
+  return bytes;
+};
+
+describe('startSignIn', () => {
+  it("goes to GitHub's sign-in with the app, the Worker's callback, the state and the S256 challenge", async () => {
+    const keep = tab();
+    let went = '';
+    await startSignIn({ clientId: 'Iv1.app', worker: WORKER, repo: REPO, keep, go: (url) => (went = url), random });
+    const url = new URL(went);
+    expect(`${url.origin}${url.pathname}`).toBe('https://github.com/login/oauth/authorize');
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      client_id: 'Iv1.app',
+      redirect_uri: `${WORKER}/callback`,
+      state: `AQEBAQEBAQEBAQEBAQEBAQ.${REPO}`,
+      code_challenge: RFC_CHALLENGE,
+      code_challenge_method: 'S256',
+    });
+    expect(JSON.parse(keep.getItem(PENDING) ?? '')).toEqual({ verifier: RFC_VERIFIER, state: `AQEBAQEBAQEBAQEBAQEBAQ.${REPO}` });
+  });
+
+  it('makes a fresh verifier of 43 characters each time, by default from the browser', async () => {
+    const made: { verifier: string; state: string }[] = [];
+    for (let made_ = 0; made_ < 2; made_++) {
+      const keep = tab();
+      await startSignIn({ clientId: 'Iv1.app', worker: WORKER, repo: REPO, keep, go: () => undefined });
+      made.push(JSON.parse(keep.getItem(PENDING) ?? '') as { verifier: string; state: string });
+    }
+    expect(made[0]?.verifier).toMatch(/^[\w-]{43}$/);
+    expect(made[0]?.verifier).not.toBe(made[1]?.verifier);
+    expect(made[0]?.state).not.toBe(made[1]?.state);
+  });
+});
+
+describe('finishSignIn', () => {
+  const pending = { [PENDING]: JSON.stringify({ verifier: 'v1', state: `s1.${REPO}` }) };
+  const back = `https://pages.test/?code=c1&state=${encodeURIComponent(`s1.${REPO}`)}#medals`;
+
+  /** The Worker, stood in: gives this answer, and keeps what it was asked. */
+  function worker(status = 200, body: unknown = { token: 'ghu_owner' }) {
+    const asked: { url: string; init: RequestInit | undefined }[] = [];
+    const ask = (url: RequestInfo | URL, init?: RequestInit) => {
+      asked.push({ url: url instanceof Request ? url.url : url.toString(), init });
+      return Promise.resolve(Response.json(body, { status }));
+    };
+    return { asked, ask };
+  }
+
+  it('does nothing when the address carries no code, as after Back', async () => {
+    const { asked, ask } = worker();
+    let cleaned = '';
+    const token = await finishSignIn({
+      worker: WORKER,
+      repo: REPO,
+      href: 'https://pages.test/',
+      keep: tab(),
+      ask,
+      clean: (url) => (cleaned = url),
+    });
+    expect(token).toBeNull();
+    expect(asked).toEqual([]);
+    expect(cleaned).toBe('');
+  });
+
+  it('takes the code and state out of the address, then swaps the code with the verifier, keeping the token in the tab', async () => {
+    const { asked, ask } = worker();
+    const keep = tab(pending);
+    const order: string[] = [];
+    const token = await finishSignIn({
+      worker: WORKER,
+      repo: REPO,
+      href: back,
+      keep,
+      ask: (url: RequestInfo | URL, init?: RequestInit) => (order.push('swap'), ask(url, init)),
+      clean: (url) => order.push(url),
+    });
+    expect(order).toEqual(['https://pages.test/#medals', 'swap']);
+    expect(token).toBe('ghu_owner');
+    expect(asked[0]?.url).toBe(`${WORKER}/token?repo=${REPO}`);
+    expect(asked[0]?.init?.method).toBe('POST');
+    expect(asked[0]?.init?.headers).toEqual({ 'Content-Type': 'application/json' });
+    expect(JSON.parse(asked[0]?.init?.body as string)).toEqual({ code: 'c1', verifier: 'v1' });
+    expect([...keep.items]).toEqual([[TOKEN, 'ghu_owner']]);
+  });
+
+  it.each([
+    ['in another tab, with nothing pending', {}],
+    ['with another state', { [PENDING]: JSON.stringify({ verifier: 'v1', state: `s2.${REPO}` }) }],
+  ])('refuses a sign-in begun %s, asking nothing', async (_case, start) => {
+    const { asked, ask } = worker();
+    const keep = tab(start);
+    await expect(finishSignIn({ worker: WORKER, repo: REPO, href: back, keep, ask, clean: () => undefined })).rejects.toThrow(
+      'Sign-in did not finish in this tab. Press Sign in with GitHub again.',
+    );
+    expect(asked).toEqual([]);
+    expect(keep.getItem(PENDING)).toBeNull();
+  });
+
+  it('names the owner when the account cannot write to the copy', async () => {
+    const { ask } = worker(403, { error: 'not_owner' });
+    const keep = tab(pending);
+    await expect(finishSignIn({ worker: WORKER, repo: REPO, href: back, keep, ask, clean: () => undefined })).rejects.toThrow(
+      'This GitHub account cannot change this page: it belongs to ShydenMcM.',
+    );
+    expect(keep.getItem(TOKEN)).toBeNull();
+  });
+
+  it('says so when the Worker answers with no JSON', async () => {
+    const keep = tab(pending);
+    const ask = () => Promise.resolve(new Response('Bad gateway', { status: 502 }));
+    await expect(finishSignIn({ worker: WORKER, repo: REPO, href: back, keep, ask, clean: () => undefined })).rejects.toThrow(
+      'GitHub did not sign you in. Press Sign in with GitHub again.',
+    );
+  });
+
+  it('says so when GitHub, through the Worker, refuses', async () => {
+    const { ask } = worker(401, { error: 'bad_verification_code' });
+    const keep = tab(pending);
+    await expect(finishSignIn({ worker: WORKER, repo: REPO, href: back, keep, ask, clean: () => undefined })).rejects.toThrow(
+      'GitHub did not sign you in. Press Sign in with GitHub again.',
+    );
+    expect(keep.getItem(TOKEN)).toBeNull();
+  });
+});
+
+describe('signOut', () => {
+  it('forgets the token first, then asks the Worker to revoke it', async () => {
+    const keep = tab({ [TOKEN]: 'ghu_owner' });
+    const asked: { url: string; body: unknown; kept: string | null }[] = [];
+    const ask = (url: RequestInfo | URL, init?: RequestInit) => {
+      asked.push({ url: url as string, body: JSON.parse(init?.body as string), kept: keep.getItem(TOKEN) });
+      return Promise.resolve(new Response(null, { status: 204 }));
+    };
+    await signOut({ worker: WORKER, repo: REPO, keep, ask });
+    expect(asked).toEqual([{ url: `${WORKER}/revoke?repo=${REPO}`, body: { token: 'ghu_owner' }, kept: null }]);
+  });
+
+  it('still signs out when the revoke fails', async () => {
+    const keep = tab({ [TOKEN]: 'ghu_owner' });
+    await signOut({ worker: WORKER, repo: REPO, keep, ask: () => Promise.reject(new Error('offline')) });
+    expect(keep.getItem(TOKEN)).toBeNull();
+  });
+
+  it('asks nothing when no one is signed in', async () => {
+    let asked = 0;
+    await signOut({ worker: WORKER, repo: REPO, keep: tab(), ask: () => (asked++, Promise.resolve(new Response())) });
+    expect(asked).toBe(0);
+  });
+});
+
+it('the RFC vector holds in Node too, so the test data is right', () => {
+  expect(createHash('sha256').update(RFC_VERIFIER).digest('base64url')).toBe(RFC_CHALLENGE);
+  expect(Buffer.from(RFC_OCTETS).toString('base64url')).toBe(RFC_VERIFIER);
+});
