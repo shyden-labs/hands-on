@@ -276,6 +276,15 @@ describe('/revoke', () => {
     expect((answer.headers.get('set-cookie') ?? '').split('; ')).toContain('Max-Age=0');
   });
 
+  it('clears the cookie even when GitHub cannot be reached to forget the key', async () => {
+    const { ask: reach } = gitHub();
+    const ask = (input: RequestInfo | URL, init?: RequestInit) =>
+      new Request(input, init).method === 'DELETE' ? Promise.reject(new TypeError('fetch failed')) : reach(input, init);
+    const answer = await handle(post(`/revoke?repo=${REPO}`, {}, PAGE, await signedIn()), ENV, ask);
+    expect(answer.status).toBe(204);
+    expect((answer.headers.get('set-cookie') ?? '').split('; ')).toContain('Max-Age=0');
+  });
+
   it('with no cookie, clears it and asks GitHub nothing', async () => {
     const { ask, seen } = gitHub();
     const answer = await handle(post(`/revoke?repo=${REPO}`, {}), ENV, ask);
@@ -563,6 +572,13 @@ describe('renewing the key', () => {
     const answer = await handle(call('GET', `/me?repo=${REPO}`, await signedIn(nearlyDone)), ENV, ask);
     expect(answer.status).toBe(502);
     expect(answer.headers.get('set-cookie')).toBeNull();
+  });
+
+  it('signs out when GitHub renews with an answer that is not JSON', async () => {
+    const { ask } = gitHub({ 'POST https://github.com/login/oauth/access_token': () => new Response('<html>') });
+    const answer = await handle(call('GET', `/me?repo=${REPO}`, await signedIn(nearlyDone)), ENV, ask);
+    expect(answer.status).toBe(401);
+    expect((answer.headers.get('set-cookie') ?? '').split('; ')).toContain('Max-Age=0');
   });
 
   it('says unreachable, keeping the cookie, when GitHub fails to renew', async () => {

@@ -14,6 +14,9 @@ export interface Keys {
 const IV_BYTES = 12;
 const encoder = new TextEncoder();
 
+/** The bytes of a binary string, as atob gives one: every character is one byte. */
+const bytesOf = (binary: string): Uint8Array<ArrayBuffer> => Uint8Array.from(binary, (char) => char.charCodeAt(0));
+
 const toBase64url = (bytes: Uint8Array) =>
   btoa(String.fromCodePoint(...bytes))
     .replaceAll('+', '-')
@@ -21,18 +24,11 @@ const toBase64url = (bytes: Uint8Array) =>
     .replace(/=+$/, '');
 function fromBase64url(text: string): Uint8Array<ArrayBuffer> {
   const binary = atob(text.replaceAll('-', '+').replaceAll('_', '/'));
-  return Uint8Array.from(binary, (char) => char.codePointAt(0) ?? 0);
+  return bytesOf(binary);
 }
 
 /** The Worker secret COOKIE_KEY: 32 random bytes, base64. */
-const keyFrom = (secret: string) =>
-  crypto.subtle.importKey(
-    'raw',
-    Uint8Array.from(atob(secret), (char) => char.codePointAt(0) ?? 0),
-    'AES-GCM',
-    false,
-    ['encrypt', 'decrypt'],
-  );
+const keyFrom = (secret: string) => crypto.subtle.importKey('raw', bytesOf(atob(secret)), 'AES-GCM', false, ['encrypt', 'decrypt']);
 
 /** The cookie's name for a copy: `__Host-` keeps it to the Worker's own host, over HTTPS, at the root path. */
 export const cookieName = (repo: string) => `__Host-hands-on-${toBase64url(encoder.encode(repo))}`;

@@ -115,6 +115,14 @@ interface Swapped {
   refresh_token_expires_in?: number;
 }
 
+/** Keys that expire and renew: both apps turn expiry on (docs/sign-in-app.md), so anything less is refused. */
+type Complete = Required<Omit<Swapped, 'error'>>;
+const complete = (swapped: Swapped): swapped is Complete =>
+  typeof swapped.access_token === 'string' &&
+  typeof swapped.refresh_token === 'string' &&
+  typeof swapped.expires_in === 'number' &&
+  typeof swapped.refresh_token_expires_in === 'number';
+
 /** Asks GitHub for the owner's keys, adding the app's secret. Called on its own, never as asked.ask(): Cloudflare's
  * fetch refuses another `this` (shyden-labs/hands-on#185). */
 function swap({ env, ask }: Asked, grant: Record<string, string>): Promise<Response> {
@@ -126,16 +134,16 @@ function swap({ env, ask }: Asked, grant: Record<string, string>): Promise<Respo
 }
 
 /** The keys GitHub gave, sealed into the cookie that holds them until the refresh token runs out. */
-async function cookieFor(asked: Asked, swapped: Swapped & { access_token: string }): Promise<{ keys: Keys; cookie: string }> {
+async function cookieFor(asked: Asked, swapped: Complete): Promise<{ keys: Keys; cookie: string }> {
   const now = Date.now();
   const keys: Keys = {
     access: swapped.access_token,
-    accessExpires: now + (swapped.expires_in ?? 0) * 1000,
-    refresh: swapped.refresh_token ?? '',
-    refreshExpires: now + (swapped.refresh_token_expires_in ?? 0) * 1000,
+    accessExpires: now + swapped.expires_in * 1000,
+    refresh: swapped.refresh_token,
+    refreshExpires: now + swapped.refresh_token_expires_in * 1000,
   };
   const sealed = await seal(keys, asked.repo, asked.env.COOKIE_KEY);
-  return { keys, cookie: setCookie(asked.repo, sealed, swapped.refresh_token_expires_in ?? 0) };
+  return { keys, cookie: setCookie(asked.repo, sealed, swapped.refresh_token_expires_in) };
 }
 
 /** Swaps the code and verifier for a token, given only to a user who can write to the copy. */
@@ -143,16 +151,16 @@ const token = fromThePage(async (asked, origin, { code, verifier }) => {
   if (typeof code !== 'string' || typeof verifier !== 'string')
     return new Response('A code and a verifier, please.', { status: 400, headers: cors(origin) });
   const swapped = (await (await swap(asked, { code, code_verifier: verifier })).json().catch(() => ({}))) as Swapped;
-  const { access_token: user, error } = swapped;
-  if (!user) return Response.json({ error: error ?? 'refused' }, { status: 401, headers: cors(origin) });
+  if (!complete(swapped)) return Response.json({ error: swapped.error ?? 'refused' }, { status: 401, headers: cors(origin) });
   // A sign-in someone else began could name their own copy; the token goes only to the copy's owner, and anyone else's
   // is revoked at once. GitHub's owner is the repository's admin: the account itself for a personal copy, the
   // organisation's owners for an organisation's; a collaborator who can only push is not (Shyden, 2026-12-14). Nor is
   // the account named: whoever began it would learn who followed it.
+  const user = swapped.access_token;
   const copy = await github(asked, `/repos/${asked.repo}`, user);
   const { permissions } = (copy.ok ? await copy.json() : {}) as { permissions?: { admin?: boolean } };
   if (permissions?.admin) {
-    const { cookie } = await cookieFor(asked, { ...swapped, access_token: user });
+    const { cookie } = await cookieFor(asked, swapped);
     return Response.json({ signedIn: true }, { headers: { ...cors(origin), 'set-cookie': cookie } });
   }
   await revoke(asked, user);
@@ -191,8 +199,7 @@ async function keysFor(asked: Asked): Promise<{ keys: Keys; cookie?: string } | 
   const answer = await reach(() => swap(asked, { grant_type: 'refresh_token', refresh_token: keys.refresh }));
   if (!answer.ok) throw new Unreachable();
   const swapped = (await answer.json().catch(() => ({}))) as Swapped;
-  if (!swapped.access_token) return 'signed_out';
-  return cookieFor(asked, { ...swapped, access_token: swapped.access_token });
+  return complete(swapped) ? cookieFor(asked, swapped) : 'signed_out';
 }
 
 const failed = (origin: string, error: string, status: number, more: Record<string, string> = {}) =>
@@ -234,7 +241,8 @@ const FILES = new Set(['photo.jpg', 'badge.txt', 'seen.json']);
 
 /** Reads or saves one of the page's files with the owner's key. */
 const fileWith = withKey(async (asked, key, origin, body) => {
-  const name = asked.url.searchParams.get('name') ?? '';
+  // Only ever reached with one of FILES (below).
+  const name = String(asked.url.searchParams.get('name'));
   const at = `/repos/${asked.repo}/contents/${name}`;
   const found = await reach(() => github(asked, `${at}?ref=results`, key));
   if (found.status === 401 || found.status === 403) return failed(origin, 'signed_out', 401);
