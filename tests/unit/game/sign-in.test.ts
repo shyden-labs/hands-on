@@ -17,7 +17,9 @@ const RFC_CHALLENGE = 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM';
 const WORKER = 'https://sign-in.test';
 const REPO = 'ShydenMcM/hands-on';
 const PENDING = 'hands-on-sign-in';
-const TOKEN = 'hands-on-token';
+// Named after the copy: every repository of one GitHub account shares its Pages origin, so another site there must not
+// find this copy's token under a common name (shyden-labs/hands-on#185, security review 2026-12-14).
+const TOKEN = `hands-on-token:${REPO}`;
 
 /** sessionStorage, stood in. */
 function tab(start: Record<string, string> = {}) {
@@ -96,6 +98,7 @@ describe('finishSignIn', () => {
       repo: REPO,
       href: 'https://pages.test/',
       keep: tab(),
+      share: tab(),
       ask,
       clean: (url) => (cleaned = url),
     });
@@ -104,15 +107,19 @@ describe('finishSignIn', () => {
     expect(cleaned).toBe('');
   });
 
-  it('takes the code and state out of the address, then swaps the code with the verifier, keeping the token in the tab', async () => {
+  // The token is shared by every tab of the browser (Shyden, 2026-12-14, "Share across tabs"); the pending sign-in
+  // stays with the tab GitHub sends back to.
+  it('takes the code and state out of the address, then swaps the code with the verifier, keeping the token for every tab', async () => {
     const { asked, ask } = worker();
     const keep = tab(pending);
+    const share = tab();
     const order: string[] = [];
     const token = await finishSignIn({
       worker: WORKER,
       repo: REPO,
       href: back,
       keep,
+      share,
       ask: (url: RequestInfo | URL, init?: RequestInit) => (order.push('swap'), ask(url, init)),
       clean: (url) => order.push(url),
     });
@@ -122,7 +129,8 @@ describe('finishSignIn', () => {
     expect(asked[0]?.init?.method).toBe('POST');
     expect(asked[0]?.init?.headers).toEqual({ 'Content-Type': 'application/json' });
     expect(JSON.parse(asked[0]?.init?.body as string)).toEqual({ code: 'c1', verifier: 'v1' });
-    expect([...keep.items]).toEqual([[TOKEN, 'ghu_owner']]);
+    expect([...share.items]).toEqual([[TOKEN, 'ghu_owner']]);
+    expect([...keep.items], 'the pending sign-in is gone from the tab').toEqual([]);
   });
 
   it.each([
@@ -131,7 +139,7 @@ describe('finishSignIn', () => {
   ])('refuses a sign-in begun %s, asking nothing', async (_case, start) => {
     const { asked, ask } = worker();
     const keep = tab(start);
-    await expect(finishSignIn({ worker: WORKER, repo: REPO, href: back, keep, ask, clean: () => undefined })).rejects.toThrow(
+    await expect(finishSignIn({ worker: WORKER, repo: REPO, href: back, keep, share: tab(), ask, clean: () => undefined })).rejects.toThrow(
       'Sign-in did not finish in this tab. Press Sign in with GitHub again.',
     );
     expect(asked).toEqual([]);
@@ -142,7 +150,9 @@ describe('finishSignIn', () => {
   it('says the account is not the owner, naming only the owner, when it does not own the copy', async () => {
     const { ask } = worker(403, { error: 'not_owner' });
     const keep = tab(pending);
-    await expect(finishSignIn({ worker: WORKER, repo: REPO, href: back, keep, ask, clean: () => undefined })).rejects.toMatchObject({
+    await expect(
+      finishSignIn({ worker: WORKER, repo: REPO, href: back, keep, share: tab(), ask, clean: () => undefined }),
+    ).rejects.toMatchObject({
       message: "That GitHub account isn't ShydenMcM's.",
       owner: 'ShydenMcM',
     });
@@ -152,7 +162,7 @@ describe('finishSignIn', () => {
   it('says so when the Worker answers with no JSON', async () => {
     const keep = tab(pending);
     const ask = () => Promise.resolve(new Response('Bad gateway', { status: 502 }));
-    await expect(finishSignIn({ worker: WORKER, repo: REPO, href: back, keep, ask, clean: () => undefined })).rejects.toThrow(
+    await expect(finishSignIn({ worker: WORKER, repo: REPO, href: back, keep, share: tab(), ask, clean: () => undefined })).rejects.toThrow(
       'GitHub did not sign you in. Press Sign in with GitHub again.',
     );
   });
@@ -160,7 +170,7 @@ describe('finishSignIn', () => {
   it('says so when GitHub, through the Worker, refuses', async () => {
     const { ask } = worker(401, { error: 'bad_verification_code' });
     const keep = tab(pending);
-    await expect(finishSignIn({ worker: WORKER, repo: REPO, href: back, keep, ask, clean: () => undefined })).rejects.toThrow(
+    await expect(finishSignIn({ worker: WORKER, repo: REPO, href: back, keep, share: tab(), ask, clean: () => undefined })).rejects.toThrow(
       'GitHub did not sign you in. Press Sign in with GitHub again.',
     );
     expect(keep.getItem(TOKEN)).toBeNull();
@@ -169,25 +179,25 @@ describe('finishSignIn', () => {
 
 describe('signOut', () => {
   it('forgets the token first, then asks the Worker to revoke it', async () => {
-    const keep = tab({ [TOKEN]: 'ghu_owner' });
+    const share = tab({ [TOKEN]: 'ghu_owner' });
     const asked: { url: string; body: unknown; kept: string | null }[] = [];
     const ask = (url: RequestInfo | URL, init?: RequestInit) => {
-      asked.push({ url: url as string, body: JSON.parse(init?.body as string), kept: keep.getItem(TOKEN) });
+      asked.push({ url: url as string, body: JSON.parse(init?.body as string), kept: share.getItem(TOKEN) });
       return Promise.resolve(new Response(null, { status: 204 }));
     };
-    await signOut({ worker: WORKER, repo: REPO, keep, ask });
+    await signOut({ worker: WORKER, repo: REPO, share, ask });
     expect(asked).toEqual([{ url: `${WORKER}/revoke?repo=${REPO}`, body: { token: 'ghu_owner' }, kept: null }]);
   });
 
   it('still signs out when the revoke fails', async () => {
-    const keep = tab({ [TOKEN]: 'ghu_owner' });
-    await signOut({ worker: WORKER, repo: REPO, keep, ask: () => Promise.reject(new Error('offline')) });
-    expect(keep.getItem(TOKEN)).toBeNull();
+    const share = tab({ [TOKEN]: 'ghu_owner' });
+    await signOut({ worker: WORKER, repo: REPO, share, ask: () => Promise.reject(new Error('offline')) });
+    expect(share.getItem(TOKEN)).toBeNull();
   });
 
   it('asks nothing when no one is signed in', async () => {
     let asked = 0;
-    await signOut({ worker: WORKER, repo: REPO, keep: tab(), ask: () => (asked++, Promise.resolve(new Response())) });
+    await signOut({ worker: WORKER, repo: REPO, share: tab(), ask: () => (asked++, Promise.resolve(new Response())) });
     expect(asked).toBe(0);
   });
 });
@@ -223,12 +233,18 @@ describe('signedInAs', () => {
   });
   it.each([
     ['GitHub no longer accepts the token', () => Promise.resolve(Response.json({ message: 'Bad credentials' }, { status: 401 })), owns],
-    ['the network fails', () => Promise.reject(new TypeError('Failed to fetch')), owns],
     ['the answer is not JSON', () => Promise.resolve(new Response('no')), owns],
+    ["the copy's answer is not JSON", me, () => Promise.resolve(new Response('no'))],
+    ["the copy's answer is empty", me, () => Promise.resolve(Response.json(null))],
     ['the account no longer owns the copy', me, () => Promise.resolve(Response.json({ permissions: { admin: false, push: true } }))],
     ['the copy cannot be read with it', me, () => Promise.resolve(new Response(null, { status: 404 }))],
   ])('gives nothing when %s', async (_, user, copy) => {
     expect(await signedInAs({ token: 'ghu_owner', repo: REPO, ask: gitHub(user, copy).ask })).toBeNull();
+  });
+  // GitHub not reached is not GitHub saying no: the page keeps the sign-in and says it could not check it.
+  it('fails, rather than giving nothing, when GitHub cannot be reached', async () => {
+    const offline = gitHub(() => Promise.reject(new TypeError('Failed to fetch')), owns);
+    await expect(signedInAs({ token: 'ghu_owner', repo: REPO, ask: offline.ask })).rejects.toThrow('Failed to fetch');
   });
   it('asks nothing when no token is kept', async () => {
     const { asked, ask } = gitHub(me, owns);

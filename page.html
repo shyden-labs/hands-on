@@ -3423,11 +3423,23 @@
               return { getItem: () => null, setItem: () => {}, removeItem: () => {} };
             }
           },
+          // The token is shared by every tab of the browser, unlike the pending sign-in (shyden-labs/hands-on#185: one
+          // sign-in covers every tab; it lasts until GitHub's 8-hour expiry or Sign out).
+          shareStore = () => {
+            try {
+              return localStorage;
+            } catch {
+              return { getItem: () => null, setItem: () => {}, removeItem: () => {} };
+            }
+          },
           leaving = {
             worker: D.signIn.worker,
             repo: D.repo,
             get keep() {
               return tabStore();
+            },
+            get share() {
+              return shareStore();
             },
             ask: (url, o) => fetch(url, o),
           },
@@ -3505,16 +3517,27 @@
               $('wrongAcct').hidden = false;
             } else signSaid(e.message);
           }
+          // Signed in or out in another tab: this one refreshes, and so asks GitHub again, as a reload does.
+          addEventListener('storage', (e) => {
+            if (e.key === `hands-on-token:${D.repo}` || e.key === null) location.reload();
+          });
           // Every load asks GitHub whether the kept sign-in is still the owner's; until it says yes, no controls show
           // (shyden-labs/hands-on#185: a reload never trusts what the tab remembers).
           let me = null;
+          // The token is named after its copy: every repository of one account shares its Pages origin.
+          const tokenKey = `hands-on-token:${D.repo}`;
+          const kept = shareStore().getItem(tokenKey) ?? '';
           try {
-            const kept = tabStore().getItem('hands-on-token') ?? '';
             me = await signedInAs({ token: kept, repo: D.repo, ask: (url, o) => fetch(url, { ...o, cache: 'no-store' }) });
             if (kept && !me) {
-              tabStore().removeItem('hands-on-token');
+              shareStore().removeItem(tokenKey);
               signSaid('Your GitHub sign-in has ended. Sign in again to make changes.');
             }
+          } catch {
+            // GitHub not reached is not GitHub saying no: the sign-in is kept, and nothing is shown until it is checked.
+            if (kept) signSaid('GitHub could not be reached to check your sign-in. Refresh to try again.');
+          }
+          try {
             useToken(me ? kept : '');
             if (store) await asOwner();
           } catch (e) {

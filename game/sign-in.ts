@@ -15,7 +15,7 @@ export const SIGN_IN = {
   app: 'shyden-labs-hands-on-dev',
 };
 
-/** sessionStorage, or a stand-in for it: the token is kept for the tab only. */
+/** sessionStorage or localStorage, or a stand-in: the pending sign-in is kept by the tab, the token by every tab. */
 export type Keep = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
 /** Makes a PKCE verifier and a state, keeps both for this tab, and goes to GitHub's sign-in. */
@@ -69,13 +69,17 @@ export async function finishSignIn({
   repo,
   href,
   keep,
+  share,
   ask,
   clean,
 }: {
   worker: string;
   repo: string;
   href: string;
+  /** This tab's storage: the pending sign-in GitHub sends this tab back to. */
   keep: Keep;
+  /** The browser's shared storage: the token, for every tab (Shyden, 2026-12-14, "Share across tabs"). */
+  share: Keep;
   ask: typeof fetch;
   clean: (url: string) => void;
 }): Promise<string | null> {
@@ -108,14 +112,25 @@ export async function finishSignIn({
     throw Object.assign(new Error(`That GitHub account isn't ${owner}'s.`), { owner });
   }
   if (!reply.ok || !token) throw new Error('GitHub did not sign you in. Press Sign in with GitHub again.');
-  keep.setItem('hands-on-token', token);
+  // Named after the copy: every repository of one GitHub account shares its Pages origin (security review 2026-12-14).
+  share.setItem(`hands-on-token:${repo}`, token);
   return token;
 }
 
 /** Forgets the token at once, then asks the Worker to revoke it; a failed revoke still signs out (it expires in 8 h). */
-export async function signOut({ worker, repo, keep, ask }: { worker: string; repo: string; keep: Keep; ask: typeof fetch }): Promise<void> {
-  const token = keep.getItem('hands-on-token');
-  keep.removeItem('hands-on-token');
+export async function signOut({
+  worker,
+  repo,
+  share,
+  ask,
+}: {
+  worker: string;
+  repo: string;
+  share: Keep;
+  ask: typeof fetch;
+}): Promise<void> {
+  const token = share.getItem(`hands-on-token:${repo}`);
+  share.removeItem(`hands-on-token:${repo}`);
   if (!token) return;
   try {
     await ask(`${worker}/revoke?repo=${repo}`, {
@@ -144,15 +159,13 @@ export async function signedInAs({
 }): Promise<{ login: string; avatar: string } | null> {
   if (!token) return null;
   const headers = { authorization: `Bearer ${token}` };
-  try {
-    const user = await ask('https://api.github.com/user', { headers });
-    if (!user.ok) return null;
-    const { login, avatar_url: avatar } = (await user.json()) as { login: string; avatar_url: string };
-    const copy = await ask(`https://api.github.com/repos/${repo}`, { headers });
-    if (!copy.ok) return null;
-    const { permissions } = (await copy.json()) as { permissions?: { admin?: boolean } };
-    return permissions?.admin ? { login, avatar } : null;
-  } catch {
-    return null;
-  }
+  // GitHub not reached throws, for the page to keep the sign-in; GitHub saying no, or an answer it cannot read, is null.
+  const user = await ask('https://api.github.com/user', { headers });
+  if (!user.ok) return null;
+  const me = (await user.json().catch(() => null)) as { login: string; avatar_url: string } | null;
+  if (!me) return null;
+  const copy = await ask(`https://api.github.com/repos/${repo}`, { headers });
+  if (!copy.ok) return null;
+  const { permissions } = ((await copy.json().catch(() => ({}))) ?? {}) as { permissions?: { admin?: boolean } };
+  return permissions?.admin ? { login: me.login, avatar: me.avatar_url } : null;
 }
