@@ -1,5 +1,6 @@
 import { generateKeyPairSync } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
+import { cookieName, open, seal, type Keys } from '../../workers/sign-in/cookie.ts';
 import worker, { handle, type Env } from '../../workers/sign-in/sign-in.ts';
 
 /**
@@ -8,7 +9,8 @@ import worker, { handle, type Env } from '../../workers/sign-in/sign-in.ts';
  */
 
 const KEY = generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ type: 'pkcs8', format: 'pem' });
-const ENV: Env = { CLIENT_ID: 'Iv1.app', CLIENT_SECRET: 'the-secret', APP_ID: '42', APP_KEY: KEY };
+const COOKIE_KEY = Buffer.alloc(32, 5).toString('base64');
+const ENV: Env = { CLIENT_ID: 'Iv1.app', CLIENT_SECRET: 'the-secret', APP_ID: '42', APP_KEY: KEY, COOKIE_KEY };
 const PAGE = 'https://progress.shyden.co.uk';
 const REPO = 'shyden-labs/hands-on';
 
@@ -26,7 +28,8 @@ function gitHub(over: Record<string, () => Response> = {}) {
     [`GET https://api.github.com/repos/${REPO}/installation`]: () => Response.json({ id: 7 }),
     'POST https://api.github.com/app/installations/7/access_tokens': () => Response.json({ token: 'ghs_app' }, { status: 201 }),
     [`GET https://api.github.com/repos/${REPO}/pages`]: () => Response.json({ html_url: `${PAGE}/` }),
-    'POST https://github.com/login/oauth/access_token': () => Response.json({ access_token: 'ghu_user' }),
+    'POST https://github.com/login/oauth/access_token': () =>
+      Response.json({ access_token: 'ghu_user', expires_in: 28_800, refresh_token: 'ghr_user', refresh_token_expires_in: 15_897_600 }),
     'DELETE https://api.github.com/applications/Iv1.app/token': () => new Response(null, { status: 204 }),
     [`GET https://api.github.com/repos/${REPO}`]: () => Response.json({ permissions: { admin: true, push: true } }),
     'GET https://api.github.com/user': () => Response.json({ login: 'ShydenMcM' }),
@@ -42,8 +45,27 @@ function gitHub(over: Record<string, () => Response> = {}) {
 }
 
 const at = (path: string, init?: RequestInit) => new Request(`https://sign-in.hands-on.shyden.co.uk${path}`, init);
-const post = (path: string, body: unknown, origin = PAGE) =>
-  at(path, { method: 'POST', headers: { origin, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+/** The page's own call: its origin, and the header no form or image can send (RFC 10017 6.1.3.3.2). */
+const post = (path: string, body: unknown, origin = PAGE, more: Record<string, string> = {}) =>
+  at(path, {
+    method: 'POST',
+    headers: { origin, 'content-type': 'application/json', 'x-hands-on': '1', ...more },
+    body: JSON.stringify(body),
+  });
+const KEYS: Keys = {
+  access: 'ghu_user',
+  accessExpires: Date.now() + 3_600_000,
+  refresh: 'ghr_user',
+  refreshExpires: Date.now() + 86_400_000,
+};
+/** The cookie header a signed-in owner's browser sends. */
+const signedIn = async (keys: Keys = KEYS, repo = REPO) => ({ cookie: `${cookieName(repo)}=${await seal(keys, repo, COOKIE_KEY)}` });
+/** The sealed keys in a Set-Cookie answer, or null when it sets none. */
+async function cookieIn(answer: Response): Promise<Keys | null> {
+  const set = answer.headers.get('set-cookie');
+  if (!set) return null;
+  return open(set.slice(`${cookieName(REPO)}=`.length).split(';')[0] ?? '', REPO, COOKIE_KEY);
+}
 const callback = (state: string) => at(`/callback?code=c1&state=${encodeURIComponent(state)}`);
 
 describe('/callback', () => {
@@ -102,12 +124,23 @@ describe('/callback', () => {
 });
 
 describe('/token', () => {
-  it('swaps the code and verifier, adding the secret, and gives the token to the page', async () => {
+  it('swaps the code and verifier, adding the secret, and seals the keys in a cookie the page never reads', async () => {
     const { ask, seen } = gitHub();
     const answer = await handle(post(`/token?repo=${REPO}`, { code: 'c1', verifier: 'v1' }), ENV, ask);
     expect(answer.status).toBe(200);
-    expect(await answer.json()).toEqual({ token: 'ghu_user' });
+    const said = await answer.text();
+    expect(JSON.parse(said)).toEqual({ signedIn: true });
+    expect(said).not.toContain('ghu_');
     expect(answer.headers.get('access-control-allow-origin')).toBe(PAGE);
+    expect(answer.headers.get('access-control-allow-credentials')).toBe('true');
+    const set = answer.headers.get('set-cookie') ?? '';
+    expect(set.split('; ')).toEqual(
+      expect.arrayContaining(['HttpOnly', 'Secure', 'SameSite=None', 'Partitioned', 'Path=/', 'Max-Age=15897600']),
+    );
+    const kept = await cookieIn(answer);
+    expect(kept).toMatchObject({ access: 'ghu_user', refresh: 'ghr_user' });
+    expect(Math.abs((kept?.accessExpires ?? 0) - (Date.now() + 28_800_000))).toBeLessThan(5_000);
+    expect(Math.abs((kept?.refreshExpires ?? 0) - (Date.now() + 15_897_600_000))).toBeLessThan(5_000);
     const swap = seen.find((s) => s.url === 'https://github.com/login/oauth/access_token');
     expect(swap?.headers.get('accept')).toBe('application/json');
     expect(Object.fromEntries(new URLSearchParams(swap?.body))).toEqual({
@@ -135,6 +168,7 @@ describe('/token', () => {
     const said = await answer.text();
     expect(JSON.parse(said)).toEqual({ error: 'not_owner' });
     expect(said).not.toContain('ghu_user');
+    expect(answer.headers.get('set-cookie'), 'no cookie for someone else').toBeNull();
     expect(
       seen.some((s) => s.url.endsWith('/user')),
       'whoever began the sign-in learns no name',
@@ -172,6 +206,17 @@ describe('/token', () => {
     expect(seen.some((s) => s.url.includes('oauth/access_token'))).toBe(false);
   });
 
+  it("refuses the copy's own origin without the page's header, asking GitHub for no token", async () => {
+    const { ask, seen } = gitHub();
+    const bare = at(`/token?repo=${REPO}`, {
+      method: 'POST',
+      headers: { origin: PAGE, 'content-type': 'application/json' },
+      body: JSON.stringify({ code: 'c1', verifier: 'v1' }),
+    });
+    expect((await handle(bare, ENV, ask)).status).toBe(403);
+    expect(seen.some((s) => s.url.includes('oauth/access_token'))).toBe(false);
+  });
+
   it("passes on GitHub's refusal", async () => {
     const { ask } = gitHub({ 'POST https://github.com/login/oauth/access_token': () => Response.json({ error: 'bad_verification_code' }) });
     const answer = await handle(post(`/token?repo=${REPO}`, { code: 'c1', verifier: 'v1' }), ENV, ask);
@@ -186,7 +231,7 @@ describe('/token', () => {
 
   it('refuses a body that is not JSON', async () => {
     const { ask } = gitHub();
-    const request = at(`/token?repo=${REPO}`, { method: 'POST', headers: { origin: PAGE }, body: 'not json' });
+    const request = at(`/token?repo=${REPO}`, { method: 'POST', headers: { origin: PAGE, 'x-hands-on': '1' }, body: 'not json' });
     expect((await handle(request, ENV, ask)).status).toBe(400);
   });
 
@@ -204,24 +249,36 @@ describe('/token', () => {
 });
 
 describe('/revoke', () => {
-  it('refuses a body with no token', async () => {
+  it("asks GitHub, as the app, to forget the cookie's key, and clears the cookie", async () => {
     const { ask, seen } = gitHub();
-    expect((await handle(post(`/revoke?repo=${REPO}`, {}), ENV, ask)).status).toBe(400);
-    expect(seen.some((s) => s.method === 'DELETE')).toBe(false);
-  });
-
-  it('asks GitHub, as the app, to forget the token', async () => {
-    const { ask, seen } = gitHub();
-    const answer = await handle(post(`/revoke?repo=${REPO}`, { token: 'ghu_user' }), ENV, ask);
+    const answer = await handle(post(`/revoke?repo=${REPO}`, {}, PAGE, await signedIn()), ENV, ask);
     expect(answer.status).toBe(204);
+    expect(answer.headers.get('access-control-allow-credentials')).toBe('true');
+    expect((answer.headers.get('set-cookie') ?? '').split('; ')).toContain('Max-Age=0');
     const revoke = seen.find((s) => s.method === 'DELETE');
     expect(revoke?.headers.get('authorization')).toBe(`Basic ${btoa('Iv1.app:the-secret')}`);
     expect(JSON.parse(revoke?.body ?? '')).toEqual({ access_token: 'ghu_user' });
   });
 
+  it('clears the cookie even when GitHub refuses to forget the key', async () => {
+    const { ask } = gitHub({ 'DELETE https://api.github.com/applications/Iv1.app/token': () => new Response(null, { status: 500 }) });
+    const answer = await handle(post(`/revoke?repo=${REPO}`, {}, PAGE, await signedIn()), ENV, ask);
+    expect(answer.status).toBe(204);
+    expect((answer.headers.get('set-cookie') ?? '').split('; ')).toContain('Max-Age=0');
+  });
+
+  it('with no cookie, clears it and asks GitHub nothing', async () => {
+    const { ask, seen } = gitHub();
+    const answer = await handle(post(`/revoke?repo=${REPO}`, {}), ENV, ask);
+    expect(answer.status).toBe(204);
+    expect((answer.headers.get('set-cookie') ?? '').split('; ')).toContain('Max-Age=0');
+    expect(seen.some((s) => s.method === 'DELETE')).toBe(false);
+  });
+
   it('refuses another page', async () => {
-    const { ask } = gitHub();
-    expect((await handle(post(`/revoke?repo=${REPO}`, { token: 'ghu_user' }, 'https://evil.test'), ENV, ask)).status).toBe(403);
+    const { ask, seen } = gitHub();
+    expect((await handle(post(`/revoke?repo=${REPO}`, {}, 'https://evil.test', await signedIn()), ENV, ask)).status).toBe(403);
+    expect(seen.some((s) => s.method === 'DELETE')).toBe(false);
   });
 });
 
@@ -249,15 +306,16 @@ describe('/installed', () => {
 });
 
 describe('preflight and the rest', () => {
-  it("lets only the copy's page post", async () => {
+  it("lets only the copy's page call, with credentials and its header", async () => {
     const { ask } = gitHub();
     const asking = (origin: string) =>
       handle(at(`/token?repo=${REPO}`, { method: 'OPTIONS', headers: { origin, 'access-control-request-method': 'POST' } }), ENV, ask);
     const ours = await asking(PAGE);
     expect(ours.status).toBe(204);
     expect(ours.headers.get('access-control-allow-origin')).toBe(PAGE);
-    expect(ours.headers.get('access-control-allow-methods')).toBe('POST');
-    expect(ours.headers.get('access-control-allow-headers')).toBe('Content-Type');
+    expect(ours.headers.get('access-control-allow-methods')).toBe('GET, POST, PUT');
+    expect(ours.headers.get('access-control-allow-headers')).toBe('Content-Type, X-Hands-On');
+    expect(ours.headers.get('access-control-allow-credentials')).toBe('true');
     expect((await asking('https://evil.test')).headers.get('access-control-allow-origin')).toBeNull();
   });
 
@@ -270,11 +328,14 @@ describe('preflight and the rest', () => {
     expect((await handle(at('/'), ENV, ask)).status).toBe(404);
   });
 
-  it('never gives the secret away', async () => {
+  it('never gives the secrets away', async () => {
     const { ask } = gitHub();
     for (const request of [callback(`s1.${REPO}`), post(`/token?repo=${REPO}`, { code: 'c1', verifier: 'v1' }), at('/nowhere')]) {
       const answer = await handle(request, ENV, ask);
-      expect(`${[...answer.headers].join()} ${await answer.text()}`).not.toContain('the-secret');
+      const said = `${[...answer.headers].join()} ${await answer.text()}`;
+      expect(said).not.toContain('the-secret');
+      expect(said).not.toContain(COOKIE_KEY);
+      expect(said).not.toContain('ghr_');
     }
   });
 });
@@ -290,11 +351,11 @@ describe('calling fetch as Cloudflare requires', () => {
     };
   it.each([
     ['the token swap', () => post(`/token?repo=${REPO}`, { code: 'c1', verifier: 'v1' }), 200],
-    ['signing out', () => post(`/revoke?repo=${REPO}`, { token: 'ghu_user' }), 204],
+    ['signing out', async () => post(`/revoke?repo=${REPO}`, {}, PAGE, await signedIn()), 204],
     ['the callback', () => callback(`s1.${REPO}`), 302],
     ['the installed question', () => at(`/installed?repo=${REPO}`), 200],
   ])('works for %s', async (_, request, status) => {
-    const answer = await handle(request(), ENV, strict(gitHub().ask));
+    const answer = await handle(await request(), ENV, strict(gitHub().ask));
     expect(answer.status).toBe(status);
   });
 });
