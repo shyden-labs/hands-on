@@ -28,7 +28,7 @@ function gitHub(over: Record<string, () => Response> = {}) {
     [`GET https://api.github.com/repos/${REPO}/pages`]: () => Response.json({ html_url: `${PAGE}/` }),
     'POST https://github.com/login/oauth/access_token': () => Response.json({ access_token: 'ghu_user' }),
     'DELETE https://api.github.com/applications/Iv1.app/token': () => new Response(null, { status: 204 }),
-    [`GET https://api.github.com/repos/${REPO}`]: () => Response.json({ permissions: { push: true } }),
+    [`GET https://api.github.com/repos/${REPO}`]: () => Response.json({ permissions: { admin: true, push: true } }),
     'GET https://api.github.com/user': () => Response.json({ login: 'ShydenMcM' }),
     ...over,
   };
@@ -139,6 +139,19 @@ describe('/token', () => {
       seen.some((s) => s.url.endsWith('/user')),
       'whoever began the sign-in learns no name',
     ).toBe(false);
+    const revoked = seen.find((s) => s.method === 'DELETE');
+    expect(JSON.parse(revoked?.body ?? '')).toEqual({ access_token: 'ghu_user' });
+  });
+
+  // Only the page's owner may edit, never a collaborator who can merely push (Shyden, 2026-12-14). GitHub's owner of a
+  // repository is its admin: the account itself for a personal copy, the organisation's owners for one like this.
+  it('keeps the token from a collaborator who can push but does not own the copy, revoking it', async () => {
+    const { ask, seen } = gitHub({
+      [`GET https://api.github.com/repos/${REPO}`]: () => Response.json({ permissions: { admin: false, push: true } }),
+    });
+    const answer = await handle(post(`/token?repo=${REPO}`, { code: 'c1', verifier: 'v1' }), ENV, ask);
+    expect(answer.status).toBe(403);
+    expect(await answer.json()).toEqual({ error: 'not_owner' });
     const revoked = seen.find((s) => s.method === 'DELETE');
     expect(JSON.parse(revoked?.body ?? '')).toEqual({ access_token: 'ghu_user' });
   });
@@ -263,5 +276,25 @@ describe('preflight and the rest', () => {
       const answer = await handle(request, ENV, ask);
       expect(`${[...answer.headers].join()} ${await answer.text()}`).not.toContain('the-secret');
     }
+  });
+});
+
+// Cloudflare's fetch refuses to run as another object's method ("Illegal invocation"): the token swap crashed on the
+// real Worker with error 1101, which the page saw as "Failed to fetch" (measured 2026-12-14, shyden-labs/hands-on#185).
+describe('calling fetch as Cloudflare requires', () => {
+  /** The stand-in, but refusing any `this`, as the Workers runtime's fetch does. */
+  const strict = (ask: ReturnType<typeof gitHub>['ask']) =>
+    function (this: unknown, input: RequestInfo | URL, init?: RequestInit) {
+      if (this !== undefined) throw new TypeError('Illegal invocation: function called with incorrect `this` reference.');
+      return ask(input, init);
+    };
+  it.each([
+    ['the token swap', () => post(`/token?repo=${REPO}`, { code: 'c1', verifier: 'v1' }), 200],
+    ['signing out', () => post(`/revoke?repo=${REPO}`, { token: 'ghu_user' }), 204],
+    ['the callback', () => callback(`s1.${REPO}`), 302],
+    ['the installed question', () => at(`/installed?repo=${REPO}`), 200],
+  ])('works for %s', async (_, request, status) => {
+    const answer = await handle(request(), ENV, strict(gitHub().ask));
+    expect(answer.status).toBe(status);
   });
 });

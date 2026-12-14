@@ -23,8 +23,11 @@ it('says nothing about its player but what their own file says', () => {
 });
 
 // Sign in with GitHub (shyden-labs/hands-on#185): no pasted key and no #edit; the owner signs in at the foot.
-it('has a Sign in with GitHub link at its foot, hidden until the page knows it can sign in, and says why in words', () => {
-  expect(page).toMatch(/<footer[^]*<a id="signIn" href="#" hidden>Sign in with GitHub<\/a>[^]*<\/footer>/);
+it('has a Sign in with GitHub button by the name, not in the foot, hidden until the page knows it can sign in, and says why in words', () => {
+  expect(page).toMatch(
+    /<header[^]*<p id="signAsk" hidden>[^]*<button type="button" class="ghButton" id="signIn">[^]*Sign in with GitHub\s*<\/button>[^]*<\/header>/,
+  );
+  expect(page).not.toMatch(/<footer[^]*signIn[^]*<\/footer>/);
   expect(page).toMatch(/<output id="signSaid" class="said" aria-live="polite"><\/output>/);
 });
 it('takes no pasted key and offers nothing at #edit, and forgets an old key', () => {
