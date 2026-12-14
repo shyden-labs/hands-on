@@ -305,6 +305,224 @@ describe('/installed', () => {
   });
 });
 
+/** A page call that is not a post: its origin, its header, and the owner's cookie when signed in. */
+const call = (method: string, path: string, more: Record<string, string> = {}, body?: unknown) =>
+  at(path, {
+    method,
+    headers: { origin: PAGE, 'x-hands-on': '1', 'content-type': 'application/json', ...more },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+const FILE = `https://api.github.com/repos/${REPO}/contents/photo.jpg`;
+const unreachable = () => {
+  throw new TypeError('fetch failed');
+};
+
+describe('/me', () => {
+  it('says who the cookie signs in as, asking GitHub with its key', async () => {
+    const { ask, seen } = gitHub({
+      'GET https://api.github.com/user': () => Response.json({ login: 'ShydenMcM', avatar_url: 'https://avatars.test/u/1', email: 'x' }),
+    });
+    const answer = await handle(call('GET', `/me?repo=${REPO}`, await signedIn()), ENV, ask);
+    expect(answer.status).toBe(200);
+    expect(await answer.json()).toEqual({ login: 'ShydenMcM', avatar_url: 'https://avatars.test/u/1', admin: true });
+    expect(answer.headers.get('access-control-allow-credentials')).toBe('true');
+    for (const url of ['https://api.github.com/user', `https://api.github.com/repos/${REPO}`])
+      expect(seen.find((s) => s.url === url)?.headers.get('authorization')).toBe('Bearer ghu_user');
+    expect(answer.headers.get('set-cookie'), 'a key with an hour left is not renewed').toBeNull();
+  });
+
+  it('with no cookie, is signed out and asks GitHub nothing with a key', async () => {
+    const { ask, seen } = gitHub();
+    const answer = await handle(call('GET', `/me?repo=${REPO}`), ENV, ask);
+    expect(answer.status).toBe(401);
+    expect(await answer.json()).toEqual({ error: 'signed_out' });
+    expect(seen.some((s) => s.url === 'https://api.github.com/user')).toBe(false);
+  });
+
+  it('with a cookie sealed for another copy, is signed out', async () => {
+    const { ask } = gitHub();
+    const theirs = await signedIn(KEYS, 'shyden-labs/other');
+    const moved = { cookie: theirs.cookie.replace(cookieName('shyden-labs/other'), cookieName(REPO)) };
+    expect((await handle(call('GET', `/me?repo=${REPO}`, moved), ENV, ask)).status).toBe(401);
+  });
+
+  it('is signed out once the account no longer owns the copy', async () => {
+    const { ask } = gitHub({ [`GET https://api.github.com/repos/${REPO}`]: () => Response.json({ permissions: { admin: false } }) });
+    const answer = await handle(call('GET', `/me?repo=${REPO}`, await signedIn()), ENV, ask);
+    expect(answer.status).toBe(401);
+    expect(await answer.json()).toEqual({ error: 'signed_out' });
+  });
+
+  it('is signed out once GitHub refuses the key', async () => {
+    const { ask } = gitHub({ 'GET https://api.github.com/user': () => Response.json({ message: 'Bad credentials' }, { status: 401 }) });
+    expect((await handle(call('GET', `/me?repo=${REPO}`, await signedIn()), ENV, ask)).status).toBe(401);
+  });
+
+  it('says unreachable, keeping the cookie, when GitHub cannot be reached', async () => {
+    const { ask: reach } = gitHub();
+    const ask = (input: RequestInfo | URL, init?: RequestInit) =>
+      new Request(input, init).url === 'https://api.github.com/user' ? unreachable() : reach(input, init);
+    const answer = await handle(call('GET', `/me?repo=${REPO}`, await signedIn()), ENV, ask);
+    expect(answer.status).toBe(502);
+    expect(await answer.json()).toEqual({ error: 'unreachable' });
+    expect(answer.headers.get('set-cookie')).toBeNull();
+  });
+
+  it('refuses another page, and the page without its header', async () => {
+    const { ask, seen } = gitHub();
+    const cookie = await signedIn();
+    expect((await handle(call('GET', `/me?repo=${REPO}`, { ...cookie, origin: 'https://evil.test' }), ENV, ask)).status).toBe(403);
+    const bare = at(`/me?repo=${REPO}`, { headers: { origin: PAGE, ...cookie } });
+    expect((await handle(bare, ENV, ask)).status).toBe(403);
+    expect(seen.some((s) => s.url === 'https://api.github.com/user')).toBe(false);
+  });
+});
+
+describe('/file', () => {
+  it("reads a file from the copy's results branch with the cookie's key", async () => {
+    const { ask, seen } = gitHub({ [`GET ${FILE}?ref=results`]: () => Response.json({ sha: 's1', content: 'aGk=\n' }) });
+    const answer = await handle(call('GET', `/file?repo=${REPO}&name=photo.jpg`, await signedIn()), ENV, ask);
+    expect(answer.status).toBe(200);
+    expect(await answer.json()).toEqual({ content: 'aGk=' });
+    expect(seen.find((s) => s.url === `${FILE}?ref=results`)?.headers.get('authorization')).toBe('Bearer ghu_user');
+  });
+
+  it('says 404 for a file not saved yet', async () => {
+    const { ask } = gitHub();
+    expect((await handle(call('GET', `/file?repo=${REPO}&name=photo.jpg`, await signedIn()), ENV, ask)).status).toBe(404);
+  });
+
+  it("saves to the results branch over the file GitHub has, with today's message", async () => {
+    const { ask, seen } = gitHub({
+      [`GET ${FILE}?ref=results`]: () => Response.json({ sha: 's1', content: 'b2xk' }),
+      [`PUT ${FILE}`]: () => Response.json({}, { status: 200 }),
+    });
+    const answer = await handle(call('PUT', `/file?repo=${REPO}&name=photo.jpg`, await signedIn(), { content: 'aGk=' }), ENV, ask);
+    expect(answer.status).toBe(204);
+    const saved = seen.find((s) => s.method === 'PUT');
+    expect(saved?.headers.get('authorization')).toBe('Bearer ghu_user');
+    expect(JSON.parse(saved?.body ?? '')).toEqual({
+      message: 'Save photo.jpg from the page',
+      content: 'aGk=',
+      branch: 'results',
+      sha: 's1',
+    });
+  });
+
+  it('saves a new file with no sha', async () => {
+    const { ask, seen } = gitHub({ [`PUT ${FILE}`]: () => Response.json({}, { status: 201 }) });
+    const answer = await handle(call('PUT', `/file?repo=${REPO}&name=photo.jpg`, await signedIn(), { content: 'aGk=' }), ENV, ask);
+    expect(answer.status).toBe(204);
+    expect(JSON.parse(seen.find((s) => s.method === 'PUT')?.body ?? '')).not.toHaveProperty('sha');
+  });
+
+  it('says so when nothing has been published yet', async () => {
+    const { ask } = gitHub();
+    const answer = await handle(call('PUT', `/file?repo=${REPO}&name=photo.jpg`, await signedIn(), { content: 'aGk=' }), ENV, ask);
+    expect(answer.status).toBe(404);
+    expect(await answer.json()).toEqual({ error: 'nothing has been published yet.' });
+  });
+
+  it('refuses a save with no content', async () => {
+    const { ask, seen } = gitHub();
+    expect((await handle(call('PUT', `/file?repo=${REPO}&name=photo.jpg`, await signedIn(), {}), ENV, ask)).status).toBe(400);
+    expect(seen.some((s) => s.method === 'PUT')).toBe(false);
+  });
+
+  it.each(['index.html', '../photo.jpg', 'photo.jpg/../x', '', 'Photo.jpg'])('refuses the name %j, asking GitHub nothing', async (name) => {
+    const { ask, seen } = gitHub();
+    const asked = await handle(call('GET', `/file?repo=${REPO}&name=${encodeURIComponent(name)}`, await signedIn()), ENV, ask);
+    expect(asked.status).toBe(400);
+    expect(seen.some((s) => s.url.includes('/contents/'))).toBe(false);
+  });
+
+  it.each(['photo.jpg', 'badge.txt', 'seen.json'])('allows %s', async (name) => {
+    const { ask, seen } = gitHub();
+    expect((await handle(call('GET', `/file?repo=${REPO}&name=${name}`, await signedIn()), ENV, ask)).status).toBe(404);
+    expect(seen.some((s) => s.url === `https://api.github.com/repos/${REPO}/contents/${name}?ref=results`)).toBe(true);
+  });
+
+  it('with no cookie, is signed out', async () => {
+    const { ask } = gitHub();
+    expect((await handle(call('GET', `/file?repo=${REPO}&name=photo.jpg`), ENV, ask)).status).toBe(401);
+  });
+
+  it('is signed out when GitHub refuses the key', async () => {
+    const { ask } = gitHub({ [`GET ${FILE}?ref=results`]: () => Response.json({ message: 'Bad credentials' }, { status: 401 }) });
+    expect((await handle(call('GET', `/file?repo=${REPO}&name=photo.jpg`, await signedIn()), ENV, ask)).status).toBe(401);
+  });
+
+  it('says unreachable when GitHub cannot be reached', async () => {
+    const answer = await handle(call('GET', `/file?repo=${REPO}&name=photo.jpg`, await signedIn()), ENV, async (input, init) =>
+      new Request(input, init).url.includes('/contents/') ? unreachable() : gitHub().ask(input, init),
+    );
+    expect(answer.status).toBe(502);
+  });
+});
+
+describe('renewing the key', () => {
+  const nearlyDone: Keys = { ...KEYS, accessExpires: Date.now() + 30_000 };
+  const renewed = () =>
+    Response.json({ access_token: 'ghu_new', expires_in: 28_800, refresh_token: 'ghr_new', refresh_token_expires_in: 15_897_600 });
+
+  it('renews a key with under a minute left, once, before the call, and sends the new keys sealed', async () => {
+    const { ask, seen } = gitHub({ 'POST https://github.com/login/oauth/access_token': renewed });
+    const answer = await handle(call('GET', `/me?repo=${REPO}`, await signedIn(nearlyDone)), ENV, ask);
+    expect(answer.status).toBe(200);
+    const swaps = seen.filter((s) => s.url === 'https://github.com/login/oauth/access_token');
+    expect(swaps).toHaveLength(1);
+    expect(Object.fromEntries(new URLSearchParams(swaps[0]?.body))).toEqual({
+      client_id: 'Iv1.app',
+      client_secret: 'the-secret',
+      grant_type: 'refresh_token',
+      refresh_token: 'ghr_user',
+    });
+    expect(seen.find((s) => s.url === 'https://api.github.com/user')?.headers.get('authorization')).toBe('Bearer ghu_new');
+    expect(await cookieIn(answer)).toMatchObject({ access: 'ghu_new', refresh: 'ghr_new' });
+    expect((answer.headers.get('set-cookie') ?? '').split('; ')).toContain('Max-Age=15897600');
+  });
+
+  it('renews before a save too', async () => {
+    const { ask, seen } = gitHub({
+      'POST https://github.com/login/oauth/access_token': renewed,
+      [`PUT ${FILE}`]: () => Response.json({}, { status: 201 }),
+    });
+    const answer = await handle(
+      call('PUT', `/file?repo=${REPO}&name=photo.jpg`, await signedIn(nearlyDone), { content: 'aGk=' }),
+      ENV,
+      ask,
+    );
+    expect(answer.status).toBe(204);
+    expect(seen.find((s) => s.method === 'PUT')?.headers.get('authorization')).toBe('Bearer ghu_new');
+    expect(await cookieIn(answer)).toMatchObject({ access: 'ghu_new' });
+  });
+
+  it('signs out, clearing the cookie, when GitHub refuses the refresh token', async () => {
+    const { ask } = gitHub({ 'POST https://github.com/login/oauth/access_token': () => Response.json({ error: 'bad_refresh_token' }) });
+    const answer = await handle(call('GET', `/me?repo=${REPO}`, await signedIn(nearlyDone)), ENV, ask);
+    expect(answer.status).toBe(401);
+    expect(await answer.json()).toEqual({ error: 'signed_out' });
+    expect((answer.headers.get('set-cookie') ?? '').split('; ')).toContain('Max-Age=0');
+  });
+
+  it('says unreachable, keeping the cookie, when GitHub cannot be reached to renew', async () => {
+    const { ask: reach } = gitHub();
+    const ask = (input: RequestInfo | URL, init?: RequestInit) =>
+      new Request(input, init).url === 'https://github.com/login/oauth/access_token' ? unreachable() : reach(input, init);
+    const answer = await handle(call('GET', `/me?repo=${REPO}`, await signedIn(nearlyDone)), ENV, ask);
+    expect(answer.status).toBe(502);
+    expect(answer.headers.get('set-cookie')).toBeNull();
+  });
+
+  it('is signed out once the refresh token has run out, asking GitHub nothing', async () => {
+    const { ask, seen } = gitHub();
+    const spent = { ...nearlyDone, refreshExpires: Date.now() - 1 };
+    const answer = await handle(call('GET', `/me?repo=${REPO}`, await signedIn(spent)), ENV, ask);
+    expect(answer.status).toBe(401);
+    expect(seen.some((s) => s.url.includes('oauth/access_token'))).toBe(false);
+  });
+});
+
 describe('preflight and the rest', () => {
   it("lets only the copy's page call, with credentials and its header", async () => {
     const { ask } = gitHub();
@@ -354,6 +572,8 @@ describe('calling fetch as Cloudflare requires', () => {
     ['signing out', async () => post(`/revoke?repo=${REPO}`, {}, PAGE, await signedIn()), 204],
     ['the callback', () => callback(`s1.${REPO}`), 302],
     ['the installed question', () => at(`/installed?repo=${REPO}`), 200],
+    ['who is signed in', async () => call('GET', `/me?repo=${REPO}`, await signedIn()), 200],
+    ['a save', async () => call('PUT', `/file?repo=${REPO}&name=photo.jpg`, await signedIn(), { content: 'aGk=' }), 204],
   ])('works for %s', async (_, request, status) => {
     const answer = await handle(await request(), ENV, strict(gitHub().ask));
     expect(answer.status).toBe(status);
