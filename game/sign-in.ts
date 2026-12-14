@@ -124,7 +124,14 @@ export async function signOut({ worker, repo, keep, ask }: { worker: string; rep
 }
 
 /** Who the token is signed in as, to show the owner (Shyden, 2026-12-14); nothing when GitHub cannot say. */
-export async function signedInAs({ token, ask }: { token: string; ask: typeof fetch }): Promise<{ login: string; avatar: string } | null> {
+export async function signedInAs({
+  token,
+  ask,
+}: {
+  token: string;
+  repo: string;
+  ask: typeof fetch;
+}): Promise<{ login: string; avatar: string } | null> {
   try {
     const reply = await ask('https://api.github.com/user', { headers: { authorization: `Bearer ${token}` } });
     if (!reply.ok) return null;

@@ -197,22 +197,42 @@ it('the RFC vector holds in Node too, so the test data is right', () => {
   expect(Buffer.from(RFC_OCTETS).toString('base64url')).toBe(RFC_VERIFIER);
 });
 
-// Who the owner is signed in as, shown on the page (Shyden, 2026-12-14).
+// Who the owner is signed in as, asked of GitHub on every load, so a reload never trusts a kept token (Shyden,
+// 2026-12-14: "refresh means refresh").
 describe('signedInAs', () => {
-  it("asks GitHub, with the token, for the account's name and picture", async () => {
+  /** GitHub, stood in: who the token is, and what it may do with the copy. */
+  function gitHub(user: () => Promise<Response>, copy: () => Promise<Response>) {
     const asked: { url: string; auth: string | null }[] = [];
     const ask = (url: RequestInfo | URL, init?: RequestInit) => {
-      asked.push({ url: url instanceof Request ? url.url : url.toString(), auth: new Headers(init?.headers).get('authorization') });
-      return Promise.resolve(Response.json({ login: 'ShydenMcM', avatar_url: 'https://avatars.test/u/1', id: 9 }));
+      const at = url instanceof Request ? url.url : url.toString();
+      asked.push({ url: at, auth: new Headers(init?.headers).get('authorization') });
+      return at.endsWith('/user') ? user() : copy();
     };
-    expect(await signedInAs({ token: 'ghu_owner', ask })).toEqual({ login: 'ShydenMcM', avatar: 'https://avatars.test/u/1' });
-    expect(asked).toEqual([{ url: 'https://api.github.com/user', auth: 'Bearer ghu_owner' }]);
+    return { asked, ask };
+  }
+  const me = () => Promise.resolve(Response.json({ login: 'ShydenMcM', avatar_url: 'https://avatars.test/u/1', id: 9 }));
+  const owns = () => Promise.resolve(Response.json({ permissions: { admin: true, push: true } }));
+
+  it('asks GitHub, with the token, for the account and whether it owns the copy, and gives its name and picture', async () => {
+    const { asked, ask } = gitHub(me, owns);
+    expect(await signedInAs({ token: 'ghu_owner', repo: REPO, ask })).toEqual({ login: 'ShydenMcM', avatar: 'https://avatars.test/u/1' });
+    expect(asked).toEqual([
+      { url: 'https://api.github.com/user', auth: 'Bearer ghu_owner' },
+      { url: `https://api.github.com/repos/${REPO}`, auth: 'Bearer ghu_owner' },
+    ]);
   });
   it.each([
-    ['GitHub refuses', () => Promise.resolve(Response.json({ message: 'Bad credentials' }, { status: 401 }))],
-    ['the network fails', () => Promise.reject(new TypeError('Failed to fetch'))],
-    ['the answer is not JSON', () => Promise.resolve(new Response('no'))],
-  ])('gives nothing when %s', async (_, ask) => {
-    expect(await signedInAs({ token: 'ghu_owner', ask })).toBeNull();
+    ['GitHub no longer accepts the token', () => Promise.resolve(Response.json({ message: 'Bad credentials' }, { status: 401 })), owns],
+    ['the network fails', () => Promise.reject(new TypeError('Failed to fetch')), owns],
+    ['the answer is not JSON', () => Promise.resolve(new Response('no')), owns],
+    ['the account no longer owns the copy', me, () => Promise.resolve(Response.json({ permissions: { admin: false, push: true } }))],
+    ['the copy cannot be read with it', me, () => Promise.resolve(new Response(null, { status: 404 }))],
+  ])('gives nothing when %s', async (_, user, copy) => {
+    expect(await signedInAs({ token: 'ghu_owner', repo: REPO, ask: gitHub(user, copy).ask })).toBeNull();
+  });
+  it('asks nothing when no token is kept', async () => {
+    const { asked, ask } = gitHub(me, owns);
+    expect(await signedInAs({ token: '', repo: REPO, ask })).toBeNull();
+    expect(asked).toEqual([]);
   });
 });
