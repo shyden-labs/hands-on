@@ -234,6 +234,8 @@ describe('signedInAs', () => {
   it.each([
     ['GitHub no longer accepts the token', () => Promise.resolve(Response.json({ message: 'Bad credentials' }, { status: 401 })), owns],
     ['the answer is not JSON', () => Promise.resolve(new Response('no')), owns],
+    ["the copy's answer is not JSON", me, () => Promise.resolve(new Response('no'))],
+    ["the copy's answer is empty", me, () => Promise.resolve(Response.json(null))],
     ['the account no longer owns the copy', me, () => Promise.resolve(Response.json({ permissions: { admin: false, push: true } }))],
     ['the copy cannot be read with it', me, () => Promise.resolve(new Response(null, { status: 404 }))],
   ])('gives nothing when %s', async (_, user, copy) => {
