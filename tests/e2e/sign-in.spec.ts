@@ -329,7 +329,21 @@ test('a reload asks GitHub again: still signed in while GitHub takes the token, 
   await expect(signIn(player)).toBeVisible();
   await expect(change(player)).toBeHidden();
   await expect(wearButtons(player)).toHaveCount(0);
-  await expect(player.locator('header')).not.toContainText('Signed in as');
+  await expect(player.locator('#whoIs'), 'no "Signed in as" once GitHub says no').toBeHidden();
+  await expect(player.locator('#signSaid')).toHaveText('Your GitHub sign-in has ended. Sign in again to make changes.');
+});
+
+// GitHub still takes the token, but the account no longer owns the copy: a reload must not keep the old controls.
+test('a reload signs out an account that no longer owns the copy, though GitHub still takes its token', async ({ player }) => {
+  const github = await standIn(player);
+  await signIn(player).click();
+  await expect(change(player)).toBeVisible();
+  github.login = 'someone-else';
+  await player.reload();
+  await expect(signIn(player)).toBeVisible();
+  await expect(change(player)).toBeHidden();
+  await expect(wearButtons(player)).toHaveCount(0);
+  await expect(player.locator('#whoIs')).toBeHidden();
   await expect(player.locator('#signSaid')).toHaveText('Your GitHub sign-in has ended. Sign in again to make changes.');
 });
 
