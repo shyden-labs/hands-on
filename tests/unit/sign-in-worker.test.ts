@@ -28,7 +28,7 @@ function gitHub(over: Record<string, () => Response> = {}) {
     [`GET https://api.github.com/repos/${REPO}/pages`]: () => Response.json({ html_url: `${PAGE}/` }),
     'POST https://github.com/login/oauth/access_token': () => Response.json({ access_token: 'ghu_user' }),
     'DELETE https://api.github.com/applications/Iv1.app/token': () => new Response(null, { status: 204 }),
-    [`GET https://api.github.com/repos/${REPO}`]: () => Response.json({ permissions: { push: true } }),
+    [`GET https://api.github.com/repos/${REPO}`]: () => Response.json({ permissions: { admin: true, push: true } }),
     'GET https://api.github.com/user': () => Response.json({ login: 'ShydenMcM' }),
     ...over,
   };
@@ -139,6 +139,19 @@ describe('/token', () => {
       seen.some((s) => s.url.endsWith('/user')),
       'whoever began the sign-in learns no name',
     ).toBe(false);
+    const revoked = seen.find((s) => s.method === 'DELETE');
+    expect(JSON.parse(revoked?.body ?? '')).toEqual({ access_token: 'ghu_user' });
+  });
+
+  // Only the page's owner may edit, never a collaborator who can merely push (Shyden, 2026-12-14). GitHub's owner of a
+  // repository is its admin: the account itself for a personal copy, the organisation's owners for one like this.
+  it('keeps the token from a collaborator who can push but does not own the copy, revoking it', async () => {
+    const { ask, seen } = gitHub({
+      [`GET https://api.github.com/repos/${REPO}`]: () => Response.json({ permissions: { admin: false, push: true } }),
+    });
+    const answer = await handle(post(`/token?repo=${REPO}`, { code: 'c1', verifier: 'v1' }), ENV, ask);
+    expect(answer.status).toBe(403);
+    expect(await answer.json()).toEqual({ error: 'not_owner' });
     const revoked = seen.find((s) => s.method === 'DELETE');
     expect(JSON.parse(revoked?.body ?? '')).toEqual({ access_token: 'ghu_user' });
   });
