@@ -164,3 +164,13 @@ export async function signedInAs({
   const { permissions } = ((await copy.json().catch(() => ({}))) ?? {}) as { permissions?: { admin?: boolean } };
   return permissions?.admin ? { login: me.login, avatar: me.avatar_url } : null;
 }
+
+/** Not built yet: shyden-labs/hands-on#227, Task 4 (a stub so its red tests compile). */
+export const throughWorker: (repo: string, ask: typeof fetch, locks: Pick<LockManager, 'request'>) => typeof fetch = () => {
+  throw new Error('Not built yet.');
+};
+
+/** Not built yet: shyden-labs/hands-on#227, Task 4 (a stub so its red tests compile). */
+export const forgetOldKey: (repo: string, share: Keep) => void = () => {
+  throw new Error('Not built yet.');
+};

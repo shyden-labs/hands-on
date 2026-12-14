@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { finishSignIn, signedInAs, signOut, startSignIn } from '../../../game/sign-in.ts';
+import { finishSignIn, forgetOldKey, signedInAs, signOut, startSignIn, throughWorker } from '../../../game/sign-in.ts';
 
 /**
  * The page's side of Sign in with GitHub (shyden-labs/hands-on#185; plan
@@ -76,61 +76,107 @@ describe('startSignIn', () => {
   });
 });
 
+/** The Worker, stood in: gives this answer, and keeps what it was asked. */
+function worker(status = 200, body: unknown = { signedIn: true }) {
+  const asked: { url: string; init: RequestInit | undefined }[] = [];
+  const ask = (url: RequestInfo | URL, init?: RequestInit) => {
+    asked.push({ url: url instanceof Request ? url.url : url.toString(), init });
+    return Promise.resolve(Response.json(body, { status }));
+  };
+  return { asked, ask };
+}
+
+// Every call the page makes goes through the Worker with the copy's cookie (shyden-labs/hands-on#227; plan
+// docs/superpowers/plans/2026-12-14-sign-in-cookie.md, Task 4).
+describe('throughWorker', () => {
+  /** navigator.locks, stood in: keeps each name asked for and runs one call at a time, as the browser does. */
+  function lock() {
+    const names: string[] = [];
+    let held: Promise<unknown> = Promise.resolve();
+    const request = ((name: string, run: () => Promise<unknown>) => {
+      names.push(name);
+      const turn = held.then(run);
+      held = turn.catch(() => undefined);
+      return turn;
+    }) as unknown as LockManager['request'];
+    return { names, locks: { request } };
+  }
+
+  it('every Worker call carries credentials and the header', async () => {
+    const { asked, ask } = worker();
+    const call = throughWorker(REPO, ask, lock().locks);
+    await call(`${WORKER}/token?repo=${REPO}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    await call(`${WORKER}/me?repo=${REPO}`);
+    expect(asked.map(({ init }) => init?.credentials)).toEqual(['include', 'include']);
+    expect(asked.map(({ init }) => new Headers(init?.headers).get('x-hands-on'))).toEqual(['1', '1']);
+    expect(new Headers(asked[0]?.init?.headers).get('content-type'), "the call's own headers stay").toBe('application/json');
+    expect([asked[0]?.init?.method, asked[0]?.init?.body]).toEqual(['POST', '{}']);
+    expect(asked.map(({ url }) => url)).toEqual([`${WORKER}/token?repo=${REPO}`, `${WORKER}/me?repo=${REPO}`]);
+  });
+
+  // Two tabs whose calls would both renew the key: the second waits, and uses the renewed cookie (spec, review focus 3).
+  it('calls queue on one lock per copy', async () => {
+    const { names, locks } = lock();
+    const order: string[] = [];
+    let finish: (reply: Response) => void = () => undefined;
+    const ask = (url: RequestInfo | URL) => {
+      const at = url instanceof Request ? url.url : url.toString();
+      order.push(`asked ${at}`);
+      return at.endsWith('first') ? new Promise<Response>((done) => (finish = done)) : Promise.resolve(new Response('second'));
+    };
+    const call = throughWorker(REPO, ask, locks);
+    const first = call(`${WORKER}/first`);
+    const second = call(`${WORKER}/second`);
+    await Promise.resolve();
+    expect(order, 'the second waits for the first').toEqual([`asked ${WORKER}/first`]);
+    finish(new Response('first'));
+    expect(await (await first).text()).toBe('first');
+    expect(await (await second).text()).toBe('second');
+    expect(order).toEqual([`asked ${WORKER}/first`, `asked ${WORKER}/second`]);
+    expect(names).toEqual([`hands-on-worker:${REPO}`, `hands-on-worker:${REPO}`]);
+  });
+});
+
 describe('finishSignIn', () => {
   const pending = { [PENDING]: JSON.stringify({ verifier: 'v1', state: `s1.${REPO}` }) };
   const back = `https://pages.test/?code=c1&state=${encodeURIComponent(`s1.${REPO}`)}#medals`;
 
-  /** The Worker, stood in: gives this answer, and keeps what it was asked. */
-  function worker(status = 200, body: unknown = { token: 'ghu_owner' }) {
-    const asked: { url: string; init: RequestInit | undefined }[] = [];
-    const ask = (url: RequestInfo | URL, init?: RequestInit) => {
-      asked.push({ url: url instanceof Request ? url.url : url.toString(), init });
-      return Promise.resolve(Response.json(body, { status }));
-    };
-    return { asked, ask };
-  }
-
   it('does nothing when the address carries no code, as after Back', async () => {
     const { asked, ask } = worker();
     let cleaned = '';
-    const token = await finishSignIn({
+    const done = await finishSignIn({
       worker: WORKER,
       repo: REPO,
       href: 'https://pages.test/',
       keep: tab(),
-      share: tab(),
       ask,
       clean: (url) => (cleaned = url),
     });
-    expect(token).toBeNull();
+    expect(done).toBeNull();
     expect(asked).toEqual([]);
     expect(cleaned).toBe('');
   });
 
-  // The token is shared by every tab of the browser (Shyden, 2026-12-14, "Share across tabs"); the pending sign-in
-  // stays with the tab GitHub sends back to.
-  it('takes the code and state out of the address, then swaps the code with the verifier, keeping the token for every tab', async () => {
-    const { asked, ask } = worker();
+  // The Worker keeps the key, sealed in its cookie; the page keeps nothing it could leak (shyden-labs/hands-on#227).
+  it('finishing sign-in keeps no key anywhere', async () => {
+    const { asked, ask } = worker(200, { signedIn: true });
     const keep = tab(pending);
-    const share = tab();
     const order: string[] = [];
-    const token = await finishSignIn({
+    const done = await finishSignIn({
       worker: WORKER,
       repo: REPO,
       href: back,
       keep,
-      share,
       ask: (url: RequestInfo | URL, init?: RequestInit) => (order.push('swap'), ask(url, init)),
       clean: (url) => order.push(url),
     });
     expect(order).toEqual(['https://pages.test/#medals', 'swap']);
-    expect(token).toBe('ghu_owner');
+    expect(done).toBe(true);
     expect(asked[0]?.url).toBe(`${WORKER}/token?repo=${REPO}`);
     expect(asked[0]?.init?.method).toBe('POST');
     expect(asked[0]?.init?.headers).toEqual({ 'Content-Type': 'application/json' });
     expect(JSON.parse(asked[0]?.init?.body as string)).toEqual({ code: 'c1', verifier: 'v1' });
-    expect([...share.items]).toEqual([[TOKEN, 'ghu_owner']]);
-    expect([...keep.items], 'the pending sign-in is gone from the tab').toEqual([]);
+    expect([...keep.items], 'the pending sign-in is gone from the tab, and no key is kept').toEqual([]);
   });
 
   it.each([
@@ -139,7 +185,7 @@ describe('finishSignIn', () => {
   ])('refuses a sign-in begun %s, asking nothing', async (_case, start) => {
     const { asked, ask } = worker();
     const keep = tab(start);
-    await expect(finishSignIn({ worker: WORKER, repo: REPO, href: back, keep, share: tab(), ask, clean: () => undefined })).rejects.toThrow(
+    await expect(finishSignIn({ worker: WORKER, repo: REPO, href: back, keep, ask, clean: () => undefined })).rejects.toThrow(
       'Sign-in did not finish in this tab. Press Sign in with GitHub again.',
     );
     expect(asked).toEqual([]);
@@ -149,56 +195,34 @@ describe('finishSignIn', () => {
   // The other account is never named (Shyden, 2026-12-14, "Don't name it"); the owner is, so the page can offer them.
   it('says the account is not the owner, naming only the owner, when it does not own the copy', async () => {
     const { ask } = worker(403, { error: 'not_owner' });
-    const keep = tab(pending);
     await expect(
-      finishSignIn({ worker: WORKER, repo: REPO, href: back, keep, share: tab(), ask, clean: () => undefined }),
+      finishSignIn({ worker: WORKER, repo: REPO, href: back, keep: tab(pending), ask, clean: () => undefined }),
     ).rejects.toMatchObject({
       message: "That GitHub account isn't ShydenMcM's.",
       owner: 'ShydenMcM',
     });
-    expect(keep.getItem(TOKEN)).toBeNull();
   });
 
-  it('says so when the Worker answers with no JSON', async () => {
-    const keep = tab(pending);
-    const ask = () => Promise.resolve(new Response('Bad gateway', { status: 502 }));
-    await expect(finishSignIn({ worker: WORKER, repo: REPO, href: back, keep, share: tab(), ask, clean: () => undefined })).rejects.toThrow(
+  it.each([
+    ['answers with no JSON', () => Promise.resolve(new Response('Bad gateway', { status: 502 }))],
+    ['passes on GitHub refusing', worker(401, { error: 'bad_verification_code' }).ask],
+    ['answers OK without signing in', worker(200, {}).ask],
+  ])('says GitHub did not sign you in when the Worker %s', async (_case, ask) => {
+    await expect(finishSignIn({ worker: WORKER, repo: REPO, href: back, keep: tab(pending), ask, clean: () => undefined })).rejects.toThrow(
       'GitHub did not sign you in. Press Sign in with GitHub again.',
     );
-  });
-
-  it('says so when GitHub, through the Worker, refuses', async () => {
-    const { ask } = worker(401, { error: 'bad_verification_code' });
-    const keep = tab(pending);
-    await expect(finishSignIn({ worker: WORKER, repo: REPO, href: back, keep, share: tab(), ask, clean: () => undefined })).rejects.toThrow(
-      'GitHub did not sign you in. Press Sign in with GitHub again.',
-    );
-    expect(keep.getItem(TOKEN)).toBeNull();
   });
 });
 
 describe('signOut', () => {
-  it('forgets the token first, then asks the Worker to revoke it', async () => {
-    const share = tab({ [TOKEN]: 'ghu_owner' });
-    const asked: { url: string; body: unknown; kept: string | null }[] = [];
-    const ask = (url: RequestInfo | URL, init?: RequestInit) => {
-      asked.push({ url: url as string, body: JSON.parse(init?.body as string), kept: share.getItem(TOKEN) });
-      return Promise.resolve(new Response(null, { status: 204 }));
-    };
-    await signOut({ worker: WORKER, repo: REPO, share, ask });
-    expect(asked).toEqual([{ url: `${WORKER}/revoke?repo=${REPO}`, body: { token: 'ghu_owner' }, kept: null }]);
+  it('sign out posts /revoke', async () => {
+    const { asked, ask } = worker(204, null);
+    await signOut({ worker: WORKER, repo: REPO, ask });
+    expect(asked.map(({ url, init }) => `${String(init?.method)} ${url}`)).toEqual([`POST ${WORKER}/revoke?repo=${REPO}`]);
   });
 
   it('still signs out when the revoke fails', async () => {
-    const share = tab({ [TOKEN]: 'ghu_owner' });
-    await signOut({ worker: WORKER, repo: REPO, share, ask: () => Promise.reject(new Error('offline')) });
-    expect(share.getItem(TOKEN)).toBeNull();
-  });
-
-  it('asks nothing when no one is signed in', async () => {
-    let asked = 0;
-    await signOut({ worker: WORKER, repo: REPO, share: tab(), ask: () => (asked++, Promise.resolve(new Response())) });
-    expect(asked).toBe(0);
+    await expect(signOut({ worker: WORKER, repo: REPO, ask: () => Promise.reject(new Error('offline')) })).resolves.toBeUndefined();
   });
 });
 
@@ -207,48 +231,35 @@ it('the RFC vector holds in Node too, so the test data is right', () => {
   expect(Buffer.from(RFC_OCTETS).toString('base64url')).toBe(RFC_VERIFIER);
 });
 
-// Who the owner is signed in as, asked of GitHub on every load, so a reload never trusts a kept token (Shyden,
+// Who the cookie signs in as, asked of the Worker on every load, so a reload never trusts what it kept (Shyden,
 // 2026-12-14: "refresh means refresh").
 describe('signedInAs', () => {
-  /** GitHub, stood in: who the token is, and what it may do with the copy. */
-  function gitHub(user: () => Promise<Response>, copy: () => Promise<Response>) {
-    const asked: { url: string; auth: string | null }[] = [];
-    const ask = (url: RequestInfo | URL, init?: RequestInit) => {
-      const at = url instanceof Request ? url.url : url.toString();
-      asked.push({ url: at, auth: new Headers(init?.headers).get('authorization') });
-      return at.endsWith('/user') ? user() : copy();
-    };
-    return { asked, ask };
-  }
-  const me = () => Promise.resolve(Response.json({ login: 'ShydenMcM', avatar_url: 'https://avatars.test/u/1', id: 9 }));
-  const owns = () => Promise.resolve(Response.json({ permissions: { admin: true, push: true } }));
-
-  it('asks GitHub, with the token, for the account and whether it owns the copy, and gives its name and picture', async () => {
-    const { asked, ask } = gitHub(me, owns);
-    expect(await signedInAs({ token: 'ghu_owner', repo: REPO, ask })).toEqual({ login: 'ShydenMcM', avatar: 'https://avatars.test/u/1' });
-    expect(asked).toEqual([
-      { url: 'https://api.github.com/user', auth: 'Bearer ghu_owner' },
-      { url: `https://api.github.com/repos/${REPO}`, auth: 'Bearer ghu_owner' },
-    ]);
+  it('who is signed in comes from /me', async () => {
+    const { asked, ask } = worker(200, { login: 'ShydenMcM', avatar_url: 'https://avatars.test/u/1', admin: true });
+    expect(await signedInAs({ worker: WORKER, repo: REPO, ask })).toEqual({ login: 'ShydenMcM', avatar: 'https://avatars.test/u/1' });
+    expect(asked.map(({ url, init }) => `${init?.method ?? 'GET'} ${url}`)).toEqual([`GET ${WORKER}/me?repo=${REPO}`]);
   });
   it.each([
-    ['GitHub no longer accepts the token', () => Promise.resolve(Response.json({ message: 'Bad credentials' }, { status: 401 })), owns],
-    ['the answer is not JSON', () => Promise.resolve(new Response('no')), owns],
-    ["the copy's answer is not JSON", me, () => Promise.resolve(new Response('no'))],
-    ["the copy's answer is empty", me, () => Promise.resolve(Response.json(null))],
-    ['the account no longer owns the copy', me, () => Promise.resolve(Response.json({ permissions: { admin: false, push: true } }))],
-    ['the copy cannot be read with it', me, () => Promise.resolve(new Response(null, { status: 404 }))],
-  ])('gives nothing when %s', async (_, user, copy) => {
-    expect(await signedInAs({ token: 'ghu_owner', repo: REPO, ask: gitHub(user, copy).ask })).toBeNull();
+    ['signed out', 401, { error: 'signed_out' }],
+    ['refused by the Worker as not this page', 403, null],
+  ])('gives signed_out when %s', async (_case, status, body) => {
+    expect(await signedInAs({ worker: WORKER, repo: REPO, ask: worker(status, body).ask })).toBe('signed_out');
   });
   // GitHub not reached is not GitHub saying no: the page keeps the sign-in and says it could not check it.
-  it('fails, rather than giving nothing, when GitHub cannot be reached', async () => {
-    const offline = gitHub(() => Promise.reject(new TypeError('Failed to fetch')), owns);
-    await expect(signedInAs({ token: 'ghu_owner', repo: REPO, ask: offline.ask })).rejects.toThrow('Failed to fetch');
+  it.each([
+    ['GitHub is unreachable', () => worker(502, { error: 'unreachable' }).ask],
+    ['the Worker cannot be reached', () => () => Promise.reject(new TypeError('Failed to fetch'))],
+    ['the answer is not JSON', () => () => Promise.resolve(new Response('no'))],
+  ])('gives unreachable when %s', async (_case, ask) => {
+    expect(await signedInAs({ worker: WORKER, repo: REPO, ask: ask() })).toBe('unreachable');
   });
-  it('asks nothing when no token is kept', async () => {
-    const { asked, ask } = gitHub(me, owns);
-    expect(await signedInAs({ token: '', repo: REPO, ask })).toBeNull();
-    expect(asked).toEqual([]);
+});
+
+describe('forgetOldKey', () => {
+  it('the old key is removed', () => {
+    const other = 'hands-on-token:ShydenMcM/another';
+    const share = tab({ [TOKEN]: 'ghu_old', [other]: 'ghu_other' });
+    forgetOldKey(REPO, share);
+    expect([...share.items], "only this copy's old key goes").toEqual([[other, 'ghu_other']]);
   });
 });
