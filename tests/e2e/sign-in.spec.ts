@@ -67,7 +67,7 @@ const forWorker = (github: GitHub) => async (input: RequestInfo | URL, init?: Re
 const follow = (route: Route, location: string) =>
   route.fulfill({ contentType: 'text/html', body: `<script>location.replace(${JSON.stringify(location)})</script>` });
 
-/** Serves the built page at https://pages.test, and stands in for GitHub and the Worker. */
+/** Serves the built page at https://pages.test, and stands in for GitHub and the Worker, for every tab of the browser. */
 async function standIn(player: Page, over: Partial<GitHub> = {}): Promise<GitHub> {
   const github: GitHub = {
     login: 'shyden-labs',
@@ -91,8 +91,8 @@ async function standIn(player: Page, over: Partial<GitHub> = {}): Promise<GitHub
     console.log(`console ${message.type()}: ${message.text()}`);
   });
   const built = readFileSync(fileURLToPath(player.url()), 'utf8');
-  await player.route(`${PAGES}**`, (route) => route.fulfill({ contentType: 'text/html', body: built }));
-  await player.route('https://github.com/login/oauth/authorize**', async (route) => {
+  await player.context().route(`${PAGES}**`, (route) => route.fulfill({ contentType: 'text/html', body: built }));
+  await player.context().route('https://github.com/login/oauth/authorize**', async (route) => {
     const asked = new URL(route.request().url()).searchParams;
     github.asked.push(asked);
     expect.soft(asked.get('client_id')).toBe(CLIENT_ID);
@@ -102,7 +102,7 @@ async function standIn(player: Page, over: Partial<GitHub> = {}): Promise<GitHub
     const back = `${WORKER}/callback?code=c1&state=${encodeURIComponent(asked.get('state') ?? '')}`;
     await follow(route, back);
   });
-  await player.route(`${WORKER}/**`, async (route: Route) => {
+  await player.context().route(`${WORKER}/**`, async (route: Route) => {
     const asked = route.request();
     try {
       const request = new Request(asked.url(), {
@@ -128,7 +128,7 @@ async function standIn(player: Page, over: Partial<GitHub> = {}): Promise<GitHub
     }
   });
   // GitHub's API, as the page meets it. Real GitHub answers a page's cross-origin call with CORS headers, so this does.
-  await player.route('https://api.github.com/**', async (route) => {
+  await player.context().route('https://api.github.com/**', async (route) => {
     const asked = route.request();
     const { pathname } = new URL(asked.url());
     const reply = (status: number, json: unknown) =>
@@ -155,7 +155,7 @@ async function standIn(player: Page, over: Partial<GitHub> = {}): Promise<GitHub
     }
     return reply(404, { message: 'Not Found' });
   });
-  await player.route('https://avatars.test/**', (route) => route.fulfill({ contentType: 'image/png', body: SQUARE }));
+  await player.context().route('https://avatars.test/**', (route) => route.fulfill({ contentType: 'image/png', body: SQUARE }));
   await player.goto(PAGES);
   return github;
 }
@@ -345,6 +345,28 @@ test('a reload signs out an account that no longer owns the copy, though GitHub 
   await expect(wearButtons(player)).toHaveCount(0);
   await expect(player.locator('#whoIs')).toBeHidden();
   await expect(player.locator('#signSaid')).toHaveText('Your GitHub sign-in has ended. Sign in again to make changes.');
+});
+
+// One sign-in covers every tab of the browser, and Sign out ends it in every tab (Shyden, 2026-12-14: "i had 2 tabs.
+// one that was signed in, one that wasn't. when i refreshed both, they both remained in thier current state").
+test('a sign-in covers every tab of the browser, and Sign out ends it in every tab', async ({ player }) => {
+  await standIn(player);
+  const other = await player.context().newPage();
+  await other.goto(PAGES);
+  await expect(signIn(other)).toBeVisible();
+
+  await signIn(player).click();
+  await expect(signOut(player)).toBeVisible();
+  await other.reload();
+  await expect(signOut(other), 'the other tab, refreshed, is signed in too').toBeVisible();
+  await expect(change(other)).toBeVisible();
+
+  await signOut(player).click();
+  await expect(signIn(other), 'signing out in one tab signs out the other at once').toBeVisible();
+  await expect(change(other)).toBeHidden();
+  await other.reload();
+  await expect(signIn(other)).toBeVisible();
+  await other.close();
 });
 
 test('a refused token signs the owner out, saying why', async ({ player }) => {
