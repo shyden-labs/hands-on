@@ -21,6 +21,8 @@ interface GitHub {
   login: string;
   /** Each sign-in GitHub was asked for, as its query. */
   asked: URLSearchParams[];
+  /** Whether GitHub still takes the token the owner signed in with: false once it expires or is revoked. */
+  accepts: boolean;
   refuseSaves: boolean;
   challenge: string;
   saved: string[];
@@ -65,7 +67,16 @@ const follow = (route: Route, location: string) =>
 
 /** Serves the built page at https://pages.test, and stands in for GitHub and the Worker. */
 async function standIn(player: Page, over: Partial<GitHub> = {}): Promise<GitHub> {
-  const github: GitHub = { login: 'shyden-labs', asked: [], refuseSaves: false, challenge: '', saved: [], revoked: [], ...over };
+  const github: GitHub = {
+    login: 'shyden-labs',
+    asked: [],
+    accepts: true,
+    refuseSaves: false,
+    challenge: '',
+    saved: [],
+    revoked: [],
+    ...over,
+  };
   // Where the browser went and what failed, printed with a failing test's output.
   player.on('framenavigated', (frame) => {
     if (frame === player.mainFrame()) console.log(`navigated: ${frame.url()}`);
@@ -125,8 +136,12 @@ async function standIn(player: Page, over: Partial<GitHub> = {}): Promise<GitHub
       });
     if (asked.method() === 'OPTIONS') return reply(204, {});
     // Who the owner is signed in as, which the page shows (Shyden, 2026-12-14).
+    if (asked.method() === 'GET' && !github.accepts) return reply(401, { message: 'Bad credentials' });
     if (asked.method() === 'GET' && pathname === '/user')
       return reply(200, { login: github.login, avatar_url: 'https://avatars.test/u/1' });
+    // Whether the account owns the copy: asked again on every load.
+    if (asked.method() === 'GET' && pathname === '/repos/shyden-labs/hands-on')
+      return reply(200, { permissions: { admin: github.login === 'shyden-labs', push: github.login === 'shyden-labs' } });
     if (asked.method() === 'PUT') {
       if (github.refuseSaves) return reply(401, { message: 'Bad credentials' });
       const name = pathname.split('/').at(-1) ?? '';
@@ -290,6 +305,27 @@ test('another account stays a visitor, and is offered to sign in as the owner', 
   expect(github.asked[1]?.get('login')).toBe('shyden-labs');
   expect(github.asked[1]?.get('prompt')).toBe('select_account');
   await expect(player.locator('header')).toContainText("That GitHub account isn't shyden-labs's.");
+});
+
+// A reload asks GitHub again, never trusting the kept sign-in (Shyden, 2026-12-14: "refresh means refresh").
+test('a reload asks GitHub again: still signed in while GitHub takes the token, signed out once it does not', async ({ player }) => {
+  const github = await standIn(player);
+  await signIn(player).click();
+  await expect(signOut(player)).toBeVisible();
+  const asks = () => player.evaluate(() => performance.getEntriesByType('resource').filter((e) => e.name.endsWith('/user')).length);
+
+  await player.reload();
+  await expect.poll(asks, 'the reload asked GitHub who is signed in').toBeGreaterThan(0);
+  await expect(signOut(player)).toBeVisible();
+  await expect(change(player)).toBeVisible();
+
+  github.accepts = false;
+  await player.reload();
+  await expect(signIn(player)).toBeVisible();
+  await expect(change(player)).toBeHidden();
+  await expect(wearButtons(player)).toHaveCount(0);
+  await expect(player.locator('header')).not.toContainText('Signed in as');
+  await expect(player.locator('#signSaid')).toHaveText('Your GitHub sign-in has ended. Sign in again to make changes.');
 });
 
 test('a refused token signs the owner out, saying why', async ({ player }) => {
