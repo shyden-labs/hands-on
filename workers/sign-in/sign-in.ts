@@ -62,6 +62,30 @@ async function pageOf(asked: Asked): Promise<URL | null> {
   return pages.ok ? new URL(((await pages.json()) as { html_url: string }).html_url) : null;
 }
 
+/** How long a copy's checked page address is kept before GitHub is asked again. */
+const KEEP_PAGE_FOR = 5 * 60_000;
+/**
+ * Each copy's page address as GitHub last gave it, kept in this Worker's memory, which lasts across requests while
+ * the isolate runs (Cloudflare: "How Workers works"); the Cache API does nothing on workers.dev, where DEV runs. Asking
+ * GitHub on every call took about 1.3 s each (shyden-labs/hands-on#230). A refusal is never kept.
+ */
+const pages = new Map<string, { page: URL; until: number }>();
+
+/** Forgets every kept page address. */
+export function forgetPages(): void {
+  pages.clear();
+}
+
+/** The copy's page address, kept a while once GitHub has given it. */
+async function keptPageOf(asked: Asked): Promise<URL | null> {
+  const kept = pages.get(asked.repo);
+  if (kept && kept.until > Date.now()) return kept.page;
+  const page = await pageOf(asked);
+  if (page) pages.set(asked.repo, { page, until: Date.now() + KEEP_PAGE_FOR });
+  else pages.delete(asked.repo);
+  return page;
+}
+
 /** GitHub forgets a token ("Delete an app token", Basic auth with the app's client id and secret). */
 function revoke({ ask, env }: Asked, token: string): Promise<Response> {
   const credentials = btoa(`${env.CLIENT_ID}:${env.CLIENT_SECRET}`);
@@ -92,7 +116,7 @@ const fromThePage =
   (then: (asked: Asked, origin: string, body: Record<string, unknown>) => Promise<Response>): Route =>
   async (asked) => {
     const origin = asked.request.headers.get('origin');
-    if (!origin || origin !== (await pageOf(asked))?.origin) return new Response('Not this page.', { status: 403 });
+    if (!origin || origin !== (await keptPageOf(asked))?.origin) return new Response('Not this page.', { status: 403 });
     if (asked.request.method === 'OPTIONS')
       return new Response(null, {
         status: 204,
@@ -100,6 +124,8 @@ const fromThePage =
           ...cors(origin),
           'access-control-allow-methods': 'GET, POST, PUT',
           'access-control-allow-headers': 'Content-Type, X-Hands-On',
+          // Seconds the browser reuses this answer, Chrome's most (Fetch standard, CORS preflight cache).
+          'access-control-max-age': '7200',
         },
       });
     if (asked.request.headers.get('x-hands-on') !== '1') return new Response('Not this page.', { status: 403 });
