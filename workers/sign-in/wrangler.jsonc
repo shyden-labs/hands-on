@@ -1,6 +1,7 @@
 // The sign-in Worker's Wrangler settings (shyden-labs/hands-on#185; docs/sign-in-app.md). Each environment has its own
-// Cloudflare account and its own GitHub App, so DEV can never reach PROD. The app's client secret and private key are
-// Wrangler secrets (CLIENT_SECRET, APP_KEY), never written here. Only whole-line comments: a test reads this file.
+// Cloudflare account and its own GitHub App, so DEV can never reach PROD. The app's client secret and private key, and the
+// key that seals the owner's cookie, are Wrangler secrets (CLIENT_SECRET, APP_KEY, COOKIE_KEY), never written here.
+// Only whole-line comments: a test reads this file.
 {
   "name": "hands-on-sign-in",
   "main": "sign-in.ts",

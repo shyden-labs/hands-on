@@ -123,7 +123,7 @@ async function serve(page: Page, github: GitHub): Promise<void> {
         headers: await asked.allHeaders(),
         body: asked.postData() ?? null,
       });
-      const env: Env = { CLIENT_ID, CLIENT_SECRET: 'secret', APP_ID: '1', APP_KEY };
+      const env: Env = { CLIENT_ID, CLIENT_SECRET: 'secret', APP_ID: '1', APP_KEY, COOKIE_KEY: Buffer.alloc(32, 3).toString('base64') };
       const answer = await handle(request, env, forWorker(github));
       console.log(`worker: ${asked.method()} ${asked.url()} -> ${answer.status} ${answer.headers.get('location') ?? ''}`);
       const location = answer.headers.get('location');

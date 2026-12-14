@@ -1,8 +1,10 @@
 // The sign-in Worker (shyden-labs/hands-on#185; spec docs/superpowers/specs/2026-12-13-sign-in-with-github-design.md).
 // One shared Hands-On GitHub App signs a copy's owner in on the copy's own page: this Worker holds the app's secret,
 // swaps GitHub's code (with the page's PKCE verifier) for a user token, and sends a browser back only to the address
-// GitHub gives for that copy's Pages site. It keeps nothing: no storage, and no code or token is logged.
+// GitHub gives for that copy's Pages site. It keeps nothing: no storage, and no code or token is logged. The owner's keys
+// go back sealed in a locked cookie only this Worker can read (shyden-labs/hands-on#227, RFC 10017's Backend for Frontend).
 import { importPKCS8, SignJWT } from 'jose';
+import { clearCookie, open, readCookie, seal, setCookie } from './cookie.ts';
 
 export interface Env {
   /** The GitHub App's client id and id: public, in wrangler.jsonc. */
@@ -11,6 +13,8 @@ export interface Env {
   /** The app's client secret and its private key (PKCS#8 PEM): Wrangler secrets, typed by Shyden. */
   CLIENT_SECRET: string;
   APP_KEY: string;
+  /** 32 random bytes, base64, that seal the owner's keys in their cookie: a Wrangler secret. */
+  COOKIE_KEY: string;
 }
 
 const API = 'https://api.github.com';
@@ -68,7 +72,7 @@ function revoke({ ask, env }: Asked, token: string): Promise<Response> {
   });
 }
 
-const cors = (origin: string) => ({ 'access-control-allow-origin': origin, vary: 'Origin' });
+const cors = (origin: string) => ({ 'access-control-allow-origin': origin, 'access-control-allow-credentials': 'true', vary: 'Origin' });
 
 /** Back from GitHub: on to the copy's own page with the code and state, and nowhere else. */
 const callback: Route = async (asked) => {
@@ -82,7 +86,8 @@ const callback: Route = async (asked) => {
 /** Whether this copy's page can sign its owner in: asked of its public Pages site, so it confirms no private repository. */
 const installed: Route = async (asked) => Response.json({ installed: (await pageOf(asked)) !== null });
 
-/** The page's own calls: refused from any other origin. */
+/** The page's own calls: refused from any other origin, and without the header no form, link or image can send. Every
+ * Pages site of an owner shares that origin, so this Worker does only the page's few calls (OWASP least privilege). */
 const fromThePage =
   (then: (asked: Asked, origin: string, body: Record<string, unknown>) => Promise<Response>): Route =>
   async (asked) => {
@@ -91,8 +96,13 @@ const fromThePage =
     if (asked.request.method === 'OPTIONS')
       return new Response(null, {
         status: 204,
-        headers: { ...cors(origin), 'access-control-allow-methods': 'POST', 'access-control-allow-headers': 'Content-Type' },
+        headers: {
+          ...cors(origin),
+          'access-control-allow-methods': 'GET, POST, PUT',
+          'access-control-allow-headers': 'Content-Type, X-Hands-On',
+        },
       });
+    if (asked.request.headers.get('x-hands-on') !== '1') return new Response('Not this page.', { status: 403 });
     return then(asked, origin, (await asked.request.json().catch(() => ({}))) as Record<string, unknown>);
   };
 
@@ -107,7 +117,17 @@ const token = fromThePage(async (asked, origin, { code, verifier }) => {
     headers: { accept: 'application/json', 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ client_id: env.CLIENT_ID, client_secret: env.CLIENT_SECRET, code, code_verifier: verifier }),
   });
-  const { access_token: user, error } = (await swapped.json().catch(() => ({}))) as { access_token?: string; error?: string };
+  const {
+    access_token: user,
+    error,
+    ...lasting
+  } = (await swapped.json().catch(() => ({}))) as {
+    access_token?: string;
+    error?: string;
+    refresh_token?: string;
+    expires_in?: number;
+    refresh_token_expires_in?: number;
+  };
   if (!user) return Response.json({ error: error ?? 'refused' }, { status: 401, headers: cors(origin) });
   // A sign-in someone else began could name their own copy; the token goes only to the copy's owner, and anyone else's
   // is revoked at once. GitHub's owner is the repository's admin: the account itself for a personal copy, the
@@ -115,16 +135,27 @@ const token = fromThePage(async (asked, origin, { code, verifier }) => {
   // the account named: whoever began it would learn who followed it.
   const copy = await github(asked, `/repos/${asked.repo}`, user);
   const { permissions } = (copy.ok ? await copy.json() : {}) as { permissions?: { admin?: boolean } };
-  if (permissions?.admin) return Response.json({ token: user }, { headers: cors(origin) });
+  if (permissions?.admin) {
+    const now = Date.now();
+    const keys = {
+      access: user,
+      accessExpires: now + (lasting.expires_in ?? 0) * 1000,
+      refresh: lasting.refresh_token ?? '',
+      refreshExpires: now + (lasting.refresh_token_expires_in ?? 0) * 1000,
+    };
+    const cookie = setCookie(asked.repo, await seal(keys, asked.repo, env.COOKIE_KEY), lasting.refresh_token_expires_in ?? 0);
+    return Response.json({ signedIn: true }, { headers: { ...cors(origin), 'set-cookie': cookie } });
+  }
   await revoke(asked, user);
   return Response.json({ error: 'not_owner' }, { status: 403, headers: cors(origin) });
 });
 
-/** Signing out: GitHub forgets the page's token. */
-const signOut = fromThePage(async (asked, origin, body) => {
-  if (typeof body.token !== 'string') return new Response('A token, please.', { status: 400, headers: cors(origin) });
-  await revoke(asked, body.token);
-  return new Response(null, { status: 204, headers: cors(origin) });
+/** Signing out: GitHub forgets the cookie's key, and the cookie goes, whatever GitHub answers. */
+const signOut = fromThePage(async (asked, origin) => {
+  const sealed = readCookie(asked.request, asked.repo);
+  const keys = sealed ? await open(sealed, asked.repo, asked.env.COOKIE_KEY) : null;
+  if (keys) await revoke(asked, keys.access).catch(() => undefined);
+  return new Response(null, { status: 204, headers: { ...cors(origin), 'set-cookie': clearCookie(asked.repo) } });
 });
 
 const ROUTES: Record<string, Route> = {

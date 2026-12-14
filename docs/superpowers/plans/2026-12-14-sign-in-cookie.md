@@ -67,7 +67,7 @@ The page's `game/sign-in.ts` and `game/store.ts` call the Worker with `credentia
 - [ ] **Step 3: Implement** with `crypto.subtle` (`importKey('raw', ..., 'AES-GCM')`, `encrypt` with
   `additionalData: new TextEncoder().encode(repo)`); `open` catches every failure and gives `null`.
 - [ ] **Step 4: Run** the same: PASS. Mutate one line (drop `additionalData` in `open`) and watch "moved" fail; restore.
-- [ ] **Step 5: Commit** `feat: the sign-in Worker seals its keys in a cookie (Refs #227)`.
+- [ ] **Step 5: Commit** `feat: the sign-in Worker seals its keys in a cookie (Refs shyden-labs/hands-on#227)`.
 
 ### Task 2: Credentialed CORS, the custom header, sign-in and sign-out by cookie
 
@@ -91,7 +91,7 @@ The page's `game/sign-in.ts` and `game/store.ts` call the Worker with `credentia
   token-in-body tests are replaced, not kept.
 - [ ] **Step 3: Implement.** `fromThePage` checks the header after the origin; `cors(origin)` adds credentials.
 - [ ] **Step 4: Run** unit, `npm run typecheck`, `npm run lint`: PASS.
-- [ ] **Step 5: Commit** `feat: the sign-in Worker signs in and out by cookie (Refs #227)`.
+- [ ] **Step 5: Commit** `feat: the sign-in Worker signs in and out by cookie (Refs shyden-labs/hands-on#227)`.
 
 ### Task 3: `/me`, `/file` and renewal
 
@@ -115,7 +115,7 @@ The page's `game/sign-in.ts` and `game/store.ts` call the Worker with `credentia
 - [ ] **Step 2: Run** unit: FAIL by name.
 - [ ] **Step 3: Implement.** `keysFor` opens the cookie, renews when `accessExpires - Date.now() < 60_000`.
 - [ ] **Step 4: Run** unit, typecheck, lint: PASS; mutate the 60 000 comparison and watch the renewal test fail; restore.
-- [ ] **Step 5: Commit** `feat: the sign-in Worker makes the page's GitHub calls and renews its key (Refs #227)`.
+- [ ] **Step 5: Commit** `feat: the sign-in Worker makes the page's GitHub calls and renews its key (Refs shyden-labs/hands-on#227)`.
 
 ### Task 4: The page calls the Worker
 
@@ -139,7 +139,7 @@ The page's `game/sign-in.ts` and `game/store.ts` call the Worker with `credentia
 - [ ] **Step 2: Run** unit: FAIL by name.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run** unit, typecheck, lint: PASS.
-- [ ] **Step 5: Commit** `feat: the page signs in through the Worker's cookie (Refs #227)`.
+- [ ] **Step 5: Commit** `feat: the page signs in through the Worker's cookie (Refs shyden-labs/hands-on#227)`.
 
 ### Task 5: The page wired up, journeys red on CI first
 
@@ -155,12 +155,12 @@ The page's `game/sign-in.ts` and `game/store.ts` call the Worker with `credentia
   as"; the sign-out journey asserts the Worker saw `/revoke` and every tab is signed out; the unreachable journey keeps its
   copy. Add one new journey only for renewal: `a key near its end is renewed once, and both tabs stay signed in`.
 - [ ] **Step 2: Commit the tests alone and push** the branch as a draft PR; read each changed journey failing by name in
-  the e2e job (`gh run view --log-failed`); note the run id on #227. The owner journey asserts the Worker stand-in received
+  the e2e job (`gh run view --log-failed`); note the run id on shyden-labs/hands-on#227. The owner journey asserts the Worker stand-in received
   the cookie on `/me`. That proves the browser kept a `Partitioned` cookie set by a fulfilled route. If the code is written and
   it still never arrives, stop and tell Shyden: no stand-in cookie jar (no fake fallback).
 - [ ] **Step 3: Implement** the page changes.
 - [ ] **Step 4: Run** unit, typecheck, lint, prettier locally; push; e2e green on CI.
-- [ ] **Step 5: Commit** `feat: the page keeps no GitHub key (Refs #227)`.
+- [ ] **Step 5: Commit** `feat: the page keeps no GitHub key (Refs shyden-labs/hands-on#227)`.
 
 ### Task 6: DEV, measured in every browser
 
@@ -169,9 +169,9 @@ The page's `game/sign-in.ts` and `game/store.ts` call the Worker with `credentia
 - [ ] **Step 2:** Merge the branch into `trial/dev-sign-in`, push; Shyden runs `try-dev-sign-in.sh`.
 - [ ] **Step 3: Measure on DEV** in Chrome, Firefox, Safari (Mac) and Safari (iPhone Simulator): no key readable from the page
   (devtools storage, `document.cookie`); two tabs; quit and reopen; GitHub not reached; sign out in every tab. Evidence on
-  #227.
+  shyden-labs/hands-on#227.
 - [ ] **Step 4: The refresh-token question:** before signing out, copy the cookie (devtools); sign out; replay the copy against
   `/me` with curl and the right `Origin` and header, its access key set expired by resealing with the DEV key locally. If it
   still renews, stop and ask Shyden (revoke the grant, or accept), per the spec.
-- [ ] **Step 5:** Mark the PR ready with its last push; merge on green; deploy DEV from `main`; close #227 only with every
+- [ ] **Step 5:** Mark the PR ready with its last push; merge on green; deploy DEV from `main`; close shyden-labs/hands-on#227 only with every
   measurement on it.
