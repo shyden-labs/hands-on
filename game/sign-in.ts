@@ -21,6 +21,7 @@ export async function startSignIn({
   keep,
   go,
   random = (bytes) => crypto.getRandomValues(bytes),
+  as,
 }: {
   clientId: string;
   worker: string;
@@ -48,6 +49,8 @@ export async function startSignIn({
     state,
     code_challenge: challenge,
     code_challenge_method: 'S256',
+    // GitHub's account chooser, suggesting this account (GitHub's authorize parameters login and prompt).
+    ...(as ? { login: as, prompt: 'select_account' } : {}),
   }).toString();
   go(to.href);
 }
@@ -94,8 +97,11 @@ export async function finishSignIn({
     body: JSON.stringify({ code, verifier: pending.verifier }),
   });
   const { token, error } = (await reply.json().catch((): unknown => ({}))) as { token?: string; error?: string };
-  if (error === 'not_owner')
-    throw new Error(`This GitHub account cannot change this page: it belongs to ${repo.slice(0, repo.indexOf('/'))}.`);
+  if (error === 'not_owner') {
+    // Only the owner is named, never the account that signed in (Shyden, 2026-12-14, "Don't name it").
+    const owner = repo.slice(0, repo.indexOf('/'));
+    throw Object.assign(new Error(`That GitHub account isn't ${owner}'s.`), { owner });
+  }
   if (!reply.ok || !token) throw new Error('GitHub did not sign you in. Press Sign in with GitHub again.');
   keep.setItem('hands-on-token', token);
   return token;
@@ -117,7 +123,14 @@ export async function signOut({ worker, repo, keep, ask }: { worker: string; rep
   }
 }
 
-/** Stub only (red first): who the token is signed in as. */
-export function signedInAs({ token, ask }: { token: string; ask: typeof fetch }): Promise<{ login: string; avatar: string } | null> {
-  return Promise.reject(new Error(`Not written yet: ${token.length} ${typeof ask}`));
+/** Who the token is signed in as, to show the owner (Shyden, 2026-12-14); nothing when GitHub cannot say. */
+export async function signedInAs({ token, ask }: { token: string; ask: typeof fetch }): Promise<{ login: string; avatar: string } | null> {
+  try {
+    const reply = await ask('https://api.github.com/user', { headers: { authorization: `Bearer ${token}` } });
+    if (!reply.ok) return null;
+    const { login, avatar_url: avatar } = (await reply.json()) as { login: string; avatar_url: string };
+    return { login, avatar };
+  } catch {
+    return null;
+  }
 }
