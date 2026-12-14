@@ -1303,6 +1303,38 @@
       .count + .more {
         margin-top: 10px;
       }
+      /* Sign in: an outlined pill with GitHub's mark, clear in light and dark (shyden-labs/hands-on#185). */
+      .who p {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px;
+        margin: 12px 0 0;
+      }
+      .who img {
+        border-radius: 50%;
+      }
+      .ghButton {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        min-height: 44px;
+        padding: 0 18px;
+        border: 2px solid var(--ink);
+        border-radius: 99px;
+        background: transparent;
+        color: var(--ink);
+        font: inherit;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      .ghButton:hover {
+        background: color-mix(in srgb, var(--ink) 10%, transparent);
+      }
+      .ghButton:focus-visible {
+        outline: 3px solid var(--accent);
+        outline-offset: 2px;
+      }
       .cta {
         display: inline-flex;
         align-items: center;
@@ -2117,6 +2149,30 @@
             <h1 tabindex="-1">__NAME__</h1>
             <p class="wearing" id="wearing" hidden></p>
             __ABOUT__
+            <!-- Signing in, by the name it unlocks (shyden-labs/hands-on#185). -->
+            <div class="who" id="who">
+              <p id="signAsk" hidden>
+                Is this your page?
+                <button type="button" class="ghButton" id="signIn">
+                  <svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" focusable="false">
+                    <path
+                      fill="currentColor"
+                      d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8Z"
+                    /></svg
+                  >Sign in with GitHub
+                </button>
+              </p>
+              <p id="whoIs" hidden>
+                <img alt="" width="28" height="28" hidden />
+                <span>Signed in as <b id="whoName"></b></span>
+                <button type="button" class="linkish" id="signOut">Sign out</button>
+              </p>
+              <p id="wrongAcct" hidden>
+                <span id="wrongSaid"></span>
+                <button type="button" class="ghButton" id="signAs"></button>
+              </p>
+              <output id="signSaid" class="said" aria-live="polite"></output>
+            </div>
           </div>
           <div class="edit" id="edit" hidden>
             <output id="said" class="said"></output>
@@ -2285,10 +2341,6 @@
     </dialog>
     <footer class="band">
       <p>Made with care by <a href="https://shyden.co.uk">Shyden Labs</a>. Last updated <span id="updated"></span>.</p>
-      <p class="signing">
-        <a id="signIn" href="#" hidden>Sign in with GitHub</a><button type="button" id="signOut" class="linkish" hidden>Sign out</button>
-      </p>
-      <output id="signSaid" class="said" aria-live="polite"></output>
     </footer>
     <script type="module">
       {
@@ -3405,8 +3457,8 @@
           badges();
           $('edit').hidden = true;
           $('open').hidden = true;
-          $('signOut').hidden = true;
-          $('signIn').hidden = false;
+          $('whoIs').hidden = true;
+          $('signAsk').hidden = false;
           signSaid(why);
         };
         /** A save GitHub refused: the token has expired or been revoked, so the owner signs in again. */
@@ -3421,6 +3473,11 @@
           } catch {}
           if (!D.repo) return compareHere();
           const canSignIn = Boolean(D.signIn.clientId);
+          const go = (as) =>
+            startSignIn({ ...leaving, clientId: D.signIn.clientId, as, go: (url) => location.assign(url) }).catch((err) =>
+              signSaid(err.message),
+            );
+          let wrong = false;
           try {
             if (canSignIn)
               await finishSignIn({
@@ -3429,7 +3486,14 @@
                 clean: (url) => history.replaceState(history.state, '', url),
               });
           } catch (e) {
-            signSaid(e.message);
+            // Another account: say so, naming only the owner, and offer the owner's account (shyden-labs/hands-on#185).
+            if (e.owner) {
+              wrong = true;
+              $('wrongSaid').textContent = e.message;
+              $('signAs').textContent = `Sign in as ${e.owner}`;
+              $('signAs').onclick = () => go(e.owner);
+              $('wrongAcct').hidden = false;
+            } else signSaid(e.message);
           }
           try {
             useToken(tabStore().getItem('hands-on-token'));
@@ -3437,19 +3501,23 @@
           } catch (e) {
             if (e.refused) await asSignedOut('GitHub signed you out. Sign in again to save.');
           }
-          $('signIn').hidden = !canSignIn || Boolean(store);
-          $('signIn').onclick = (e) => {
-            e.preventDefault();
-            startSignIn({ ...leaving, clientId: D.signIn.clientId, go: (url) => location.assign(url) }).catch((err) =>
-              signSaid(err.message),
-            );
-          };
+          $('signAsk').hidden = !canSignIn || Boolean(store) || wrong;
+          $('signIn').onclick = () => go();
           if (!store) {
             compareHere();
             await asVisitor();
             return;
           }
-          $('signOut').hidden = false;
+          // Who the owner is signed in as, with their GitHub picture (shyden-labs/hands-on#185).
+          $('whoName').textContent = D.repo.slice(0, D.repo.indexOf('/'));
+          $('whoIs').hidden = false;
+          signedInAs({ token: tabStore().getItem('hands-on-token') ?? '', ask: (url, o) => fetch(url, o) }).then((me) => {
+            if (!me) return;
+            $('whoName').textContent = me.login;
+            const face = $('whoIs').querySelector('img');
+            face.src = me.avatar;
+            face.hidden = false;
+          });
           $('signOut').onclick = () => asSignedOut('Signed out.');
           wear = (id) => store.save('badge.txt', btoa(id)).catch(refused);
           badges();
