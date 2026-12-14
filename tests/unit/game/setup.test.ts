@@ -701,3 +701,20 @@ describe('opening an address in the browser', () => {
     expect(opener(platform, 'https://x.test')).toEqual(command);
   });
 });
+
+// A step that fails stops the wizard with its own message, never a stack trace (shyden-labs/hands-on#23).
+describe('a step of the setup that fails', () => {
+  it('at its first call: says why and stops, instead of throwing', async () => {
+    const why = '`git remote get-url origin` did not finish within 3 seconds, so it was stopped.';
+    const { done, said } = copy({ fails: { 'git remote get-url origin': why } });
+    await expect(done).resolves.toBe(false);
+    expect(said.at(-1)).toBe(why);
+  });
+  it('at a step of its own: names the step and the reason, with one full stop between them', async () => {
+    const { done, said } = copy({ fails: { 'gh repo view': '`gh repo view` did not finish within 3 seconds, so it was stopped.' } });
+    await expect(done).resolves.toBe(false);
+    expect(said.at(-1)).toBe(
+      'Saving the update token did not work: `gh repo view` did not finish within 3 seconds, so it was stopped. Put that right, then run this again.',
+    );
+  });
+});
