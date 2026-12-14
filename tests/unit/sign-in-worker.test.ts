@@ -265,3 +265,23 @@ describe('preflight and the rest', () => {
     }
   });
 });
+
+// Cloudflare's fetch refuses to run as another object's method ("Illegal invocation"): the token swap crashed on the
+// real Worker with error 1101, which the page saw as "Failed to fetch" (measured 2026-12-14, shyden-labs/hands-on#185).
+describe('calling fetch as Cloudflare requires', () => {
+  /** The stand-in, but refusing any `this`, as the Workers runtime's fetch does. */
+  const strict = (ask: ReturnType<typeof gitHub>['ask']) =>
+    function (this: unknown, input: RequestInfo | URL, init?: RequestInit) {
+      if (this !== undefined) throw new TypeError('Illegal invocation: function called with incorrect `this` reference.');
+      return ask(input, init);
+    };
+  it.each([
+    ['the token swap', () => post(`/token?repo=${REPO}`, { code: 'c1', verifier: 'v1' }), 200],
+    ['signing out', () => post(`/revoke?repo=${REPO}`, { token: 'ghu_user' }), 204],
+    ['the callback', () => callback(`s1.${REPO}`), 302],
+    ['the installed question', () => at(`/installed?repo=${REPO}`), 200],
+  ])('works for %s', async (_, request, status) => {
+    const answer = await handle(request(), ENV, strict(gitHub().ask));
+    expect(answer.status).toBe(status);
+  });
+});
