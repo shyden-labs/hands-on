@@ -33,6 +33,7 @@ function gitHub(over: Record<string, () => Response> = {}) {
     'DELETE https://api.github.com/applications/Iv1.app/token': () => new Response(null, { status: 204 }),
     [`GET https://api.github.com/repos/${REPO}`]: () => Response.json({ permissions: { admin: true, push: true } }),
     'GET https://api.github.com/user': () => Response.json({ login: 'ShydenMcM' }),
+    [`PUT https://api.github.com/repos/${REPO}/contents/photo.jpg`]: () => Response.json({}, { status: 201 }),
     ...over,
   };
   const ask = async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -417,7 +418,7 @@ describe('/file', () => {
   });
 
   it('says so when nothing has been published yet', async () => {
-    const { ask } = gitHub();
+    const { ask } = gitHub({ [`PUT ${FILE}`]: () => Response.json({ message: 'Not Found' }, { status: 404 }) });
     const answer = await handle(call('PUT', `/file?repo=${REPO}&name=photo.jpg`, await signedIn(), { content: 'aGk=' }), ENV, ask);
     expect(answer.status).toBe(404);
     expect(await answer.json()).toEqual({ error: 'nothing has been published yet.' });

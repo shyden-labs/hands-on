@@ -4,7 +4,7 @@
 // GitHub gives for that copy's Pages site. It keeps nothing: no storage, and no code or token is logged. The owner's keys
 // go back sealed in a locked cookie only this Worker can read (shyden-labs/hands-on#227, RFC 10017's Backend for Frontend).
 import { importPKCS8, SignJWT } from 'jose';
-import { clearCookie, open, readCookie, seal, setCookie } from './cookie.ts';
+import { clearCookie, open, readCookie, seal, setCookie, type Keys } from './cookie.ts';
 
 export interface Env {
   /** The GitHub App's client id and id: public, in wrangler.jsonc. */
@@ -106,28 +106,44 @@ const fromThePage =
     return then(asked, origin, (await asked.request.json().catch(() => ({}))) as Record<string, unknown>);
   };
 
+/** What GitHub answers a swap of a code, or of a refresh token, for the owner's keys. */
+interface Swapped {
+  access_token?: string;
+  error?: string;
+  refresh_token?: string;
+  expires_in?: number;
+  refresh_token_expires_in?: number;
+}
+
+/** Asks GitHub for the owner's keys, adding the app's secret. Called on its own, never as asked.ask(): Cloudflare's
+ * fetch refuses another `this` (shyden-labs/hands-on#185). */
+function swap({ env, ask }: Asked, grant: Record<string, string>): Promise<Response> {
+  return ask('https://github.com/login/oauth/access_token', {
+    method: 'POST',
+    headers: { accept: 'application/json', 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ client_id: env.CLIENT_ID, client_secret: env.CLIENT_SECRET, ...grant }),
+  });
+}
+
+/** The keys GitHub gave, sealed into the cookie that holds them until the refresh token runs out. */
+async function cookieFor(asked: Asked, swapped: Swapped & { access_token: string }): Promise<{ keys: Keys; cookie: string }> {
+  const now = Date.now();
+  const keys: Keys = {
+    access: swapped.access_token,
+    accessExpires: now + (swapped.expires_in ?? 0) * 1000,
+    refresh: swapped.refresh_token ?? '',
+    refreshExpires: now + (swapped.refresh_token_expires_in ?? 0) * 1000,
+  };
+  const sealed = await seal(keys, asked.repo, asked.env.COOKIE_KEY);
+  return { keys, cookie: setCookie(asked.repo, sealed, swapped.refresh_token_expires_in ?? 0) };
+}
+
 /** Swaps the code and verifier for a token, given only to a user who can write to the copy. */
 const token = fromThePage(async (asked, origin, { code, verifier }) => {
   if (typeof code !== 'string' || typeof verifier !== 'string')
     return new Response('A code and a verifier, please.', { status: 400, headers: cors(origin) });
-  // Called on its own, never as asked.ask(): Cloudflare's fetch refuses another `this` (shyden-labs/hands-on#185).
-  const { env, ask } = asked;
-  const swapped = await ask('https://github.com/login/oauth/access_token', {
-    method: 'POST',
-    headers: { accept: 'application/json', 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ client_id: env.CLIENT_ID, client_secret: env.CLIENT_SECRET, code, code_verifier: verifier }),
-  });
-  const {
-    access_token: user,
-    error,
-    ...lasting
-  } = (await swapped.json().catch(() => ({}))) as {
-    access_token?: string;
-    error?: string;
-    refresh_token?: string;
-    expires_in?: number;
-    refresh_token_expires_in?: number;
-  };
+  const swapped = (await (await swap(asked, { code, code_verifier: verifier })).json().catch(() => ({}))) as Swapped;
+  const { access_token: user, error } = swapped;
   if (!user) return Response.json({ error: error ?? 'refused' }, { status: 401, headers: cors(origin) });
   // A sign-in someone else began could name their own copy; the token goes only to the copy's owner, and anyone else's
   // is revoked at once. GitHub's owner is the repository's admin: the account itself for a personal copy, the
@@ -136,14 +152,7 @@ const token = fromThePage(async (asked, origin, { code, verifier }) => {
   const copy = await github(asked, `/repos/${asked.repo}`, user);
   const { permissions } = (copy.ok ? await copy.json() : {}) as { permissions?: { admin?: boolean } };
   if (permissions?.admin) {
-    const now = Date.now();
-    const keys = {
-      access: user,
-      accessExpires: now + (lasting.expires_in ?? 0) * 1000,
-      refresh: lasting.refresh_token ?? '',
-      refreshExpires: now + (lasting.refresh_token_expires_in ?? 0) * 1000,
-    };
-    const cookie = setCookie(asked.repo, await seal(keys, asked.repo, env.COOKIE_KEY), lasting.refresh_token_expires_in ?? 0);
+    const { cookie } = await cookieFor(asked, { ...swapped, access_token: user });
     return Response.json({ signedIn: true }, { headers: { ...cors(origin), 'set-cookie': cookie } });
   }
   await revoke(asked, user);
@@ -158,6 +167,103 @@ const signOut = fromThePage(async (asked, origin) => {
   return new Response(null, { status: 204, headers: { ...cors(origin), 'set-cookie': clearCookie(asked.repo) } });
 });
 
+/** GitHub could not be reached: the page keeps its sign-in and says so. */
+class Unreachable extends Error {}
+async function reach(asking: () => Promise<Response>): Promise<Response> {
+  try {
+    return await asking();
+  } catch {
+    throw new Unreachable();
+  }
+}
+
+/** Renewed this long before GitHub would refuse the key (GitHub: "Refreshing user access tokens"). */
+const RENEW_BEFORE = 60_000;
+
+/** The cookie's keys, renewed first when the access key is nearly done; signed out when there are none to use. */
+async function keysFor(asked: Asked): Promise<{ keys: Keys; cookie?: string } | 'signed_out'> {
+  const sealed = readCookie(asked.request, asked.repo);
+  const keys = sealed ? await open(sealed, asked.repo, asked.env.COOKIE_KEY) : null;
+  if (!keys) return 'signed_out';
+  const now = Date.now();
+  if (keys.accessExpires - now >= RENEW_BEFORE) return { keys };
+  if (keys.refreshExpires <= now) return 'signed_out';
+  const answer = await reach(() => swap(asked, { grant_type: 'refresh_token', refresh_token: keys.refresh }));
+  if (!answer.ok) throw new Unreachable();
+  const swapped = (await answer.json().catch(() => ({}))) as Swapped;
+  if (!swapped.access_token) return 'signed_out';
+  return cookieFor(asked, { ...swapped, access_token: swapped.access_token });
+}
+
+const failed = (origin: string, error: string, status: number, more: Record<string, string> = {}) =>
+  Response.json({ error }, { status, headers: { ...cors(origin), ...more } });
+
+/** The page's calls made with the owner's key: signed out clears the cookie, a renewed key goes back sealed. */
+const withKey = (then: (asked: Asked, key: string, origin: string, body: Record<string, unknown>) => Promise<Response>): Route =>
+  fromThePage(async (asked, origin, body) => {
+    const signedOut = () => failed(origin, 'signed_out', 401, { 'set-cookie': clearCookie(asked.repo) });
+    try {
+      const found = await keysFor(asked);
+      if (found === 'signed_out') return signedOut();
+      const answer = await then(asked, found.keys.access, origin, body);
+      if (answer.status === 401) return signedOut();
+      if (found.cookie) answer.headers.append('set-cookie', found.cookie);
+      return answer;
+    } catch (error) {
+      if (error instanceof Unreachable) return failed(origin, 'unreachable', 502);
+      throw error;
+    }
+  });
+
+/** Who the cookie signs in as, and that the account still owns the copy: asked of GitHub on every load. */
+const me = withKey(async (asked, key, origin) => {
+  const [user, copy] = await Promise.all([
+    reach(() => github(asked, '/user', key)),
+    reach(() => github(asked, `/repos/${asked.repo}`, key)),
+  ]);
+  if (user.status === 401 || copy.status === 401) return failed(origin, 'signed_out', 401);
+  if (!user.ok) throw new Unreachable();
+  const { login, avatar_url } = (await user.json()) as { login: string; avatar_url: string };
+  const { permissions } = (copy.ok ? await copy.json() : {}) as { permissions?: { admin?: boolean } };
+  if (!permissions?.admin) return failed(origin, 'signed_out', 401);
+  return Response.json({ login, avatar_url, admin: true }, { headers: cors(origin) });
+});
+
+/** The only files the page keeps, on the copy's results branch: nothing else is this Worker's to touch. */
+const FILES = new Set(['photo.jpg', 'badge.txt', 'seen.json']);
+
+/** Reads or saves one of the page's files with the owner's key. */
+const fileWith = withKey(async (asked, key, origin, body) => {
+  const name = asked.url.searchParams.get('name') ?? '';
+  const at = `/repos/${asked.repo}/contents/${name}`;
+  const found = await reach(() => github(asked, `${at}?ref=results`, key));
+  if (found.status === 401 || found.status === 403) return failed(origin, 'signed_out', 401);
+  if (found.status !== 404 && !found.ok) return failed(origin, `GitHub answered ${found.status}.`, 502);
+  const there = found.ok ? ((await found.json()) as { sha: string; content: string }) : undefined;
+  if (asked.request.method === 'GET')
+    return there
+      ? Response.json({ content: there.content.replaceAll('\n', '') }, { headers: cors(origin) })
+      : new Response(null, { status: 404, headers: cors(origin) });
+  if (typeof body.content !== 'string') return failed(origin, 'A content, please.', 400);
+  const saved = await reach(() =>
+    github(asked, at, key, {
+      method: 'PUT',
+      body: JSON.stringify({
+        message: `Save ${name} from the page`,
+        content: body.content,
+        branch: 'results',
+        ...(there && { sha: there.sha }),
+      }),
+    }),
+  );
+  if (saved.status === 404) return failed(origin, 'nothing has been published yet.', 404);
+  if (saved.status === 401 || saved.status === 403) return failed(origin, 'signed_out', 401);
+  if (!saved.ok) return failed(origin, `GitHub answered ${saved.status}.`, 502);
+  return new Response(null, { status: 204, headers: cors(origin) });
+});
+const file: Route = async (asked) =>
+  FILES.has(asked.url.searchParams.get('name') ?? '') ? fileWith(asked) : new Response('Not one of the page’s files.', { status: 400 });
+
 const ROUTES: Record<string, Route> = {
   'GET /callback': callback,
   'GET /installed': installed,
@@ -165,6 +271,11 @@ const ROUTES: Record<string, Route> = {
   'OPTIONS /token': token,
   'POST /revoke': signOut,
   'OPTIONS /revoke': signOut,
+  'GET /me': me,
+  'OPTIONS /me': me,
+  'GET /file': file,
+  'PUT /file': file,
+  'OPTIONS /file': file,
 };
 
 export async function handle(request: Request, env: Env, ask: typeof fetch = fetch): Promise<Response> {
