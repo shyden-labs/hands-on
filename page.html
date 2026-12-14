@@ -3505,17 +3505,8 @@
               $('wrongAcct').hidden = false;
             } else signSaid(e.message);
           }
-          // Every load asks GitHub whether the kept sign-in is still the owner's; until it says yes, no controls show
-          // (shyden-labs/hands-on#185: a reload never trusts what the tab remembers).
-          let me = null;
           try {
-            const kept = tabStore().getItem('hands-on-token') ?? '';
-            me = await signedInAs({ token: kept, repo: D.repo, ask: (url, o) => fetch(url, { ...o, cache: 'no-store' }) });
-            if (kept && !me) {
-              tabStore().removeItem('hands-on-token');
-              signSaid('Your GitHub sign-in has ended. Sign in again to make changes.');
-            }
-            useToken(me ? kept : '');
+            useToken(tabStore().getItem('hands-on-token'));
             if (store) await asOwner();
           } catch (e) {
             if (e.refused) await asSignedOut('GitHub signed you out. Sign in again to save.');
@@ -3528,11 +3519,15 @@
             return;
           }
           // Who the owner is signed in as, with their GitHub picture (shyden-labs/hands-on#185).
-          $('whoName').textContent = me.login;
-          const face = $('whoIs').querySelector('img');
-          face.src = me.avatar;
-          face.hidden = false;
+          $('whoName').textContent = D.repo.slice(0, D.repo.indexOf('/'));
           $('whoIs').hidden = false;
+          signedInAs({ token: tabStore().getItem('hands-on-token') ?? '', ask: (url, o) => fetch(url, o) }).then((me) => {
+            if (!me) return;
+            $('whoName').textContent = me.login;
+            const face = $('whoIs').querySelector('img');
+            face.src = me.avatar;
+            face.hidden = false;
+          });
           $('signOut').onclick = () => asSignedOut('Signed out.');
           wear = (id) => store.save('badge.txt', btoa(id)).catch(refused);
           badges();
