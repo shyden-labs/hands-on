@@ -123,20 +123,30 @@ export async function signOut({ worker, repo, keep, ask }: { worker: string; rep
   }
 }
 
-/** Who the token is signed in as, to show the owner (Shyden, 2026-12-14); nothing when GitHub cannot say. */
+/**
+ * Who the kept token is signed in as, asked of GitHub on every load (Shyden, 2026-12-14: "refresh means refresh"):
+ * the account's name and picture, only while GitHub still takes the token and the account still owns the copy (its
+ * admin, as the Worker requires); nothing otherwise, so the page shows no controls it cannot use.
+ */
 export async function signedInAs({
   token,
+  repo,
   ask,
 }: {
   token: string;
   repo: string;
   ask: typeof fetch;
 }): Promise<{ login: string; avatar: string } | null> {
+  if (!token) return null;
+  const headers = { authorization: `Bearer ${token}` };
   try {
-    const reply = await ask('https://api.github.com/user', { headers: { authorization: `Bearer ${token}` } });
-    if (!reply.ok) return null;
-    const { login, avatar_url: avatar } = (await reply.json()) as { login: string; avatar_url: string };
-    return { login, avatar };
+    const user = await ask('https://api.github.com/user', { headers });
+    if (!user.ok) return null;
+    const { login, avatar_url: avatar } = (await user.json()) as { login: string; avatar_url: string };
+    const copy = await ask(`https://api.github.com/repos/${repo}`, { headers });
+    if (!copy.ok) return null;
+    const { permissions } = (await copy.json()) as { permissions?: { admin?: boolean } };
+    return permissions?.admin ? { login, avatar } : null;
   } catch {
     return null;
   }
