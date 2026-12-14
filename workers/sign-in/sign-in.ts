@@ -100,8 +100,9 @@ const fromThePage =
 const token = fromThePage(async (asked, origin, { code, verifier }) => {
   if (typeof code !== 'string' || typeof verifier !== 'string')
     return new Response('A code and a verifier, please.', { status: 400, headers: cors(origin) });
-  const { env } = asked;
-  const swapped = await asked.ask('https://github.com/login/oauth/access_token', {
+  // Called on its own, never as asked.ask(): Cloudflare's fetch refuses another `this` (shyden-labs/hands-on#185).
+  const { env, ask } = asked;
+  const swapped = await ask('https://github.com/login/oauth/access_token', {
     method: 'POST',
     headers: { accept: 'application/json', 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ client_id: env.CLIENT_ID, client_secret: env.CLIENT_SECRET, code, code_verifier: verifier }),
