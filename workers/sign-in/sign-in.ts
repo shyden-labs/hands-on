@@ -48,6 +48,9 @@ async function installation(asked: Asked): Promise<{ id: number; jwt: string } |
   return found.ok ? { id: ((await found.json()) as { id: number }).id, jwt } : null;
 }
 
+/** Stub for the red tests (shyden-labs/hands-on#230). */
+export function forgetPages(): void {}
+
 /** The copy's Pages address, which GitHub gives only to someone allowed to read the repository. */
 async function pageOf(asked: Asked): Promise<URL | null> {
   const app = await installation(asked);
