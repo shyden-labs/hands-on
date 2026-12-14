@@ -8,7 +8,12 @@
  * App's, public by design, and app its address name (github.com/apps/<app>); both are empty until that app exists, and
  * then a page shows no Sign in link and the setup leaves out its install step.
  */
-export const SIGN_IN = { worker: 'https://sign-in.hands-on.shyden.co.uk', clientId: '', app: '' };
+// TRIAL ONLY, never merged (shyden-labs/hands-on#185): the DEV Worker and DEV app, for Shyden's trial copy.
+export const SIGN_IN = {
+  worker: 'https://hands-on-sign-in-dev.shyden-labs-dev.workers.dev',
+  clientId: 'Iv23liPiMF5Xwn2YEkfk',
+  app: 'shyden-labs-hands-on-dev',
+};
 
 /** sessionStorage, or a stand-in for it: the token is kept for the tab only. */
 export type Keep = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
