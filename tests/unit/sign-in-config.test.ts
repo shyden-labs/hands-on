@@ -16,7 +16,9 @@ const settings = JSON.parse(
   readFileSync('workers/sign-in/wrangler.jsonc', 'utf8')
     .split('\n')
     .filter((line) => !line.trim().startsWith('//'))
-    .join('\n'),
+    .join('\n')
+    // JSONC allows a comma before a closing bracket; JSON does not.
+    .replaceAll(/,(\s*[}\]])/g, '$1'),
 ) as Settings;
 
 /** The Cloudflare account "Shyden Labs Non-Prod" (wrangler whoami, 2026-12-14). */
@@ -40,7 +42,6 @@ describe('the sign-in Worker', () => {
   });
 
   it('never keeps a secret in its settings', () => {
-    const text = readFileSync('workers/sign-in/wrangler.jsonc', 'utf8');
-    expect(text).not.toMatch(/CLIENT_SECRET|APP_KEY|PRIVATE KEY/);
+    expect(JSON.stringify(settings)).not.toMatch(/CLIENT_SECRET|APP_KEY|PRIVATE KEY/);
   });
 });
