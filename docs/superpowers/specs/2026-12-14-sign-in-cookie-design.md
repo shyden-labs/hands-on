@@ -111,11 +111,13 @@ every call, the lock, the marker, the old-key removal. End-to-end on CI against 
 Then measured by hand on DEV in Chrome, Firefox, Safari (Mac) and Safari (iPhone): key unreadable from the page (devtools and
 `document.cookie`), two tabs, quit and reopen, sign out in every tab, GitHub not reached.
 
-## Measured first, on DEV, before any code
+## Measured on DEV, with Sign out
 
-- Does "Delete an app token" on the access key also end its refresh token? If it does not, a copied cookie could renew after
-  Sign out, and the choice (revoke the whole grant, which signs the owner out of every copy and device, or accept it) goes to
-  Shyden by question before the plan is written.
+- Does "Delete an app token" on the access key also end its refresh token? GitHub's docs do not say (REST "Delete an app
+  token"; "Refreshing user access tokens" says only that a used refresh token stops working). Shyden, by question, 2026-12-14:
+  measure it on DEV once the Worker is there: copy the cookie, sign out, then try the copy. If the copy still renews, the
+  choice (revoke the whole grant, which signs the owner out of every copy and device, or accept it) goes to Shyden by
+  question before sign-out is finished.
 
 ## Left to the builder
 
