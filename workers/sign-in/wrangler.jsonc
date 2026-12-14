@@ -1,0 +1,18 @@
+// The sign-in Worker's Wrangler settings (shyden-labs/hands-on#185; docs/sign-in-app.md). Each environment has its own
+// Cloudflare account and its own GitHub App, so DEV can never reach PROD. The app's client secret and private key are
+// Wrangler secrets (CLIENT_SECRET, APP_KEY), never written here. Only whole-line comments: a test reads this file.
+{
+  "name": "hands-on-sign-in",
+  "main": "sign-in.ts",
+  "compatibility_date": "2026-12-01",
+  "env": {
+    // DEV: the "Shyden Labs Non-Prod" account and the "Shyden Labs Hands-On (dev)" app, at its workers.dev address
+    // until its own address (dev-sign-in.hands-on.shyden.co.uk, behind Access) is routed to it.
+    "dev": {
+      "account_id": "ed8dcf3e1ce9159757f7492bc2d4930d",
+      "workers_dev": true,
+      "preview_urls": false,
+      "vars": { "CLIENT_ID": "Iv23liPiMF5Xwn2YEkfk", "APP_ID": "6202930" },
+    },
+  },
+}

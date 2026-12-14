@@ -38,9 +38,10 @@ never published.
 
 ## Your picture and badge
 
-Open your page with `#edit` at the end of its address to change your picture or the badge you wear. The first save asks
-for a [GitHub key](https://github.com/settings/personal-access-tokens/new?name=hands-on&contents=write): give it your
-`hands-on` repository only, with Contents set to read and write. Your browser keeps it, and the change shows at once.
+To change your picture or the badge you wear, press **Sign in with GitHub** under your name on your page. GitHub asks
+once to allow the Shyden Labs Hands-On app; then the page shows that you are signed in, and the controls appear. Only
+the account that owns your copy can sign in to change it: with another account, the page says so and offers to sign
+in as you. You stay signed in for that browser tab, and Sign out ends it.
 
 ## Languages
 

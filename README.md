@@ -28,7 +28,7 @@ The page above is a real, live player: Shyden.
 | `game/setup.ts`, `setup.mjs` | Makes a fresh copy belong to its new owner. |
 | `game/update.ts`, `update.mjs` | Updates a copy to the newest version. |
 | `game/follow.ts`, `follow.mjs`, `.github/workflows/follow-releases.yml` | Brings each new release to a copy by itself. |
-| `game/store.ts` | Saves the picture and badge from the page, with the owner's GitHub key. |
+| `game/store.ts` | Saves the picture and badge from the page, with the owner's GitHub sign-in. |
 | `game/publish.ts` | Sends results to the `results` branch and has the page rebuilt. |
 | `page.html` | The progress page's template. |
 
@@ -73,9 +73,10 @@ Or, by hand:
 
 The copy starts from nothing: no results, medals or pictures come with it.
 
-To change the picture or the badge worn, open the page with `#edit` at the end of its address. The first save asks for a
-[GitHub key](https://github.com/settings/personal-access-tokens/new?name=hands-on&contents=write): give it this repository
-only, with Contents set to read and write. The browser keeps it, and the change shows at once.
+To change the picture or the badge worn, press **Sign in with GitHub** under the name on the page. Only the copy's owner
+is let in: GitHub asks once to allow the Shyden Labs Hands-On app, then the page shows who is signed in, with the
+controls. Signed in with another account, the page says so and offers to sign in as the owner. The sign-in lasts for
+the browser tab, and Sign out ends it.
 
 New versions arrive by themselves: once a day the copy looks for a newer approved release and opens a pull request
 for it, which merges itself once the copy's checks pass. The setup makes the token that needs (one repository;

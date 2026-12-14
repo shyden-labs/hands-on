@@ -10,7 +10,7 @@ import { ACHIEVEMENTS, LANGUAGES, TOPICS } from './list.ts';
 import { ART, artOf } from './medals.ts';
 import { pick } from './pick.ts';
 import { reportLink } from './report.ts';
-import { finishSignIn, SIGN_IN, signOut, startSignIn } from './sign-in.ts';
+import { finishSignIn, SIGN_IN, signedInAs, signOut, startSignIn } from './sign-in.ts';
 import { pageStore } from './store.ts';
 import type { Entry, Grade, Scored } from './types.ts';
 
@@ -175,7 +175,9 @@ export function record(to: {
     .replace('__ABOUT__', () => (line ? `<p class="lead">${safe(line)}</p>` : ''))
     .replace('__DATA__', () => data)
     .replace('/* __STREAK__ */', () =>
-      [streakOf, heldUntilChecked, addResult, dayDetail, pageStore, reportLink, startSignIn, finishSignIn, signOut].map(String).join('\n'),
+      [streakOf, heldUntilChecked, addResult, dayDetail, pageStore, reportLink, startSignIn, finishSignIn, signOut, signedInAs]
+        .map(String)
+        .join('\n'),
     )
     .replace('__PHOTO__', () => photo)
     // Last, so nothing in the rules is taken for a placeholder: the text to paste is SKILL.md itself (shyden-labs/hands-on#28).

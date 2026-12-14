@@ -100,19 +100,22 @@ const fromThePage =
 const token = fromThePage(async (asked, origin, { code, verifier }) => {
   if (typeof code !== 'string' || typeof verifier !== 'string')
     return new Response('A code and a verifier, please.', { status: 400, headers: cors(origin) });
-  const { env } = asked;
-  const swapped = await asked.ask('https://github.com/login/oauth/access_token', {
+  // Called on its own, never as asked.ask(): Cloudflare's fetch refuses another `this` (shyden-labs/hands-on#185).
+  const { env, ask } = asked;
+  const swapped = await ask('https://github.com/login/oauth/access_token', {
     method: 'POST',
     headers: { accept: 'application/json', 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ client_id: env.CLIENT_ID, client_secret: env.CLIENT_SECRET, code, code_verifier: verifier }),
   });
   const { access_token: user, error } = (await swapped.json().catch(() => ({}))) as { access_token?: string; error?: string };
   if (!user) return Response.json({ error: error ?? 'refused' }, { status: 401, headers: cors(origin) });
-  // A sign-in someone else began could name their own copy; the token goes only to a user who can write to the copy
-  // named, and anyone else's is revoked at once. Nor is the account named: whoever began it would learn who followed it.
+  // A sign-in someone else began could name their own copy; the token goes only to the copy's owner, and anyone else's
+  // is revoked at once. GitHub's owner is the repository's admin: the account itself for a personal copy, the
+  // organisation's owners for an organisation's; a collaborator who can only push is not (Shyden, 2026-12-14). Nor is
+  // the account named: whoever began it would learn who followed it.
   const copy = await github(asked, `/repos/${asked.repo}`, user);
-  const { permissions } = (copy.ok ? await copy.json() : {}) as { permissions?: { push?: boolean } };
-  if (permissions?.push) return Response.json({ token: user }, { headers: cors(origin) });
+  const { permissions } = (copy.ok ? await copy.json() : {}) as { permissions?: { admin?: boolean } };
+  if (permissions?.admin) return Response.json({ token: user }, { headers: cors(origin) });
   await revoke(asked, user);
   return Response.json({ error: 'not_owner' }, { status: 403, headers: cors(origin) });
 });
