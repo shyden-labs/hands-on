@@ -23,6 +23,8 @@ interface GitHub {
   asked: URLSearchParams[];
   /** Whether GitHub still takes the token the owner signed in with: false once it expires or is revoked. */
   accepts: boolean;
+  /** How many times the page asked GitHub who is signed in. */
+  whoAsks: number;
   refuseSaves: boolean;
   challenge: string;
   saved: string[];
@@ -71,6 +73,7 @@ async function standIn(player: Page, over: Partial<GitHub> = {}): Promise<GitHub
     login: 'shyden-labs',
     asked: [],
     accepts: true,
+    whoAsks: 0,
     refuseSaves: false,
     challenge: '',
     saved: [],
@@ -136,6 +139,7 @@ async function standIn(player: Page, over: Partial<GitHub> = {}): Promise<GitHub
       });
     if (asked.method() === 'OPTIONS') return reply(204, {});
     // Who the owner is signed in as, which the page shows (Shyden, 2026-12-14).
+    if (asked.method() === 'GET' && pathname === '/user') github.whoAsks++;
     if (asked.method() === 'GET' && !github.accepts) return reply(401, { message: 'Bad credentials' });
     if (asked.method() === 'GET' && pathname === '/user')
       return reply(200, { login: github.login, avatar_url: 'https://avatars.test/u/1' });
@@ -312,10 +316,11 @@ test('a reload asks GitHub again: still signed in while GitHub takes the token, 
   const github = await standIn(player);
   await signIn(player).click();
   await expect(signOut(player)).toBeVisible();
-  const asks = () => player.evaluate(() => performance.getEntriesByType('resource').filter((e) => e.name.endsWith('/user')).length);
+  // Requests the test answers itself are not in the page's performance timeline, so GitHub's stand-in counts them.
+  const before = github.whoAsks;
 
   await player.reload();
-  await expect.poll(asks, 'the reload asked GitHub who is signed in').toBeGreaterThan(0);
+  await expect.poll(() => github.whoAsks, 'the reload asked GitHub who is signed in').toBeGreaterThan(before);
   await expect(signOut(player)).toBeVisible();
   await expect(change(player)).toBeVisible();
 
