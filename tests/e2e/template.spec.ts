@@ -72,9 +72,11 @@ test('one button, "Get started", to the install: solid accent, readable in light
         expect(link.searchParams.get('version')).toBe('v0.5.0');
         expect(link.searchParams.get('system-version'), 'the system').toBeTruthy();
         expect(link.searchParams.get('browser'), 'the browser').toMatch(/ \d/);
-        // The version the page runs, beside the link, readable in this mode.
-        const version = player.locator('#make p').filter({ hasText: 'This page runs Hands-On v0.5.0.' });
+        // The version the page runs, in the footer with the page's other details, not in Make your own
+        // (shyden-labs/hands-on#225; Shyden, 2026-12-14: "put the version number into the footer"), readable in this mode.
+        const version = player.locator('footer').getByText('This page runs Hands-On v0.5.0.');
         await expect(version).toBeVisible();
+        await expect(player.locator('#make')).not.toContainText('This page runs Hands-On');
         expect.soft(await contrast(version), 'the version against the page').toBeGreaterThanOrEqual(4.5);
         expect.soft(await contrast(notice), 'the notice against the page').toBeGreaterThanOrEqual(4.5);
         expect.soft(await contrast(report), 'the bug link against the page').toBeGreaterThanOrEqual(4.5);
