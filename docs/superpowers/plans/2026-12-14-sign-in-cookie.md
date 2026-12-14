@@ -56,18 +56,18 @@ The page's `game/sign-in.ts` and `game/store.ts` call the Worker with `credentia
   `setCookie(repo: string, value: string, maxAge: number): string`; `clearCookie(repo: string): string`;
   `readCookie(request: Request, repo: string): string | null`.
 
-- [ ] **Step 1: Write the failing tests:** `seals and opens the keys for the same copy` (round trip deep-equals);
+- [x] **Step 1: Write the failing tests:** `seals and opens the keys for the same copy` (round trip deep-equals);
   `refuses a cookie moved to another copy` (`open(v, 'a/other', s)` is `null`); `refuses a changed cookie` (flip one
   character: `null`); `refuses a cookie sealed with another secret` (`null`); `refuses rubbish` (`open('x', ...)`, `''`:
   `null`, no throw); `names one cookie per copy` (`cookieName('shyden-labs/hands-on')` is
   `__Host-hands-on-c2h5ZGVuLWxhYnMvaGFuZHMtb24`); `sets the locked attributes` (`setCookie` contains each of `Secure`,
   `HttpOnly`, `SameSite=None`, `Partitioned`, `Path=/`, `Max-Age=15897600`); `clears with Max-Age=0`; `reads its own cookie
   among others` from a `cookie:` header with two copies' cookies.
-- [ ] **Step 2: Run** `npm run test:unit -- tests/unit/sign-in-cookie.test.ts`: FAIL, module not found.
-- [ ] **Step 3: Implement** with `crypto.subtle` (`importKey('raw', ..., 'AES-GCM')`, `encrypt` with
+- [x] **Step 2: Run** `npm run test:unit -- tests/unit/sign-in-cookie.test.ts`: FAIL, module not found.
+- [x] **Step 3: Implement** with `crypto.subtle` (`importKey('raw', ..., 'AES-GCM')`, `encrypt` with
   `additionalData: new TextEncoder().encode(repo)`); `open` catches every failure and gives `null`.
-- [ ] **Step 4: Run** the same: PASS. Mutate one line (drop `additionalData` in `open`) and watch "moved" fail; restore.
-- [ ] **Step 5: Commit** `feat: the sign-in Worker seals its keys in a cookie (Refs shyden-labs/hands-on#227)`.
+- [x] **Step 4: Run** the same: PASS. Mutate one line (drop `additionalData` in `open`) and watch "moved" fail; restore.
+- [x] **Step 5: Commit** `feat: the sign-in Worker seals its keys in a cookie (Refs shyden-labs/hands-on#227)`.
 
 ### Task 2: Credentialed CORS, the custom header, sign-in and sign-out by cookie
 
@@ -81,17 +81,17 @@ The page's `game/sign-in.ts` and `game/store.ts` call the Worker with `credentia
 - Produces: `Env.COOKIE_KEY: string`; `POST /token` answers `{ signedIn: true }` + `Set-Cookie`; `POST /revoke` reads the
   cookie, revokes `access`, answers 204 + cleared cookie.
 
-- [ ] **Step 1: Write the failing tests:** `answers the page with credentials allowed` (header
+- [x] **Step 1: Write the failing tests:** `answers the page with credentials allowed` (header
   `access-control-allow-credentials: true`); `refuses the page's call without X-Hands-On` (403); `preflight allows GET, POST,
   PUT and X-Hands-On`; `gives the owner a sealed cookie, never the key` (body has no `ghu_user`; `Set-Cookie` opens to
   `access: 'ghu_user'`, `refresh: 'ghr_user'` with GitHub's stand-in answering `refresh_token`, `expires_in: 28800`,
   `refresh_token_expires_in: 15897600`); `not the owner: revoked and no cookie`; `sign out revokes the cookie's key and
   clears it` (DELETE body names `ghu_user`; `Max-Age=0`); `sign out with no cookie still clears it` (204).
-- [ ] **Step 2: Run** `npm run test:unit -- tests/unit/sign-in-worker.test.ts`: the new tests FAIL by name; the old
+- [x] **Step 2: Run** `npm run test:unit -- tests/unit/sign-in-worker.test.ts`: the new tests FAIL by name; the old
   token-in-body tests are replaced, not kept.
-- [ ] **Step 3: Implement.** `fromThePage` checks the header after the origin; `cors(origin)` adds credentials.
-- [ ] **Step 4: Run** unit, `npm run typecheck`, `npm run lint`: PASS.
-- [ ] **Step 5: Commit** `feat: the sign-in Worker signs in and out by cookie (Refs shyden-labs/hands-on#227)`.
+- [x] **Step 3: Implement.** `fromThePage` checks the header after the origin; `cors(origin)` adds credentials.
+- [x] **Step 4: Run** unit, `npm run typecheck`, `npm run lint`: PASS.
+- [x] **Step 5: Commit** `feat: the sign-in Worker signs in and out by cookie (Refs shyden-labs/hands-on#227)`.
 
 ### Task 3: `/me`, `/file` and renewal
 
@@ -104,7 +104,7 @@ The page's `game/sign-in.ts` and `game/store.ts` call the Worker with `credentia
 - Produces: `GET /me?repo=` → `{ login, avatar_url, admin }`; `GET /file?repo=&name=` → `{ content }` or 404;
   `PUT /file?repo=&name=` body `{ content }` → 204; errors as in Global Constraints; a renewal adds `Set-Cookie`.
 
-- [ ] **Step 1: Write the failing tests:** `me: who the cookie signs in as` (asks `/user` and `/repos/<repo>` with
+- [x] **Step 1: Write the failing tests:** `me: who the cookie signs in as` (asks `/user` and `/repos/<repo>` with
   `Bearer ghu_user`); `me: no cookie is signed out` (401); `me: not admin is signed out` (401); `me: GitHub not reached is
   unreachable and keeps the cookie` (`ask` throws: 502, no `Set-Cookie`); `file: reads the results branch` (asks
   `.../contents/photo.jpg?ref=results`); `file: saves with the found sha and today's message` (`Save photo.jpg from the page`,
@@ -112,10 +112,10 @@ The page's `game/sign-in.ts` and `game/store.ts` call the Worker with `credentia
   under a minute left` (asks `grant_type=refresh_token` once, uses the new key, sends a resealed cookie); `a refused renewal
   signs out` (`bad_refresh_token`: 401, `Max-Age=0`); `renewal while GitHub is not reached is unreachable` (502, no
   `Set-Cookie`); `a cookie sealed for another copy is signed out` (401).
-- [ ] **Step 2: Run** unit: FAIL by name.
-- [ ] **Step 3: Implement.** `keysFor` opens the cookie, renews when `accessExpires - Date.now() < 60_000`.
-- [ ] **Step 4: Run** unit, typecheck, lint: PASS; mutate the 60 000 comparison and watch the renewal test fail; restore.
-- [ ] **Step 5: Commit** `feat: the sign-in Worker makes the page's GitHub calls and renews its key (Refs shyden-labs/hands-on#227)`.
+- [x] **Step 2: Run** unit: FAIL by name.
+- [x] **Step 3: Implement.** `keysFor` opens the cookie, renews when `accessExpires - Date.now() < 60_000`.
+- [x] **Step 4: Run** unit, typecheck, lint: PASS; mutate the 60 000 comparison and watch the renewal test fail; restore.
+- [x] **Step 5: Commit** `feat: the sign-in Worker makes the page's GitHub calls and renews its key (Refs shyden-labs/hands-on#227)`.
 
 ### Task 4: The page calls the Worker
 
@@ -131,15 +131,15 @@ The page's `game/sign-in.ts` and `game/store.ts` call the Worker with `credentia
   `credentials: 'include'` and `X-Hands-On: 1`, runs each call inside `locks.request('hands-on-worker:<repo>', ...)`);
   `signedInAs` gives `{ login, avatar } | 'signed_out' | 'unreachable'`; `forgetOldKey(repo: string, share: Keep): void`.
 
-- [ ] **Step 1: Write the failing tests:** `every Worker call carries credentials and the header`; `calls queue on one lock
+- [x] **Step 1: Write the failing tests:** `every Worker call carries credentials and the header`; `calls queue on one lock
   per copy` (stand-in lock records the name and runs one at a time); `finishing sign-in keeps no key anywhere` (stand-in
   storages hold no `ghu_`); `who is signed in comes from /me`; `signed_out` and `unreachable` mapped from 401 and 502;
   `sign out posts /revoke`; `the store saves through /file` (URL, method, body `{ content }`, still one at a time); `the old
   key is removed`.
-- [ ] **Step 2: Run** unit: FAIL by name.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** unit, typecheck, lint: PASS.
-- [ ] **Step 5: Commit** `feat: the page signs in through the Worker's cookie (Refs shyden-labs/hands-on#227)`.
+- [x] **Step 2: Run** unit: FAIL by name.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run** unit, typecheck, lint: PASS.
+- [x] **Step 5: Commit** `feat: the page signs in through the Worker's cookie (Refs shyden-labs/hands-on#227)`.
 
 ### Task 5: The page wired up, journeys red on CI first
 
@@ -149,16 +149,16 @@ The page's `game/sign-in.ts` and `game/store.ts` call the Worker with `credentia
 - Modify: `page.html` (sign-in block ~3410-3540: `throughWorker`, `/me`, marker, `forgetOldKey`, no `hands-on-token`)
 - Modify: `tests/unit/game/recorder.test.ts` if the page's exported list changes
 
-- [ ] **Step 1: Write the failing assertions** into the existing journeys (one journey, all its checks): the owner journey
+- [x] **Step 1: Write the failing assertions** into the existing journeys (one journey, all its checks): the owner journey
   also asserts `page.evaluate` finds no `ghu_` in `localStorage`, `sessionStorage` or `document.cookie`, and the page made
   0 calls to `api.github.com`; the two-tab journey asserts the second tab reloads on the marker and both show "Signed in
   as"; the sign-out journey asserts the Worker saw `/revoke` and every tab is signed out; the unreachable journey keeps its
   copy. Add one new journey only for renewal: `a key near its end is renewed once, and both tabs stay signed in`.
-- [ ] **Step 2: Commit the tests alone and push** the branch as a draft PR; read each changed journey failing by name in
+- [x] **Step 2: Commit the tests alone and push** the branch as a draft PR; read each changed journey failing by name in
   the e2e job (`gh run view --log-failed`); note the run id on shyden-labs/hands-on#227. The owner journey asserts the Worker stand-in received
   the cookie on `/me`. That proves the browser kept a `Partitioned` cookie set by a fulfilled route. If the code is written and
   it still never arrives, stop and tell Shyden: no stand-in cookie jar (no fake fallback).
-- [ ] **Step 3: Implement** the page changes.
+- [x] **Step 3: Implement** the page changes.
 - [ ] **Step 4: Run** unit, typecheck, lint, prettier locally; push; e2e green on CI.
 - [ ] **Step 5: Commit** `feat: the page keeps no GitHub key (Refs shyden-labs/hands-on#227)`.
 
