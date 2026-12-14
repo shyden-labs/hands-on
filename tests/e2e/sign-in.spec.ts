@@ -19,6 +19,8 @@ const base64url = (bytes: Buffer) => bytes.toString('base64url');
 /** What the stand-in GitHub saw, and how it answers. */
 interface GitHub {
   login: string;
+  /** Each sign-in GitHub was asked for, as its query. */
+  asked: URLSearchParams[];
   refuseSaves: boolean;
   challenge: string;
   saved: string[];
@@ -63,7 +65,7 @@ const follow = (route: Route, location: string) =>
 
 /** Serves the built page at https://pages.test, and stands in for GitHub and the Worker. */
 async function standIn(player: Page, over: Partial<GitHub> = {}): Promise<GitHub> {
-  const github: GitHub = { login: 'shyden-labs', refuseSaves: false, challenge: '', saved: [], revoked: [], ...over };
+  const github: GitHub = { login: 'shyden-labs', asked: [], refuseSaves: false, challenge: '', saved: [], revoked: [], ...over };
   // Where the browser went and what failed, printed with a failing test's output.
   player.on('framenavigated', (frame) => {
     if (frame === player.mainFrame()) console.log(`navigated: ${frame.url()}`);
@@ -78,6 +80,7 @@ async function standIn(player: Page, over: Partial<GitHub> = {}): Promise<GitHub
   await player.route(`${PAGES}**`, (route) => route.fulfill({ contentType: 'text/html', body: built }));
   await player.route('https://github.com/login/oauth/authorize**', async (route) => {
     const asked = new URL(route.request().url()).searchParams;
+    github.asked.push(asked);
     expect.soft(asked.get('client_id')).toBe(CLIENT_ID);
     expect.soft(asked.get('redirect_uri')).toBe(`${WORKER}/callback`);
     expect.soft(asked.get('code_challenge_method')).toBe('S256');
@@ -121,6 +124,9 @@ async function standIn(player: Page, over: Partial<GitHub> = {}): Promise<GitHub
         headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'Authorization, Content-Type, Accept' },
       });
     if (asked.method() === 'OPTIONS') return reply(204, {});
+    // Who the owner is signed in as, which the page shows (Shyden, 2026-12-14).
+    if (asked.method() === 'GET' && pathname === '/user')
+      return reply(200, { login: github.login, avatar_url: 'https://avatars.test/u/1' });
     if (asked.method() === 'PUT') {
       if (github.refuseSaves) return reply(401, { message: 'Bad credentials' });
       const name = pathname.split('/').at(-1) ?? '';
@@ -130,12 +136,15 @@ async function standIn(player: Page, over: Partial<GitHub> = {}): Promise<GitHub
     }
     return reply(404, { message: 'Not Found' });
   });
+  await player.route('https://avatars.test/**', (route) => route.fulfill({ contentType: 'image/png', body: SQUARE }));
   await player.goto(PAGES);
   return github;
 }
 
-const signIn = (player: Page) => player.getByRole('link', { name: 'Sign in with GitHub' });
-const signOut = (player: Page) => player.getByRole('button', { name: 'Sign out' });
+// A clear button by the player's name, not a text link in the footer (Shyden, 2026-12-14: "don't put the sign-in at
+// the bottom of the page in just text. be more user friendly here").
+const signIn = (player: Page) => player.locator('header').getByRole('button', { name: 'Sign in with GitHub' });
+const signOut = (player: Page) => player.locator('header').getByRole('button', { name: 'Sign out' });
 // The edit icon sits on the picture itself (shyden-labs/hands-on#187).
 const change = (player: Page) => player.locator('.faceWrap').getByRole('button', { name: 'Change picture' });
 const editor = (player: Page) => player.getByRole('dialog', { name: 'Adjust your picture' });
@@ -156,9 +165,17 @@ test('only the signed-in owner can edit, and signing out takes the controls away
   await player.reload();
   await expect(change(player), '#edit is retired').toBeHidden();
   await expect(signIn(player)).toBeVisible();
+  await expect(player.locator('header')).toContainText('Is this your page?');
+  await expect(player.locator('footer').getByText(/Sign in/), 'no longer in the footer').toHaveCount(0);
+  expect.soft((await signIn(player).boundingBox())?.height ?? 0, 'big enough to press').toBeGreaterThanOrEqual(44);
+  expect.soft(await contrast(signIn(player)), 'the Sign in button').toBeGreaterThanOrEqual(4.5);
+  expect.soft(await contrast(signIn(player), true), "the Sign in button's edge").toBeGreaterThanOrEqual(3);
 
   await signIn(player).click();
   await expect(signOut(player)).toBeVisible();
+  // Who the owner is signed in as, with their GitHub picture.
+  await expect(player.locator('header')).toContainText('Signed in as shyden-labs');
+  await expect(player.locator('#who img')).toHaveAttribute('src', 'https://avatars.test/u/1');
   await expect(change(player), 'the controls appear with no reload').toBeVisible();
   expect(player.url(), 'the address keeps no code or state').toBe(PAGES);
 
@@ -257,12 +274,22 @@ test('the picture dialog keeps focus inside and closes only on purpose', async (
   await expect(editor(player), 'a failed save keeps the dialog and its changes').toBeVisible();
 });
 
-test('another account stays a visitor', async ({ player }) => {
-  await standIn(player, { login: 'someone-else' });
+// Another account is told so, without being named (Shyden, 2026-12-14, "Don't name it"), and offered the owner's.
+test('another account stays a visitor, and is offered to sign in as the owner', async ({ player }) => {
+  const github = await standIn(player, { login: 'someone-else' });
   await signIn(player).click();
-  await expect(player.locator('#signSaid')).toHaveText('This GitHub account cannot change this page: it belongs to shyden-labs.');
+  await expect(player.locator('header')).toContainText("That GitHub account isn't shyden-labs's.");
+  await expect(player.locator('header')).not.toContainText('someone-else');
   await expect(change(player)).toBeHidden();
   await expect(wearButtons(player)).toHaveCount(0);
+  const again = player.locator('header').getByRole('button', { name: 'Sign in as shyden-labs' });
+  expect.soft(await contrast(again), 'the Sign in as button').toBeGreaterThanOrEqual(4.5);
+  await again.click();
+  // GitHub's account chooser, suggesting the owner.
+  await expect.poll(() => github.asked.length).toBe(2);
+  expect(github.asked[1]?.get('login')).toBe('shyden-labs');
+  expect(github.asked[1]?.get('prompt')).toBe('select_account');
+  await expect(player.locator('header')).toContainText("That GitHub account isn't shyden-labs's.");
 });
 
 test('a refused token signs the owner out, saying why', async ({ player }) => {
@@ -292,7 +319,7 @@ test('a page with no repository works in a sandboxed frame, offering no sign-in'
   await player.goto(`${PAGES}frame`);
   const frame = player.frameLocator('iframe');
   await expect(frame.getByRole('heading', { name: 'Badges' })).toBeVisible();
-  await expect(frame.getByRole('link', { name: 'Sign in with GitHub' })).toBeHidden();
+  await expect(frame.getByRole('button', { name: 'Sign in with GitHub' })).toBeHidden();
   await expect(frame.locator('#case')).not.toBeEmpty();
   await expect(frame.locator('html'), 'no script failed in the frame').not.toHaveAttribute('data-errors');
 });
