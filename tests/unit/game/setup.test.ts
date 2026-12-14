@@ -34,6 +34,11 @@ const DEPENDABOT_AT = '/code/hands-on/.github/dependabot.yml';
 const DEPENDABOT_ON = "  - package-ecosystem: 'npm'\n    open-pull-requests-limit: 10\n";
 const DEPENDABOT_OFF = "  - package-ecosystem: 'npm'\n    open-pull-requests-limit: 0\n";
 const CONTENTS = 'repos/{owner}/{repo}/contents/.github/dependabot.yml';
+/**
+ * No shared sign-in app, as before it exists: the default here, so no test hangs on what SIGN_IN holds; a test that
+ * wants the app passes its own (shyden-labs/hands-on#185).
+ */
+const NO_SHARED_APP = { worker: 'https://sign-in.test', clientId: '', app: '' };
 /** A copy of the repository being set up: what was asked, run, written and said. */
 function copy({
   answers = ['Ada', '2'],
@@ -45,7 +50,7 @@ function copy({
   prints = {},
   consent = 'y',
   args = [],
-  signIn,
+  signIn = NO_SHARED_APP,
   installed = [true],
   openFails = false,
 }: Setting = {}) {
@@ -107,7 +112,7 @@ function copy({
       got.push(url);
       return Promise.resolve({ installed: (installed.length > 1 ? installed.shift() : installed[0]) ?? false });
     },
-    ...(signIn && { signIn }),
+    signIn,
     run: (command, args, input) => {
       const call = [command, ...args].join(' ');
       ran.push(call);
