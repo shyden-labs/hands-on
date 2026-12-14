@@ -44,7 +44,8 @@ const forWorker = (github: GitHub) => async (input: RequestInfo | URL, init?: Re
   if (pathname === '/app/installations/7/access_tokens') return json({ token: 'ghs_app' }, 201);
   if (pathname === '/repos/shyden-labs/hands-on/pages') return json({ html_url: PAGES });
   // The Worker gives the token only to someone who can write to the copy.
-  if (pathname === '/repos/shyden-labs/hands-on') return json({ permissions: { push: github.login === 'shyden-labs' } });
+  if (pathname === '/repos/shyden-labs/hands-on')
+    return json({ permissions: { admin: github.login === 'shyden-labs', push: github.login === 'shyden-labs' } });
   if (pathname === `/applications/${CLIENT_ID}/token` && request.method === 'DELETE') {
     github.revoked.push(((await request.json()) as { access_token: string }).access_token);
     return new Response(null, { status: 204 });

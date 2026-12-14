@@ -109,11 +109,13 @@ const token = fromThePage(async (asked, origin, { code, verifier }) => {
   });
   const { access_token: user, error } = (await swapped.json().catch(() => ({}))) as { access_token?: string; error?: string };
   if (!user) return Response.json({ error: error ?? 'refused' }, { status: 401, headers: cors(origin) });
-  // A sign-in someone else began could name their own copy; the token goes only to a user who can write to the copy
-  // named, and anyone else's is revoked at once. Nor is the account named: whoever began it would learn who followed it.
+  // A sign-in someone else began could name their own copy; the token goes only to the copy's owner, and anyone else's
+  // is revoked at once. GitHub's owner is the repository's admin: the account itself for a personal copy, the
+  // organisation's owners for an organisation's; a collaborator who can only push is not (Shyden, 2026-12-14). Nor is
+  // the account named: whoever began it would learn who followed it.
   const copy = await github(asked, `/repos/${asked.repo}`, user);
-  const { permissions } = (copy.ok ? await copy.json() : {}) as { permissions?: { push?: boolean } };
-  if (permissions?.push) return Response.json({ token: user }, { headers: cors(origin) });
+  const { permissions } = (copy.ok ? await copy.json() : {}) as { permissions?: { admin?: boolean } };
+  if (permissions?.admin) return Response.json({ token: user }, { headers: cors(origin) });
   await revoke(asked, user);
   return Response.json({ error: 'not_owner' }, { status: 403, headers: cors(origin) });
 });
