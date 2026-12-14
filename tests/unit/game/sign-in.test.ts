@@ -17,7 +17,9 @@ const RFC_CHALLENGE = 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM';
 const WORKER = 'https://sign-in.test';
 const REPO = 'ShydenMcM/hands-on';
 const PENDING = 'hands-on-sign-in';
-const TOKEN = 'hands-on-token';
+// Named after the copy: every repository of one GitHub account shares its Pages origin, so another site there must not
+// find this copy's token under a common name (shyden-labs/hands-on#185, security review 2026-12-14).
+const TOKEN = `hands-on-token:${REPO}`;
 
 /** sessionStorage, stood in. */
 function tab(start: Record<string, string> = {}) {
@@ -231,12 +233,16 @@ describe('signedInAs', () => {
   });
   it.each([
     ['GitHub no longer accepts the token', () => Promise.resolve(Response.json({ message: 'Bad credentials' }, { status: 401 })), owns],
-    ['the network fails', () => Promise.reject(new TypeError('Failed to fetch')), owns],
     ['the answer is not JSON', () => Promise.resolve(new Response('no')), owns],
     ['the account no longer owns the copy', me, () => Promise.resolve(Response.json({ permissions: { admin: false, push: true } }))],
     ['the copy cannot be read with it', me, () => Promise.resolve(new Response(null, { status: 404 }))],
   ])('gives nothing when %s', async (_, user, copy) => {
     expect(await signedInAs({ token: 'ghu_owner', repo: REPO, ask: gitHub(user, copy).ask })).toBeNull();
+  });
+  // GitHub not reached is not GitHub saying no: the page keeps the sign-in and says it could not check it.
+  it('fails, rather than giving nothing, when GitHub cannot be reached', async () => {
+    const offline = gitHub(() => Promise.reject(new TypeError('Failed to fetch')), owns);
+    await expect(signedInAs({ token: 'ghu_owner', repo: REPO, ask: offline.ask })).rejects.toThrow('Failed to fetch');
   });
   it('asks nothing when no token is kept', async () => {
     const { asked, ask } = gitHub(me, owns);
