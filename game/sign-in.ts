@@ -107,7 +107,8 @@ export async function finishSignIn({
     throw Object.assign(new Error(`That GitHub account isn't ${owner}'s.`), { owner });
   }
   if (!reply.ok || !token) throw new Error('GitHub did not sign you in. Press Sign in with GitHub again.');
-  share.setItem('hands-on-token', token);
+  // Named after the copy: every repository of one GitHub account shares its Pages origin (security review 2026-12-14).
+  share.setItem(`hands-on-token:${repo}`, token);
   return token;
 }
 
@@ -123,8 +124,8 @@ export async function signOut({
   share: Keep;
   ask: typeof fetch;
 }): Promise<void> {
-  const token = share.getItem('hands-on-token');
-  share.removeItem('hands-on-token');
+  const token = share.getItem(`hands-on-token:${repo}`);
+  share.removeItem(`hands-on-token:${repo}`);
   if (!token) return;
   try {
     await ask(`${worker}/revoke?repo=${repo}`, {
@@ -153,15 +154,13 @@ export async function signedInAs({
 }): Promise<{ login: string; avatar: string } | null> {
   if (!token) return null;
   const headers = { authorization: `Bearer ${token}` };
-  try {
-    const user = await ask('https://api.github.com/user', { headers });
-    if (!user.ok) return null;
-    const { login, avatar_url: avatar } = (await user.json()) as { login: string; avatar_url: string };
-    const copy = await ask(`https://api.github.com/repos/${repo}`, { headers });
-    if (!copy.ok) return null;
-    const { permissions } = (await copy.json()) as { permissions?: { admin?: boolean } };
-    return permissions?.admin ? { login, avatar } : null;
-  } catch {
-    return null;
-  }
+  // GitHub not reached throws, for the page to keep the sign-in; GitHub saying no, or an answer it cannot read, is null.
+  const user = await ask('https://api.github.com/user', { headers });
+  if (!user.ok) return null;
+  const me = (await user.json().catch(() => null)) as { login: string; avatar_url: string } | null;
+  if (!me) return null;
+  const copy = await ask(`https://api.github.com/repos/${repo}`, { headers });
+  if (!copy.ok) return null;
+  const { permissions } = ((await copy.json().catch(() => ({}))) ?? {}) as { permissions?: { admin?: boolean } };
+  return permissions?.admin ? { login: me.login, avatar: me.avatar_url } : null;
 }

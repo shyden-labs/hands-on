@@ -3513,11 +3513,13 @@
           // Every load asks GitHub whether the kept sign-in is still the owner's; until it says yes, no controls show
           // (shyden-labs/hands-on#185: a reload never trusts what the tab remembers).
           let me = null;
+          // The token is named after its copy: every repository of one account shares its Pages origin.
+          const tokenKey = `hands-on-token:${D.repo}`;
+          const kept = shareStore().getItem(tokenKey) ?? '';
           try {
-            const kept = shareStore().getItem('hands-on-token') ?? '';
             me = await signedInAs({ token: kept, repo: D.repo, ask: (url, o) => fetch(url, { ...o, cache: 'no-store' }) });
             if (kept && !me) {
-              shareStore().removeItem('hands-on-token');
+              shareStore().removeItem(tokenKey);
               signSaid('Your GitHub sign-in has ended. Sign in again to make changes.');
             }
             useToken(me ? kept : '');
