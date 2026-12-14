@@ -36,9 +36,20 @@ describe('saving from the page', () => {
     expect(asked).toEqual([{ url: FILE, method: 'PUT', body: { content: 'YWJj' } }]);
   });
   it('saves one file at a time, as GitHub refuses two at once', async () => {
-    const { asked, store } = signIn([204], [204]);
-    await Promise.all([store.save('photo.jpg', 'YQ=='), store.save('badge.txt', 'Yg==')]);
-    expect(asked.map(({ url }) => url.split('name=')[1])).toEqual(['photo.jpg', 'badge.txt']);
+    const asked: string[] = [];
+    let finish: (reply: Response) => void = () => undefined;
+    const ask = (url: RequestInfo | URL) => {
+      asked.push((url instanceof Request ? url.url : url.toString()).split('name=')[1] ?? '');
+      return asked.length === 1 ? new Promise<Response>((done) => (finish = done)) : Promise.resolve(new Response(null, { status: 204 }));
+    };
+    const store = pageStore({ worker: WORKER, repo: 'me/hands-on', ask });
+    const first = store.save('photo.jpg', 'YQ==');
+    const second = store.save('badge.txt', 'Yg==');
+    await new Promise((settle) => setTimeout(settle, 0));
+    expect(asked, 'the second save waits for the first').toEqual(['photo.jpg']);
+    finish(new Response(null, { status: 204 }));
+    await Promise.all([first, second]);
+    expect(asked).toEqual(['photo.jpg', 'badge.txt']);
   });
   it('still saves after a save that failed', async () => {
     const { store } = signIn([500], [204]);
