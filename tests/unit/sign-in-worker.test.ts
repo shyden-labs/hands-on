@@ -1,7 +1,7 @@
 import { generateKeyPairSync } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cookieName, open, seal, type Keys } from '../../workers/sign-in/cookie.ts';
-import worker, { handle, type Env } from '../../workers/sign-in/sign-in.ts';
+import worker, { forgetPages, handle, type Env } from '../../workers/sign-in/sign-in.ts';
 
 /**
  * The sign-in Worker (shyden-labs/hands-on#185; plan docs/superpowers/plans/2026-12-13-sign-in-with-github.md,
@@ -68,6 +68,11 @@ async function cookieIn(answer: Response): Promise<Keys | null> {
   return open(set.slice(`${cookieName(REPO)}=`.length).split(';')[0] ?? '', REPO, COOKIE_KEY);
 }
 const callback = (state: string) => at(`/callback?code=c1&state=${encodeURIComponent(state)}`);
+
+// Each test starts with no page address kept (shyden-labs/hands-on#230).
+beforeEach(() => {
+  forgetPages();
+});
 
 describe('/callback', () => {
   it("sends the browser back to the copy's own page, with the code and state", async () => {
@@ -608,6 +613,8 @@ describe('preflight and the rest', () => {
     expect(ours.headers.get('access-control-allow-methods')).toBe('GET, POST, PUT');
     expect(ours.headers.get('access-control-allow-headers')).toBe('Content-Type, X-Hands-On');
     expect(ours.headers.get('access-control-allow-credentials')).toBe('true');
+    // The browser reuses the answer for two hours, Chrome's most, instead of asking before every call (shyden-labs/hands-on#230).
+    expect(ours.headers.get('access-control-max-age')).toBe('7200');
     expect((await asking('https://evil.test')).headers.get('access-control-allow-origin')).toBeNull();
   });
 
@@ -629,6 +636,48 @@ describe('preflight and the rest', () => {
       expect(said).not.toContain(COOKIE_KEY);
       expect(said).not.toContain('ghr_');
     }
+  });
+});
+
+// Every call from the page asked GitHub three times for its address first, about 1.3 s each on DEV, so a signed-in load
+// took 10 s (measured 2026-12-14, shyden-labs/hands-on#230). The address is kept for five minutes.
+describe('the page address, kept a while', () => {
+  const preflight = (repo = REPO) =>
+    at(`/token?repo=${repo}`, { method: 'OPTIONS', headers: { origin: PAGE, 'access-control-request-method': 'POST' } });
+  const asked = (seen: Seen[]) => seen.filter((s) => s.url === `https://api.github.com/repos/${REPO}/pages`).length;
+  afterEach(() => vi.useRealTimers());
+
+  it('asks GitHub for it once for many calls from the page', async () => {
+    const { ask, seen } = gitHub();
+    expect((await handle(preflight(), ENV, ask)).status).toBe(204);
+    expect((await handle(post(`/token?repo=${REPO}`, { code: 'c1', verifier: 'v1' }), ENV, ask)).status).toBe(200);
+    expect((await handle(post(`/revoke?repo=${REPO}`, { token: 'ghu_user' }), ENV, ask)).status).toBe(204);
+    expect(asked(seen)).toBe(1);
+  });
+
+  it('asks again once five minutes have passed, and not before', async () => {
+    vi.useFakeTimers({ now: new Date('2026-12-14T06:00:00Z'), toFake: ['Date'] });
+    const { ask, seen } = gitHub();
+    await handle(preflight(), ENV, ask);
+    vi.setSystemTime(new Date('2026-12-14T06:04:59Z'));
+    await handle(preflight(), ENV, ask);
+    expect(asked(seen)).toBe(1);
+    vi.setSystemTime(new Date('2026-12-14T06:05:01Z'));
+    expect((await handle(preflight(), ENV, ask)).status).toBe(204);
+    expect(asked(seen)).toBe(2);
+  });
+
+  it('never keeps a page GitHub would not give', async () => {
+    const { ask, seen } = gitHub({ [`GET https://api.github.com/repos/${REPO}/pages`]: () => new Response(null, { status: 404 }) });
+    expect((await handle(preflight(), ENV, ask)).status).toBe(403);
+    expect((await handle(preflight(), ENV, ask)).status).toBe(403);
+    expect(asked(seen)).toBe(2);
+  });
+
+  it("keeps each copy's address apart", async () => {
+    const { ask } = gitHub();
+    expect((await handle(preflight(), ENV, ask)).status).toBe(204);
+    expect((await handle(preflight('someone/else'), ENV, ask)).status).toBe(403);
   });
 });
 
