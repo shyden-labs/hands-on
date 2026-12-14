@@ -64,7 +64,7 @@ describe('a page that can be edited', () => {
     const signIn = { worker: 'https://sign-in.test', clientId: 'Iv1.test' };
     record({ root: p.root, args: [], now: NOW, logs: join(p.root, 'none'), search: () => '', repo: 'me/hands-on', signIn });
     expect(shown(p.read('index.html'))).toMatchObject({ signIn });
-    for (const helper of ['startSignIn', 'finishSignIn', 'signOut', 'signedInAs'])
+    for (const helper of ['startSignIn', 'finishSignIn', 'signOut', 'signedInAs', 'throughWorker', 'forgetOldKey'])
       expect(p.read('index.html')).toContain(`function ${helper}(`);
   });
   it('signs in with the shared Hands-On app by default', () => {

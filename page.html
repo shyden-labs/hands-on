@@ -3410,8 +3410,14 @@
           i.src = url;
         };
         let store = null;
-        const useToken = (key) => {
-            store = key ? pageStore({ repo: D.repo, key, ask: (url, o) => fetch(url, { ...o, cache: 'no-store' }) }) : null;
+        // The Worker keeps the GitHub key in a locked cookie, so the page keeps none: every call to it carries the cookie
+        // and its header, one at a time per copy across the browser's tabs (shyden-labs/hands-on#227).
+        const worker = (url, o) => throughWorker(D.repo, (at, so) => fetch(at, { ...so, cache: 'no-store' }), navigator.locks)(url, o),
+          // This browser signed in to this copy: a time, shared by every tab, and never a key. Other tabs reload when it
+          // changes, and a load asks the Worker who is signed in only while it is there.
+          marker = `hands-on-signed-in:${D.repo}`,
+          signedIn = (on) => {
+            store = on ? pageStore({ worker: D.signIn.worker, repo: D.repo, ask: worker }) : null;
           },
           signSaid = (t) => ($('signSaid').textContent = t),
           // Reading storage throws in a sandboxed frame (the claude.ai copy), so the tab's storage is read only when it is
@@ -3423,8 +3429,8 @@
               return { getItem: () => null, setItem: () => {}, removeItem: () => {} };
             }
           },
-          // The token is shared by every tab of the browser, unlike the pending sign-in (shyden-labs/hands-on#185: one
-          // sign-in covers every tab; it lasts until GitHub's 8-hour expiry or Sign out).
+          // The marker is shared by every tab of the browser, unlike the pending sign-in (shyden-labs/hands-on#185: one
+          // sign-in covers every tab; it lasts until Sign out, or until GitHub stops taking the key).
           shareStore = () => {
             try {
               return localStorage;
@@ -3438,10 +3444,7 @@
             get keep() {
               return tabStore();
             },
-            get share() {
-              return shareStore();
-            },
-            ask: (url, o) => fetch(url, o),
+            ask: worker,
           },
           wears = (id) => {
             worn = id.trim();
@@ -3474,7 +3477,8 @@
         /** Back to a visitor's view: no controls, and Sign in with GitHub again. */
         const asSignedOut = async (why) => {
           await signOut(leaving);
-          useToken('');
+          shareStore().removeItem(marker);
+          signedIn(false);
           wear = null;
           badges();
           $('edit').hidden = true;
@@ -3494,6 +3498,8 @@
             localStorage.removeItem('hands-on-key');
           } catch {}
           if (!D.repo) return compareHere();
+          // The key older pages kept in the browser is no longer used, so it is not kept either.
+          forgetOldKey(D.repo, shareStore());
           const canSignIn = Boolean(D.signIn.clientId);
           const go = (as) =>
             startSignIn({ ...leaving, clientId: D.signIn.clientId, as, go: (url) => location.assign(url) }).catch((err) =>
@@ -3501,12 +3507,15 @@
             );
           let wrong = false;
           try {
-            if (canSignIn)
-              await finishSignIn({
+            if (
+              canSignIn &&
+              (await finishSignIn({
                 ...leaving,
                 href: location.href,
                 clean: (url) => history.replaceState(history.state, '', url),
-              });
+              }))
+            )
+              shareStore().setItem(marker, String(Date.now()));
           } catch (e) {
             // Another account: say so, naming only the owner, and offer the owner's account (shyden-labs/hands-on#185).
             if (e.owner) {
@@ -3517,28 +3526,22 @@
               $('wrongAcct').hidden = false;
             } else signSaid(e.message);
           }
-          // Signed in or out in another tab: this one refreshes, and so asks GitHub again, as a reload does.
+          // Signed in or out in another tab: this one refreshes, and so asks the Worker again, as a reload does.
           addEventListener('storage', (e) => {
-            if (e.key === `hands-on-token:${D.repo}` || e.key === null) location.reload();
+            if (e.key === marker || e.key === null) location.reload();
           });
-          // Every load asks GitHub whether the kept sign-in is still the owner's; until it says yes, no controls show
-          // (shyden-labs/hands-on#185: a reload never trusts what the tab remembers).
-          let me = null;
-          // The token is named after its copy: every repository of one account shares its Pages origin.
-          const tokenKey = `hands-on-token:${D.repo}`;
-          const kept = shareStore().getItem(tokenKey) ?? '';
-          try {
-            me = await signedInAs({ token: kept, repo: D.repo, ask: (url, o) => fetch(url, { ...o, cache: 'no-store' }) });
-            if (kept && !me) {
-              shareStore().removeItem(tokenKey);
-              signSaid('Your GitHub sign-in has ended. Sign in again to make changes.');
-            }
-          } catch {
-            // GitHub not reached is not GitHub saying no: the sign-in is kept, and nothing is shown until it is checked.
-            if (kept) signSaid('GitHub could not be reached to check your sign-in. Refresh to try again.');
+          // Every load asks the Worker whether the cookie's sign-in is still the owner's; until it says yes, no controls
+          // show (shyden-labs/hands-on#185: a reload never trusts what the tab remembers).
+          const was = shareStore().getItem(marker) !== null;
+          const me = was ? await signedInAs(leaving) : 'signed_out';
+          if (was && me === 'signed_out') {
+            shareStore().removeItem(marker);
+            signSaid('Your GitHub sign-in has ended. Sign in again to make changes.');
           }
+          // GitHub not reached is not GitHub saying no: the sign-in is kept, and nothing is shown until it is checked.
+          if (me === 'unreachable') signSaid('GitHub could not be reached to check your sign-in. Refresh to try again.');
           try {
-            useToken(me ? kept : '');
+            signedIn(typeof me === 'object');
             if (store) await asOwner();
           } catch (e) {
             if (e.refused) await asSignedOut('GitHub signed you out. Sign in again to save.');
