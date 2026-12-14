@@ -225,6 +225,14 @@ describe('/token', () => {
     expect(await answer.json()).toEqual({ error: 'bad_verification_code' });
   });
 
+  it('refuses keys that would never expire, as an app with expiry turned off gives', async () => {
+    const { ask } = gitHub({ 'POST https://github.com/login/oauth/access_token': () => Response.json({ access_token: 'ghu_user' }) });
+    const answer = await handle(post(`/token?repo=${REPO}`, { code: 'c1', verifier: 'v1' }), ENV, ask);
+    expect(answer.status).toBe(401);
+    expect(await answer.json()).toEqual({ error: 'refused' });
+    expect(answer.headers.get('set-cookie')).toBeNull();
+  });
+
   it('refuses a body that is not the code and verifier', async () => {
     const { ask } = gitHub();
     expect((await handle(post(`/token?repo=${REPO}`, { code: 'c1' }), ENV, ask)).status).toBe(400);
@@ -369,6 +377,23 @@ describe('/me', () => {
     expect(answer.headers.get('set-cookie')).toBeNull();
   });
 
+  it('says unreachable when GitHub fails to answer who it is', async () => {
+    const { ask } = gitHub({ 'GET https://api.github.com/user': () => new Response('down', { status: 503 }) });
+    const answer = await handle(call('GET', `/me?repo=${REPO}`, await signedIn()), ENV, ask);
+    expect(answer.status).toBe(502);
+    expect(answer.headers.get('set-cookie')).toBeNull();
+  });
+
+  it('is signed out when the copy cannot be read with the key', async () => {
+    const { ask } = gitHub({ [`GET https://api.github.com/repos/${REPO}`]: () => new Response(null, { status: 404 }) });
+    expect((await handle(call('GET', `/me?repo=${REPO}`, await signedIn()), ENV, ask)).status).toBe(401);
+  });
+
+  it('fails loudly, never as signed out or unreachable, when GitHub answers what it never does', async () => {
+    const { ask } = gitHub({ 'GET https://api.github.com/user': () => new Response('not json') });
+    await expect(handle(call('GET', `/me?repo=${REPO}`, await signedIn()), ENV, ask)).rejects.toThrow(SyntaxError);
+  });
+
   it('refuses another page, and the page without its header', async () => {
     const { ask, seen } = gitHub();
     const cookie = await signedIn();
@@ -448,6 +473,31 @@ describe('/file', () => {
     expect((await handle(call('GET', `/file?repo=${REPO}&name=photo.jpg`), ENV, ask)).status).toBe(401);
   });
 
+  it('refuses a call that names no file', async () => {
+    const { ask } = gitHub();
+    expect((await handle(call('GET', `/file?repo=${REPO}`, await signedIn()), ENV, ask)).status).toBe(400);
+  });
+
+  it("passes on GitHub's failure to read", async () => {
+    const { ask } = gitHub({ [`GET ${FILE}?ref=results`]: () => new Response(null, { status: 500 }) });
+    const answer = await handle(call('GET', `/file?repo=${REPO}&name=photo.jpg`, await signedIn()), ENV, ask);
+    expect(answer.status).toBe(502);
+    expect(await answer.json()).toEqual({ error: 'GitHub answered 500.' });
+  });
+
+  it('is signed out when GitHub refuses the save', async () => {
+    const { ask } = gitHub({ [`PUT ${FILE}`]: () => new Response(null, { status: 403 }) });
+    const answer = await handle(call('PUT', `/file?repo=${REPO}&name=photo.jpg`, await signedIn(), { content: 'aGk=' }), ENV, ask);
+    expect(answer.status).toBe(401);
+  });
+
+  it("passes on GitHub's failure to save", async () => {
+    const { ask } = gitHub({ [`PUT ${FILE}`]: () => new Response(null, { status: 500 }) });
+    const answer = await handle(call('PUT', `/file?repo=${REPO}&name=photo.jpg`, await signedIn(), { content: 'aGk=' }), ENV, ask);
+    expect(answer.status).toBe(502);
+    expect(await answer.json()).toEqual({ error: 'GitHub answered 500.' });
+  });
+
   it('is signed out when GitHub refuses the key', async () => {
     const { ask } = gitHub({ [`GET ${FILE}?ref=results`]: () => Response.json({ message: 'Bad credentials' }, { status: 401 }) });
     expect((await handle(call('GET', `/file?repo=${REPO}&name=photo.jpg`, await signedIn()), ENV, ask)).status).toBe(401);
@@ -510,6 +560,13 @@ describe('renewing the key', () => {
     const { ask: reach } = gitHub();
     const ask = (input: RequestInfo | URL, init?: RequestInit) =>
       new Request(input, init).url === 'https://github.com/login/oauth/access_token' ? unreachable() : reach(input, init);
+    const answer = await handle(call('GET', `/me?repo=${REPO}`, await signedIn(nearlyDone)), ENV, ask);
+    expect(answer.status).toBe(502);
+    expect(answer.headers.get('set-cookie')).toBeNull();
+  });
+
+  it('says unreachable, keeping the cookie, when GitHub fails to renew', async () => {
+    const { ask } = gitHub({ 'POST https://github.com/login/oauth/access_token': () => new Response('down', { status: 503 }) });
     const answer = await handle(call('GET', `/me?repo=${REPO}`, await signedIn(nearlyDone)), ENV, ask);
     expect(answer.status).toBe(502);
     expect(answer.headers.get('set-cookie')).toBeNull();
