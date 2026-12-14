@@ -3540,12 +3540,7 @@
           }
           // GitHub not reached is not GitHub saying no: the sign-in is kept, and nothing is shown until it is checked.
           if (me === 'unreachable') signSaid('GitHub could not be reached to check your sign-in. Refresh to try again.');
-          try {
-            signedIn(typeof me === 'object');
-            if (store) await asOwner();
-          } catch (e) {
-            if (e.refused) await asSignedOut('GitHub signed you out. Sign in again to save.');
-          }
+          signedIn(typeof me === 'object');
           $('signAsk').hidden = !canSignIn || Boolean(store) || wrong;
           $('signIn').onclick = () => go();
           if (!store) {
@@ -3564,6 +3559,11 @@
           badges();
           $('edit').hidden = false;
           $('open').hidden = false;
+          // Who is signed in shows as soon as the Worker says, and the picture, badge and last look load after it: waiting
+          // for them made a signed-in load take 10 s on DEV (shyden-labs/hands-on#230, done in shyden-labs/hands-on#227).
+          asOwner().catch((e) => {
+            if (e?.refused) return asSignedOut('GitHub signed you out. Sign in again to save.');
+          });
           const say = (t) => ($('said').textContent = t);
           // The picture editor: everything is drawn from v, and the picture always covers the whole square.
           let v = null;

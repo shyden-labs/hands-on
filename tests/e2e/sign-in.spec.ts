@@ -46,6 +46,8 @@ interface GitHub {
   cookieOnMe: boolean;
   /** Calls the page made to api.github.com itself: there must be none, as the Worker makes them all. */
   pageCalls: number;
+  /** While set, reading the owner's files waits for it: the page must not wait for them to show who is signed in. */
+  filesHeld: Promise<void> | null;
 }
 
 /** A key and a one-use refresh token, as GitHub gives them (GitHub: "Generating a user access token for a GitHub App"). */
@@ -101,7 +103,10 @@ const forWorker = (github: GitHub) => async (input: RequestInfo | URL, init?: Re
   if (pathname === '/repos/shyden-labs/hands-on')
     return json({ permissions: { admin: github.login === 'shyden-labs', push: github.login === 'shyden-labs' } });
   if (pathname.startsWith('/repos/shyden-labs/hands-on/contents/')) {
-    if (request.method === 'GET') return json({ message: 'Not Found' }, 404);
+    if (request.method === 'GET') {
+      await github.filesHeld;
+      return json({ message: 'Not Found' }, 404);
+    }
     if (github.refuseSaves) return json({ message: 'Bad credentials' }, 401);
     const name = pathname.split('/').at(-1) ?? '';
     // The owner's last look (seen.json) is saved a few seconds after any change; this journey checks the others.
@@ -139,6 +144,7 @@ async function standIn(player: Page, over: Partial<GitHub> = {}): Promise<GitHub
     workerSaw: [],
     cookieOnMe: false,
     pageCalls: 0,
+    filesHeld: null,
     ...over,
   };
   await serve(player, github);
@@ -373,6 +379,18 @@ test('a reload asks GitHub again: still signed in while GitHub takes the token, 
   await player.reload();
   await expect.poll(() => github.whoAsks, 'the reload asked GitHub who is signed in').toBeGreaterThan(before);
   await expect(signOut(player)).toBeVisible();
+  await expect(change(player)).toBeVisible();
+
+  // Who is signed in shows once /me answers, before the picture, badge and last look have loaded: waiting for them
+  // made a signed-in load take 10 s on DEV (shyden-labs/hands-on#230, moved to shyden-labs/hands-on#227).
+  let release = () => {};
+  github.filesHeld = new Promise((done) => (release = done));
+  await player.reload();
+  await expect(signOut(player), 'signed in shows while the files still load').toBeVisible();
+  await expect(player.locator('#whoName')).toHaveText('shyden-labs');
+  await expect(signIn(player)).toBeHidden();
+  release();
+  github.filesHeld = null;
   await expect(change(player)).toBeVisible();
 
   github.accepts = false;
