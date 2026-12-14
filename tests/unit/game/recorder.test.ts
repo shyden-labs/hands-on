@@ -70,7 +70,8 @@ describe('a page that can be edited', () => {
     const p = player([]);
     p.run();
     expect(shown(p.read('index.html'))).toMatchObject({ signIn: SIGN_IN });
-    expect(SIGN_IN.worker).toBe('https://sign-in.hands-on.shyden.co.uk');
+    // TRIAL ONLY, never merged (shyden-labs/hands-on#185): the DEV Worker.
+    expect(SIGN_IN.worker).toBe('https://hands-on-sign-in-dev.shyden-labs-dev.workers.dev');
   });
   // The version it runs, shown on the page and sent with a bug report (shyden-labs/hands-on#154).
   it('knows the Hands-On version it was built from', () => {
