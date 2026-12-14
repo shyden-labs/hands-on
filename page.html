@@ -2092,7 +2092,7 @@
     </style>
   </head>
   <body>
-    <header class="band sky">
+    <header class="band sky" id="top">
       <div class="top">
         <div class="me">
           <div class="faceWrap">
@@ -2142,6 +2142,7 @@
         </button>
       </div>
       <ul id="tocList">
+        <li><a href="#top">Top</a></li>
         <li><a href="#streak">Streak</a></li>
         <li><a href="#achievements">Medals</a></li>
         <li><a href="#badges">Badges</a></li>
@@ -3326,10 +3327,15 @@
           scrollTo({ top: 0 });
           document.querySelector('h1').focus({ preventScroll: true });
         });
-        // The section in view is the last whose top has passed the upper third of the screen; at the top, the first.
+        // The section in view is the last whose top has passed the upper third of the screen. At the very top it is
+        // Top; at the very end it is the last section, whose top the page cannot scroll that far (shyden-labs/hands-on#222;
+        // Bootstrap's scrollspy does the same).
         const whereAmI = () => {
+          const atEnd = Math.ceil(scrollY + innerHeight) >= document.documentElement.scrollHeight - 1;
           const passed = links.filter((a) => document.querySelector(a.hash).getBoundingClientRect().top <= innerHeight * 0.3);
-          const here = passed.at(-1) ?? links[0];
+          let here = passed.at(-1) ?? links[0];
+          if (scrollY < 1) here = links[0];
+          else if (atEnd) here = links.at(-1);
           for (const a of links) {
             if (a === here) a.setAttribute('aria-current', 'true');
             else a.removeAttribute('aria-current');
