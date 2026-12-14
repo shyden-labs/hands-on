@@ -10,7 +10,7 @@ import { ACHIEVEMENTS, LANGUAGES, TOPICS } from './list.ts';
 import { ART, artOf } from './medals.ts';
 import { pick } from './pick.ts';
 import { reportLink } from './report.ts';
-import { finishSignIn, SIGN_IN, signedInAs, signOut, startSignIn } from './sign-in.ts';
+import { finishSignIn, forgetOldKey, SIGN_IN, signedInAs, signOut, startSignIn, throughWorker } from './sign-in.ts';
 import { pageStore } from './store.ts';
 import type { Entry, Grade, Scored } from './types.ts';
 
@@ -175,7 +175,20 @@ export function record(to: {
     .replace('__ABOUT__', () => (line ? `<p class="lead">${safe(line)}</p>` : ''))
     .replace('__DATA__', () => data)
     .replace('/* __STREAK__ */', () =>
-      [streakOf, heldUntilChecked, addResult, dayDetail, pageStore, reportLink, startSignIn, finishSignIn, signOut, signedInAs]
+      [
+        streakOf,
+        heldUntilChecked,
+        addResult,
+        dayDetail,
+        pageStore,
+        reportLink,
+        startSignIn,
+        finishSignIn,
+        signOut,
+        signedInAs,
+        throughWorker,
+        forgetOldKey,
+      ]
         .map(String)
         .join('\n'),
     )

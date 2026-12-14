@@ -1,6 +1,7 @@
 // Sign in with GitHub on a copy's page (shyden-labs/hands-on#185; plan docs/superpowers/plans/2026-12-13-sign-in-with-github.md,
-// Task 5). The real Worker (workers/sign-in/sign-in.ts) answers on https://sign-in.test, in this process; GitHub is
-// stood in, in the browser and for the Worker. The page is served from https://pages.test, as GitHub Pages serves a
+// Task 5; shyden-labs/hands-on#227, plan docs/superpowers/plans/2026-12-14-sign-in-cookie.md, Task 5). The real Worker
+// (workers/sign-in/sign-in.ts) answers on https://sign-in.test, in this process, and keeps the key in the copy's cookie;
+// GitHub is stood in for the Worker, and the page must never call GitHub itself. The page is served from https://pages.test, as GitHub Pages serves a
 // copy, so CORS sees a real origin.
 import { createHash, generateKeyPairSync } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -33,7 +34,32 @@ interface GitHub {
   challenge: string;
   saved: string[];
   revoked: string[];
+  /** Seconds each key GitHub gives lasts: under the Worker's 60 s margin, every call renews it first. */
+  expiresIn: number;
+  /** Refresh tokens GitHub still takes: each works once, as GitHub's do ("Refreshing user access tokens"). */
+  refreshes: Set<string>;
+  /** How many renewals GitHub made, and how many came with a refresh token already used. */
+  renewed: number;
+  reused: number;
+  /** Each call the Worker was asked, as "METHOD /path", and whether /me came with the copy's cookie. */
+  workerSaw: string[];
+  cookieOnMe: boolean;
+  /** Calls the page made to api.github.com itself: there must be none, as the Worker makes them all. */
+  pageCalls: number;
 }
+
+/** A key and a one-use refresh token, as GitHub gives them (GitHub: "Generating a user access token for a GitHub App"). */
+const keys = (github: GitHub, access: string) => {
+  const refresh = `ghr_${github.refreshes.size + github.renewed + 1}`;
+  github.refreshes.add(refresh);
+  return {
+    access_token: access,
+    expires_in: github.expiresIn,
+    refresh_token: refresh,
+    refresh_token_expires_in: 15_897_600,
+    token_type: 'bearer',
+  };
+};
 
 /** GitHub as the Worker meets it: the app's own calls, the code swap and the revoke. */
 const forWorker = (github: GitHub) => async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -42,23 +68,45 @@ const forWorker = (github: GitHub) => async (input: RequestInfo | URL, init?: Re
   const json = (body: unknown, status = 200) => Response.json(body, { status });
   if (request.url.startsWith('https://github.com/login/oauth/access_token')) {
     const sent = new URLSearchParams(await request.text());
+    if (sent.get('grant_type') === 'refresh_token') {
+      const used = sent.get('refresh_token') ?? '';
+      if (!github.refreshes.delete(used)) {
+        github.reused++;
+        return json({ error: 'bad_refresh_token' });
+      }
+      github.renewed++;
+      return json(keys(github, 'ghu_owner'));
+    }
     const verified =
       base64url(
         createHash('sha256')
           .update(sent.get('code_verifier') ?? '')
           .digest(),
       ) === github.challenge;
-    return verified && sent.get('code') === 'c1' ? json({ access_token: 'ghu_owner' }) : json({ error: 'bad_verification_code' });
+    return verified && sent.get('code') === 'c1' ? json(keys(github, 'ghu_owner')) : json({ error: 'bad_verification_code' });
   }
   if (pathname === '/repos/shyden-labs/hands-on/installation') return json({ id: 7 });
   if (pathname === '/app/installations/7/access_tokens') return json({ token: 'ghs_app' }, 201);
   if (pathname === '/repos/shyden-labs/hands-on/pages') return json({ html_url: PAGES });
-  // The Worker gives the token only to someone who can write to the copy.
-  if (pathname === '/repos/shyden-labs/hands-on')
-    return json({ permissions: { admin: github.login === 'shyden-labs', push: github.login === 'shyden-labs' } });
   if (pathname === `/applications/${CLIENT_ID}/token` && request.method === 'DELETE') {
     github.revoked.push(((await request.json()) as { access_token: string }).access_token);
     return new Response(null, { status: 204 });
+  }
+  // The rest are the owner's own calls, which the Worker makes with the owner's key.
+  if (!github.reachable) throw new TypeError('fetch failed');
+  if (request.method === 'GET' && pathname === '/user') github.whoAsks++;
+  if (!github.accepts) return json({ message: 'Bad credentials' }, 401);
+  if (pathname === '/user') return json({ login: github.login, avatar_url: 'https://avatars.test/u/1' });
+  // The Worker gives the sign-in only to the copy's owner, asked again on every load.
+  if (pathname === '/repos/shyden-labs/hands-on')
+    return json({ permissions: { admin: github.login === 'shyden-labs', push: github.login === 'shyden-labs' } });
+  if (pathname.startsWith('/repos/shyden-labs/hands-on/contents/')) {
+    if (request.method === 'GET') return json({ message: 'Not Found' }, 404);
+    if (github.refuseSaves) return json({ message: 'Bad credentials' }, 401);
+    const name = pathname.split('/').at(-1) ?? '';
+    // The owner's last look (seen.json) is saved a few seconds after any change; this journey checks the others.
+    if (name !== 'seen.json') github.saved.push(name);
+    return json({}, 201);
   }
   return json({ message: 'Not Found' }, 404);
 };
@@ -84,6 +132,13 @@ async function standIn(player: Page, over: Partial<GitHub> = {}): Promise<GitHub
     challenge: '',
     saved: [],
     revoked: [],
+    expiresIn: 28_800,
+    refreshes: new Set(),
+    renewed: 0,
+    reused: 0,
+    workerSaw: [],
+    cookieOnMe: false,
+    pageCalls: 0,
     ...over,
   };
   await serve(player, github);
@@ -118,12 +173,15 @@ async function serve(page: Page, github: GitHub): Promise<void> {
   await page.route(`${WORKER}/**`, async (route: Route) => {
     const asked = route.request();
     try {
+      const { pathname } = new URL(asked.url());
+      github.workerSaw.push(`${asked.method()} ${pathname}`);
+      if (pathname === '/me' && /__Host-hands-on-/.test((await asked.allHeaders()).cookie ?? '')) github.cookieOnMe = true;
       const request = new Request(asked.url(), {
         method: asked.method(),
         headers: await asked.allHeaders(),
         body: asked.postData() ?? null,
       });
-      const env: Env = { CLIENT_ID, CLIENT_SECRET: 'secret', APP_ID: '1', APP_KEY };
+      const env: Env = { CLIENT_ID, CLIENT_SECRET: 'secret', APP_ID: '1', APP_KEY, COOKIE_KEY: Buffer.alloc(32, 3).toString('base64') };
       const answer = await handle(request, env, forWorker(github));
       console.log(`worker: ${asked.method()} ${asked.url()} -> ${answer.status} ${answer.headers.get('location') ?? ''}`);
       const location = answer.headers.get('location');
@@ -140,34 +198,10 @@ async function serve(page: Page, github: GitHub): Promise<void> {
       await route.fulfill({ status: 500, body: String(error) });
     }
   });
-  // GitHub's API, as the page meets it. Real GitHub answers a page's cross-origin call with CORS headers, so this does.
+  // The page never calls GitHub itself: the Worker makes every call with the key it keeps (shyden-labs/hands-on#227).
   await page.route('https://api.github.com/**', async (route) => {
-    const asked = route.request();
-    const { pathname } = new URL(asked.url());
-    const reply = (status: number, json: unknown) =>
-      route.fulfill({
-        status,
-        json,
-        headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'Authorization, Content-Type, Accept' },
-      });
-    if (!github.reachable) return route.abort('internetdisconnected');
-    if (asked.method() === 'OPTIONS') return reply(204, {});
-    // Who the owner is signed in as, which the page shows (Shyden, 2026-12-14).
-    if (asked.method() === 'GET' && pathname === '/user') github.whoAsks++;
-    if (asked.method() === 'GET' && !github.accepts) return reply(401, { message: 'Bad credentials' });
-    if (asked.method() === 'GET' && pathname === '/user')
-      return reply(200, { login: github.login, avatar_url: 'https://avatars.test/u/1' });
-    // Whether the account owns the copy: asked again on every load.
-    if (asked.method() === 'GET' && pathname === '/repos/shyden-labs/hands-on')
-      return reply(200, { permissions: { admin: github.login === 'shyden-labs', push: github.login === 'shyden-labs' } });
-    if (asked.method() === 'PUT') {
-      if (github.refuseSaves) return reply(401, { message: 'Bad credentials' });
-      const name = pathname.split('/').at(-1) ?? '';
-      // The owner's last look (seen.json) is saved a few seconds after any change; this journey checks the others.
-      if (name !== 'seen.json') github.saved.push(name);
-      return reply(201, {});
-    }
-    return reply(404, { message: 'Not Found' });
+    github.pageCalls++;
+    await route.abort('blockedbyclient');
   });
   await page.route('https://avatars.test/**', (route) => route.fulfill({ contentType: 'image/png', body: SQUARE }));
 }
@@ -209,6 +243,10 @@ test('only the signed-in owner can edit, and signing out takes the controls away
   await expect(player.locator('#who img')).toHaveAttribute('src', 'https://avatars.test/u/1');
   await expect(change(player), 'the controls appear with no reload').toBeVisible();
   expect(player.url(), 'the address keeps no code or state').toBe(PAGES);
+  // The key stays with the Worker, sealed in a cookie no script can read (shyden-labs/hands-on#227).
+  const kept = await player.evaluate(() => JSON.stringify([Object.entries(localStorage), Object.entries(sessionStorage), document.cookie]));
+  expect(kept, 'no GitHub key in either storage or a readable cookie').not.toContain('ghu_');
+  expect(github.cookieOnMe, "the browser kept the Worker's Partitioned cookie and sent it to /me").toBe(true);
 
   await wearButtons(player).first().click();
   await expect(player.locator('#badgeSaid')).toContainText('Now wearing');
@@ -236,6 +274,7 @@ test('only the signed-in owner can edit, and signing out takes the controls away
   await expect(change(player)).toBeHidden();
   await expect(wearButtons(player)).toHaveCount(0);
   expect(github.revoked).toEqual(['ghu_owner']);
+  expect(github.pageCalls, 'the page never called GitHub itself').toBe(0);
 });
 
 // The dialog follows WAI-ARIA's Dialog (Modal) pattern, and never closes by accident (shyden-labs/hands-on#187).
@@ -370,15 +409,42 @@ test('a sign-in covers every tab of the browser, and Sign out ends it in every t
 
   await signIn(player).click();
   await expect(signOut(player)).toBeVisible();
-  await other.reload();
-  await expect(signOut(other), 'the other tab, refreshed, is signed in too').toBeVisible();
+  // The signed-in tab leaves a marker; the other tab reloads on it, asking the Worker who is signed in.
+  await expect(signOut(other), 'the other tab is signed in too, with no reload by hand').toBeVisible();
   await expect(change(other)).toBeVisible();
+  for (const tab of [player, other]) await expect(tab.locator('header')).toContainText('Signed in as shyden-labs');
 
   await signOut(player).click();
   await expect(signIn(other), 'signing out in one tab signs out the other at once').toBeVisible();
   await expect(change(other)).toBeHidden();
-  await other.reload();
-  await expect(signIn(other)).toBeVisible();
+  expect(github.workerSaw, 'the Worker was asked to sign out').toContain('POST /revoke');
+  expect(github.revoked).toEqual(['ghu_owner']);
+  for (const tab of [player, other]) {
+    await tab.reload();
+    await expect(signIn(tab), 'every tab stays signed out').toBeVisible();
+  }
+  await other.close();
+});
+
+// GitHub's keys last 8 hours and each refresh token works once: two tabs renewing at the same moment would spend one
+// token twice and sign one tab out, so the Worker's calls queue on one lock per copy (shyden-labs/hands-on#227).
+test('a key near its end is renewed once, and both tabs stay signed in', async ({ player }) => {
+  // Every key lasts 30 s, under the Worker's 60 s margin, so every call renews it first.
+  const github = await standIn(player, { expiresIn: 30 });
+  const other = await player.context().newPage();
+  await serve(other, github);
+  await other.goto(PAGES);
+  await signIn(player).click();
+  await expect(signOut(other)).toBeVisible();
+  const before = github.renewed;
+  await Promise.all([player.reload(), other.reload()]);
+  for (const tab of [player, other]) {
+    await expect(signOut(tab), 'both tabs stay signed in').toBeVisible();
+    await expect(change(tab)).toBeVisible();
+  }
+  expect(github.renewed, 'each reload renewed the key').toBeGreaterThanOrEqual(before + 2);
+  expect(github.reused, 'no refresh token was spent twice').toBe(0);
+  expect(github.pageCalls).toBe(0);
   await other.close();
 });
 
