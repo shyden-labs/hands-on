@@ -8,6 +8,8 @@ import type { Locator, Page } from '@playwright/test';
 import { contrast, expect, test, WIDTHS } from './player.ts';
 
 const SECTIONS = [
+  // The page's top first (shyden-labs/hands-on#222; Shyden, 2026-12-14: "there's no link here that takes you to the top").
+  ['Top', 'top'],
   ['Streak', 'streak'],
   ['Medals', 'achievements'],
   ['Badges', 'badges'],
@@ -84,6 +86,15 @@ test('on a wide screen, the drawer is open beside the content, goes to each sect
       await drawer.getByRole('link', { name: 'Recent work' }).click();
       await expect.poll(() => inView(player, 'recent')).toBe(true);
       await expect(drawer.getByRole('link', { name: 'Recent work' })).toHaveAttribute('aria-current', 'true');
+      // The last section is marked too, though its top cannot reach the upper third: the page ends first (shyden-labs/hands-on#222).
+      await drawer.getByRole('link', { name: 'Make your own' }).click();
+      await expect
+        .poll(() => player.evaluate(() => Math.ceil(scrollY + innerHeight) >= document.documentElement.scrollHeight - 1))
+        .toBe(true);
+      await expect(drawer.getByRole('link', { name: 'Make your own' })).toHaveAttribute('aria-current', 'true');
+      await expect(drawer.locator('[aria-current]')).toHaveCount(1);
+      await drawer.getByRole('link', { name: 'Recent work' }).click();
+      await expect.poll(() => inView(player, 'recent')).toBe(true);
       const fill = (name: string) => drawer.getByRole('link', { name }).evaluate((el) => getComputedStyle(el).backgroundColor);
       expect.soft(await fill('Recent work'), 'the current section is a tinted pill').not.toMatch(CLEAR);
       expect.soft(await contrast(drawer.getByRole('link', { name: 'Recent work' })), 'the current section').toBeGreaterThanOrEqual(4.5);
@@ -109,7 +120,7 @@ test('on a wide screen, the drawer is open beside the content, goes to each sect
       await player.mouse.move(width / 2, 450);
       await player.mouse.wheel(0, -100_000);
       await expect.poll(() => player.evaluate(() => scrollY)).toBe(0);
-      await expect(drawer.getByRole('link', { name: 'Streak' })).toHaveAttribute('aria-current', 'true');
+      await expect(drawer.getByRole('link', { name: 'Top' })).toHaveAttribute('aria-current', 'true');
       await expect(drawer.locator('[aria-current]')).toHaveCount(1);
 
       // Folded, right to left, into a slim strip down the whole left edge; the content still covers nothing.
@@ -152,7 +163,7 @@ test('on narrower screens, a Sections button slides the drawer out over a dimmed
       const { box } = await placeOf(player, drawer);
       expect.soft(box?.width ?? width, 'it leaves some page showing beside it').toBeLessThanOrEqual(width - 56);
       // Focus goes into the drawer, and the page beside it is dimmed.
-      await expect(drawer.getByRole('link', { name: 'Streak' })).toBeFocused();
+      await expect(drawer.getByRole('link', { name: 'Top' })).toBeFocused();
       const dim = await player.evaluate(
         ({ x, y }) => {
           const at = document.elementFromPoint(x, y);
