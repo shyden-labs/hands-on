@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { finishSignIn, signOut, startSignIn } from '../../../game/sign-in.ts';
+import { finishSignIn, signedInAs, signOut, startSignIn } from '../../../game/sign-in.ts';
 
 /**
  * The page's side of Sign in with GitHub (shyden-labs/hands-on#185; plan
@@ -50,6 +50,15 @@ describe('startSignIn', () => {
       code_challenge_method: 'S256',
     });
     expect(JSON.parse(keep.getItem(PENDING) ?? '')).toEqual({ verifier: RFC_VERIFIER, state: `AQEBAQEBAQEBAQEBAQEBAQ.${REPO}` });
+  });
+
+  // "Sign in as <owner>" after another account (Shyden, 2026-12-14): GitHub's chooser, suggesting the owner.
+  it("asks GitHub for its account chooser, suggesting the owner's account, when told whom to sign in as", async () => {
+    let went = '';
+    await startSignIn({ clientId: 'Iv1.app', worker: WORKER, repo: REPO, keep: tab(), go: (url) => (went = url), random, as: 'ShydenMcM' });
+    const { searchParams } = new URL(went);
+    expect(searchParams.get('login')).toBe('ShydenMcM');
+    expect(searchParams.get('prompt')).toBe('select_account');
   });
 
   it('makes a fresh verifier of 43 characters each time, by default from the browser', async () => {
@@ -129,12 +138,14 @@ describe('finishSignIn', () => {
     expect(keep.getItem(PENDING)).toBeNull();
   });
 
-  it('names the owner when the account cannot write to the copy', async () => {
+  // The other account is never named (Shyden, 2026-12-14, "Don't name it"); the owner is, so the page can offer them.
+  it('says the account is not the owner, naming only the owner, when it does not own the copy', async () => {
     const { ask } = worker(403, { error: 'not_owner' });
     const keep = tab(pending);
-    await expect(finishSignIn({ worker: WORKER, repo: REPO, href: back, keep, ask, clean: () => undefined })).rejects.toThrow(
-      'This GitHub account cannot change this page: it belongs to ShydenMcM.',
-    );
+    await expect(finishSignIn({ worker: WORKER, repo: REPO, href: back, keep, ask, clean: () => undefined })).rejects.toMatchObject({
+      message: "That GitHub account isn't ShydenMcM's.",
+      owner: 'ShydenMcM',
+    });
     expect(keep.getItem(TOKEN)).toBeNull();
   });
 
@@ -184,4 +195,24 @@ describe('signOut', () => {
 it('the RFC vector holds in Node too, so the test data is right', () => {
   expect(createHash('sha256').update(RFC_VERIFIER).digest('base64url')).toBe(RFC_CHALLENGE);
   expect(Buffer.from(RFC_OCTETS).toString('base64url')).toBe(RFC_VERIFIER);
+});
+
+// Who the owner is signed in as, shown on the page (Shyden, 2026-12-14).
+describe('signedInAs', () => {
+  it("asks GitHub, with the token, for the account's name and picture", async () => {
+    const asked: { url: string; auth: string | null }[] = [];
+    const ask = (url: RequestInfo | URL, init?: RequestInit) => {
+      asked.push({ url: url instanceof Request ? url.url : url.toString(), auth: new Headers(init?.headers).get('authorization') });
+      return Promise.resolve(Response.json({ login: 'ShydenMcM', avatar_url: 'https://avatars.test/u/1', id: 9 }));
+    };
+    expect(await signedInAs({ token: 'ghu_owner', ask })).toEqual({ login: 'ShydenMcM', avatar: 'https://avatars.test/u/1' });
+    expect(asked).toEqual([{ url: 'https://api.github.com/user', auth: 'Bearer ghu_owner' }]);
+  });
+  it.each([
+    ['GitHub refuses', () => Promise.resolve(Response.json({ message: 'Bad credentials' }, { status: 401 }))],
+    ['the network fails', () => Promise.reject(new TypeError('Failed to fetch'))],
+    ['the answer is not JSON', () => Promise.resolve(new Response('no'))],
+  ])('gives nothing when %s', async (_, ask) => {
+    expect(await signedInAs({ token: 'ghu_owner', ask })).toBeNull();
+  });
 });

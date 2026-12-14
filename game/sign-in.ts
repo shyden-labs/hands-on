@@ -28,6 +28,8 @@ export async function startSignIn({
   keep: Keep;
   go: (url: string) => void;
   random?: <T extends Uint8Array<ArrayBuffer>>(bytes: T) => T;
+  /** The account to suggest in GitHub's account chooser: the owner, after another account signed in. */
+  as?: string;
 }): Promise<void> {
   const base64url = (bytes: Uint8Array) =>
     btoa(String.fromCodePoint(...bytes))
@@ -113,4 +115,9 @@ export async function signOut({ worker, repo, keep, ask }: { worker: string; rep
   } catch {
     // Offline or refused: the token is already forgotten here, and GitHub expires it within 8 hours.
   }
+}
+
+/** Stub only (red first): who the token is signed in as. */
+export function signedInAs({ token, ask }: { token: string; ask: typeof fetch }): Promise<{ login: string; avatar: string } | null> {
+  return Promise.reject(new Error(`Not written yet: ${token.length} ${typeof ask}`));
 }
