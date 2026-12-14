@@ -3423,11 +3423,16 @@
               return { getItem: () => null, setItem: () => {}, removeItem: () => {} };
             }
           },
+          // Where the token is kept (shyden-labs/hands-on#185).
+          shareStore = () => tabStore(),
           leaving = {
             worker: D.signIn.worker,
             repo: D.repo,
             get keep() {
               return tabStore();
+            },
+            get share() {
+              return shareStore();
             },
             ask: (url, o) => fetch(url, o),
           },
@@ -3509,10 +3514,10 @@
           // (shyden-labs/hands-on#185: a reload never trusts what the tab remembers).
           let me = null;
           try {
-            const kept = tabStore().getItem('hands-on-token') ?? '';
+            const kept = shareStore().getItem('hands-on-token') ?? '';
             me = await signedInAs({ token: kept, repo: D.repo, ask: (url, o) => fetch(url, { ...o, cache: 'no-store' }) });
             if (kept && !me) {
-              tabStore().removeItem('hands-on-token');
+              shareStore().removeItem('hands-on-token');
               signSaid('Your GitHub sign-in has ended. Sign in again to make changes.');
             }
             useToken(me ? kept : '');
