@@ -353,10 +353,10 @@ async function askOwner(asked: Asked, key: string): Promise<Owner | 'signed_out'
   return permissions?.admin ? { login, avatar_url } : 'signed_out';
 }
 
-/** Keeps GitHub's answer in KV: an owner is written when it changed, a refusal forgets the entry. */
+/** Keeps GitHub's answer in KV: an owner is written when it changed, a refusal (only ever a re-check's) forgets the entry. */
 async function keepOwner(asked: Asked, entry: string, owner: Owner | 'signed_out', had: Owner | null): Promise<void> {
   if (owner === 'signed_out') {
-    if (had) await asked.env.PAGES.delete(entry).catch(() => undefined);
+    await asked.env.PAGES.delete(entry).catch(() => undefined);
     return;
   }
   const value = JSON.stringify(owner);
