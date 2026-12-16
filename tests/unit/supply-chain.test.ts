@@ -224,8 +224,8 @@ describe('the template runs one Node and one runner, pinned exactly', () => {
       .filter(([, entry]) => entry.hasInstallScript === true)
       .map(([path]) => path.slice(path.lastIndexOf('node_modules/') + 'node_modules/'.length));
     expect([withScripts.sort(), Object.keys({ ...manifest().allowScripts }).sort()]).toEqual([
-      ['esbuild', 'fsevents'],
-      ['esbuild', 'fsevents'],
+      ['esbuild', 'fsevents', 'workerd'],
+      ['esbuild', 'fsevents', 'workerd'],
     ]);
   });
 });

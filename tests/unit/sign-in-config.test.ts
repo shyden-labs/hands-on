@@ -62,7 +62,10 @@ describe('the sign-in Worker', () => {
  * developers.cloudflare.com/cf/wrangler/migrate/): each Wrangler environment is a mode, chosen with `cf deploy --mode`.
  */
 describe('the sign-in Worker for cf', async () => {
-  const { default: config } = (await import('../../workers/sign-in/cloudflare.config.ts')) as {
+  // A path TypeScript does not follow: the config is checked against the Workers runtime types by workers/sign-in's
+  // own tsconfig, which Node's types here would clash with.
+  const path = '../../workers/sign-in/cloudflare.config.ts';
+  const { default: config } = (await import(/* @vite-ignore */ path)) as {
     default: (ctx: { mode: string }) => { accountId?: string; worker: Record<string, unknown> };
   };
 
