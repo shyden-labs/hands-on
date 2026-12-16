@@ -2,7 +2,7 @@
 # The watchdog reads `deadline` every 500 ms while the installer writes and removes it before and after each limited call;
 # on 2026-12-16 a write that landed during a read failed with "being used by another process" and stopped an install.
 # This runs the real watchdog from install.ps1 and writes and removes the file as the installer does, as fast as it can,
-# for long enough that reads and writes are sure to meet.
+# for long enough that reads and writes are sure to meet. A read that meets a half-written file must not stop anything.
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 
@@ -41,11 +41,14 @@ try {
 }
 finally {
     $alive = -not $watcher.HasExited
+    # A read that caught the file half written must never count as a deadline long past.
+    $stopped = Get-Content (Join-Path $folder 'stopped') -Raw -ErrorAction SilentlyContinue
     Stop-Process -Id $watcher.Id -Force -ErrorAction SilentlyContinue
     Remove-Item -Recurse -Force $folder -ErrorAction SilentlyContinue
 }
 
 if (-not $alive) { Exit-Proof 'the watchdog stopped before the writes ended, so nothing was proven' }
+if ($stopped) { Exit-Proof "the watchdog stopped a call whose deadline was an hour away: $stopped" }
 if ($failures.Count -gt 0) {
     Exit-Proof "$($failures.Count) of $writes writes or removals failed while the watchdog read the file; first: $($failures[0])"
 }
