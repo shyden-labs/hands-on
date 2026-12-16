@@ -25,9 +25,9 @@ const keep = steps.find((step) => step.uses?.startsWith('actions/upload-artifact
 const lock = parse(readFileSync('.github/workflows/actions.lock', 'utf8')) as { workflows: Record<string, string[]> };
 
 describe('browser.yml keeps what Playwright saw', () => {
-  it('uploads tests/e2e/test-results/ (Playwright puts it beside its config) only when a check failed, kept 7 days, after the checks ran', () => {
+  it('uploads test-results/ (where Playwright wrote it on CI, measured on PR 239) only when a check failed, kept 7 days, after the checks ran', () => {
     expect(keep?.if).toBe('${{ failure() }}');
-    expect(keep?.with?.['path']).toBe('tests/e2e/test-results/');
+    expect(keep?.with?.['path']).toBe('test-results/');
     expect(keep?.with?.['retention-days']).toBe(7);
     expect(keep?.with?.['if-no-files-found']).toBe('ignore');
     expect(steps.indexOf(keep as Step)).toBeGreaterThan(steps.findIndex((step) => step.name === 'Browser checks'));
