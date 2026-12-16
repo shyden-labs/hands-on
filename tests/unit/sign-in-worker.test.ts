@@ -963,6 +963,17 @@ describe("who is signed in, kept for the key's life", () => {
     await expect(finished()).rejects.toThrow(SyntaxError);
   });
 
+  // A cookie copied before signing out must stop working at once (shyden-labs/hands-on#227), not after one more load.
+  it('forgets the kept answer on sign-out, so a cookie copied before it is signed out at once', async () => {
+    stored.set(await keptKey(), JSON.stringify(OWNER));
+    const { ask } = gitHub({ 'GET https://api.github.com/user': () => Response.json({ message: 'Bad credentials' }, { status: 401 }) });
+    const copied = await signedIn();
+    expect((await handle(post(`/revoke?repo=${REPO}`, {}, PAGE, copied), ENV, ask, background)).status).toBe(204);
+    expect(deletes).toContain(await keptKey());
+    expect((await handle(call('GET', `/me?repo=${REPO}`, copied), ENV, ask, background)).status).toBe(401);
+    await finished();
+  });
+
   it('asks GitHub when KV holds something that is not an answer', async () => {
     stored.set(await keptKey(), 'not json');
     const { ask, seen } = withAvatar();
