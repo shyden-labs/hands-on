@@ -384,7 +384,49 @@ export async function handle(
   const state = url.searchParams.get('state') ?? '';
   const named = url.pathname === '/callback' ? state.split('.').slice(1).join('.') : (url.searchParams.get('repo') ?? '');
   if (!REPO.test(named)) return new Response(CANNOT, { status: 400 });
-  return route({ request, url, env, ask, repo: named, state, later });
+  const timed = timing();
+  const answer = await route({ request, url, env: timed.env(env), ask: timed.ask(ask), repo: named, state, later });
+  return timed.on(answer);
+}
+
+/**
+ * Where an answer's time went: each KV read and GitHub call with its duration, as W3C Server Timing, which DevTools
+ * shows under a request's Timing tab. A load after an idle spell took 3.4 s on /me with the page address already kept
+ * (measured 2026-12-16, shyden-labs/hands-on#230); this says which call cost it. Durations are whole milliseconds.
+ */
+function timing() {
+  const entries: string[] = [];
+  const time = async <T>(name: string, desc: string, work: () => Promise<T>): Promise<T> => {
+    const began = Date.now();
+    try {
+      return await work();
+    } finally {
+      entries.push(`${name};desc="${desc}";dur=${Date.now() - began}`);
+    }
+  };
+  return {
+    ask:
+      (ask: typeof fetch): typeof fetch =>
+      (input, init) =>
+        time('github', new URL(new Request(input).url).pathname, () => ask(input, init)),
+    env: (env: Env): Env => ({
+      ...env,
+      PAGES: {
+        get: (key) => time('kv', 'get', () => env.PAGES.get(key)),
+        put: (key, value, options) => env.PAGES.put(key, value, options),
+        delete: (key) => env.PAGES.delete(key),
+      },
+    }),
+    /** The answer with its timings, readable by the page it allows. */
+    on: (answer: Response): Response => {
+      if (!entries.length) return answer;
+      const timed = new Response(answer.body, answer);
+      timed.headers.set('server-timing', entries.join(', '));
+      const allowed = answer.headers.get('access-control-allow-origin');
+      if (allowed) timed.headers.set('timing-allow-origin', allowed);
+      return timed;
+    },
+  };
 }
 
 /** Cloudflare's per-request context: work given to waitUntil runs on after the answer is sent. */
