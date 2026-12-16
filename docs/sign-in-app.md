@@ -41,8 +41,9 @@ Then delete both `.pem` files.
 
 ## 2a. Give the Worker its page-address store
 
-Every Worker instance shares each copy's page address through Workers KV (shyden-labs/hands-on#230). Once per
-environment, naming that environment's account:
+Every Worker instance shares each copy's page address through Workers KV (shyden-labs/hands-on#230), and who each
+sign-in key belongs to, kept by a SHA-256 of the key (never the key) for its 8-hour life, re-checked with GitHub after
+every load and forgotten on sign-out. Once per environment, naming that environment's account:
 
 ```sh
 CLOUDFLARE_ACCOUNT_ID=<the environment's account id> npx wrangler kv namespace create PAGES --config workers/sign-in/wrangler.jsonc --env dev
