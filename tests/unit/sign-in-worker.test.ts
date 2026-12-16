@@ -14,12 +14,18 @@ const COOKIE_KEY = Buffer.alloc(32, 5).toString('base64');
 const stored = new Map<string, string>();
 const expires = new Map<string, number>();
 const puts: { key: string; value: string; options: unknown }[] = [];
+const deletes: string[] = [];
 const PAGES = {
   get: (key: string) => Promise.resolve((expires.get(key) ?? Infinity) > Date.now() ? (stored.get(key) ?? null) : null),
   put: (key: string, value: string, options: { expirationTtl: number }) => {
     puts.push({ key, value, options });
     stored.set(key, value);
     expires.set(key, Date.now() + options.expirationTtl * 1000);
+    return Promise.resolve();
+  },
+  delete: (key: string) => {
+    deletes.push(key);
+    stored.delete(key);
     return Promise.resolve();
   },
 };
@@ -88,6 +94,7 @@ beforeEach(() => {
   stored.clear();
   expires.clear();
   puts.length = 0;
+  deletes.length = 0;
 });
 
 describe('/callback', () => {
@@ -635,7 +642,8 @@ describe('preflight and the rest', () => {
   });
 
   it('answers as a Worker, through its default export', async () => {
-    expect((await worker.fetch(at('/'), ENV)).status).toBe(404);
+    const waitUntil = vi.fn();
+    expect((await worker.fetch(at('/'), ENV, { waitUntil })).status).toBe(404);
   });
 
   it('knows no other address', async () => {
@@ -712,11 +720,63 @@ describe('the page address, shared by every Worker instance', () => {
     at(`/token?repo=${repo}`, { method: 'OPTIONS', headers: { origin: PAGE, 'access-control-request-method': 'POST' } });
   const toGitHub = (seen: Seen[]) => seen.filter((s) => s.url.startsWith('https://api.github.com/')).length;
 
-  it('takes the address from KV on a fresh instance after an idle spell, without asking GitHub', async () => {
+  /** Work the Worker leaves running after it answers (Cloudflare's waitUntil), stood in. */
+  const later: Promise<unknown>[] = [];
+  const background = (work: Promise<unknown>) => void later.push(work);
+  const finished = async () => {
+    await Promise.all(later.splice(0));
+  };
+
+  it('answers from KV on a fresh instance after an idle spell, without waiting for GitHub', async () => {
+    stored.set(`page:${REPO}`, `${PAGE}/`);
+    const never = () => new Promise<Response>(() => undefined);
+    expect((await handle(preflight(), ENV, never, background)).status).toBe(204);
+    expect(later).toHaveLength(1);
+    later.length = 0;
+  });
+
+  // Stale-while-revalidate (RFC 5861): an address from KV is checked with GitHub after the answer, so a page that moved
+  // (its old custom domain perhaps taken by someone else) is trusted for one call at most, not for the rest of the day.
+  it('checks an address from KV with GitHub afterwards, writing nothing when it still holds', async () => {
     stored.set(`page:${REPO}`, `${PAGE}/`);
     const { ask, seen } = gitHub();
-    expect((await handle(preflight(), ENV, ask)).status).toBe(204);
-    expect(toGitHub(seen)).toBe(0);
+    expect((await handle(preflight(), ENV, ask, background)).status).toBe(204);
+    await finished();
+    expect(toGitHub(seen)).toBe(3);
+    expect(puts).toEqual([]);
+    expect(deletes).toEqual([]);
+  });
+
+  it('forgets an address from KV that GitHub no longer gives, in KV and in memory', async () => {
+    stored.set(`page:${REPO}`, `${PAGE}/`);
+    const { ask } = gitHub({ [`GET https://api.github.com/repos/${REPO}/pages`]: () => new Response(null, { status: 404 }) });
+    await handle(preflight(), ENV, ask, background);
+    await finished();
+    expect(deletes).toEqual([`page:${REPO}`]);
+    expect((await handle(preflight(), ENV, ask, background)).status).toBe(403);
+  });
+
+  it('replaces an address from KV when GitHub gives another, in KV and in memory', async () => {
+    stored.set(`page:${REPO}`, 'https://old.example/');
+    const { ask } = gitHub();
+    const fromOld = at(`/token?repo=${REPO}`, {
+      method: 'OPTIONS',
+      headers: { origin: 'https://old.example', 'access-control-request-method': 'POST' },
+    });
+    expect((await handle(fromOld, ENV, ask, background)).status).toBe(204);
+    await finished();
+    expect(puts).toEqual([{ key: `page:${REPO}`, value: `${PAGE}/`, options: { expirationTtl: 86_400 } }]);
+    expect((await handle(fromOld, ENV, ask, background)).status).toBe(403);
+    expect((await handle(preflight(), ENV, ask, background)).status).toBe(204);
+  });
+
+  it('keeps the address from KV when GitHub cannot be reached for the check', async () => {
+    stored.set(`page:${REPO}`, `${PAGE}/`);
+    const down = () => Promise.reject(new TypeError('fetch failed'));
+    await handle(preflight(), ENV, down, background);
+    await finished();
+    expect(deletes).toEqual([]);
+    expect((await handle(preflight(), ENV, down, background)).status).toBe(204);
   });
 
   it('puts the address GitHub gave in KV for a day', async () => {
