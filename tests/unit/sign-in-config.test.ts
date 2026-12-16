@@ -56,3 +56,41 @@ describe('the sign-in Worker', () => {
     expect(JSON.stringify(settings)).not.toMatch(/CLIENT_SECRET|APP_KEY|PRIVATE KEY/);
   });
 });
+
+/**
+ * The same settings for `cf`, Cloudflare's CLI, which reads only cloudflare.config.ts (shyden-labs/hands-on#240;
+ * developers.cloudflare.com/cf/wrangler/migrate/): each Wrangler environment is a mode, chosen with `cf deploy --mode`.
+ */
+describe('the sign-in Worker for cf', async () => {
+  const { default: config } = (await import('../../workers/sign-in/cloudflare.config.ts')) as {
+    default: (ctx: { mode: string }) => { accountId?: string; worker: Record<string, unknown> };
+  };
+
+  it('with no mode, is the sign-in code with no account or app chosen', () => {
+    expect(config({ mode: 'production' })).toEqual({
+      worker: { name: 'hands-on-sign-in', compatibilityDate: '2026-12-01', entrypoint: 'sign-in.ts' },
+    });
+  });
+
+  it('in dev mode, uses the non-prod account, the DEV GitHub App and dev-PAGES, at its workers.dev address only', () => {
+    expect(config({ mode: 'dev' })).toEqual({
+      accountId: NON_PROD,
+      worker: {
+        name: 'hands-on-sign-in-dev',
+        compatibilityDate: '2026-12-01',
+        entrypoint: 'sign-in.ts',
+        workersDev: true,
+        previewUrls: false,
+        env: {
+          CLIENT_ID: { type: 'text', value: 'Iv23liPiMF5Xwn2YEkfk' },
+          APP_ID: { type: 'text', value: '6202930' },
+          PAGES: { type: 'kv', id: '7c2e0604e02f4dc9ba1dee64a2014343' },
+        },
+      },
+    });
+  });
+
+  it('never keeps a secret in its settings', () => {
+    expect(readFileSync('workers/sign-in/cloudflare.config.ts', 'utf8')).not.toMatch(/CLIENT_SECRET|APP_KEY|COOKIE_KEY|PRIVATE KEY/);
+  });
+});
