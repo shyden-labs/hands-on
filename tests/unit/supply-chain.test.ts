@@ -203,8 +203,11 @@ describe('the template runs one Node and one runner, pinned exactly', () => {
   // but its tarball ships no binding.gyp, only a prebuilt universal fsevents.node that loads without it (shyden-labs/repo-template#70).
   // esbuild's postinstall only checks, and speeds up, the binary its optional platform package already ships;
   // the bundler runs without it (measured: `npx esbuild --version` printed 0.28.2 with the script skipped).
-  it('allowScripts denies esbuild and fsevents and approves nothing', () => {
-    expect(manifest().allowScripts).toEqual({ esbuild: false, fsevents: false });
+  // workerd (Cloudflare's runtime, under cf) likewise ships its binary in an optional platform package; measured
+  // 2026-12-17 with its postinstall skipped: `node_modules/.bin/workerd --version` printed workerd 2026-12-10
+  // (shyden-labs/hands-on#240).
+  it('allowScripts denies esbuild, fsevents and workerd and approves nothing', () => {
+    expect(manifest().allowScripts).toEqual({ esbuild: false, fsevents: false, workerd: false });
   });
 
   // An allow-scripts line in .npmrc approves packages past allowScripts, so the file is pinned whole.
