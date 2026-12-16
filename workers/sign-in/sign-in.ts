@@ -23,6 +23,7 @@ export interface Env {
 export interface PageStore {
   get(key: string): Promise<string | null>;
   put(key: string, value: string, options: { expirationTtl: number }): Promise<void>;
+  delete(key: string): Promise<void>;
 }
 
 const API = 'https://api.github.com';
@@ -38,6 +39,8 @@ interface Asked {
   ask: typeof fetch;
   repo: string;
   state: string;
+  /** Work left running after the answer is sent: Cloudflare's waitUntil. */
+  later: (work: Promise<unknown>) => void;
 }
 type Route = (asked: Asked) => Promise<Response>;
 
@@ -95,20 +98,50 @@ async function storedPageOf(asked: Asked): Promise<URL | null> {
   return stored && URL.canParse(stored) ? new URL(stored) : null;
 }
 
+/** Keeps the copy's page address in this instance's memory for a while, or forgets it when there is none. */
+function remember(repo: string, page: URL | null): void {
+  if (page) pages.set(repo, { page, until: Date.now() + KEEP_PAGE_FOR });
+  else pages.delete(repo);
+}
+
+/** Puts GitHub's answer in KV for every instance, or takes the copy out when GitHub refused; a KV failure is let go. */
+async function store(asked: Asked, page: URL | null): Promise<void> {
+  const key = `page:${asked.repo}`;
+  await (page ? asked.env.PAGES.put(key, page.href, { expirationTtl: STORE_PAGE_FOR }) : asked.env.PAGES.delete(key)).catch(
+    () => undefined,
+  );
+}
+
+/** Asks GitHub for the address and puts it in KV; null, and nothing kept, when GitHub refuses. */
+async function freshPageOf(asked: Asked): Promise<URL | null> {
+  const page = await pageOf(asked);
+  await store(asked, page);
+  return page;
+}
+
+/**
+ * After an answer given from KV, checks the address with GitHub (stale-while-revalidate, RFC 5861): a page that moved,
+ * its old custom domain perhaps taken by someone else, is trusted for that one call, not for the rest of the day. KV is
+ * written only when GitHub's answer differs; a GitHub that cannot be reached leaves things as they are.
+ */
+async function recheck(asked: Asked, stored: URL): Promise<void> {
+  const page = await pageOf(asked).catch(() => stored);
+  if (page?.href === stored.href) return;
+  remember(asked.repo, page);
+  await store(asked, page);
+}
+
 /**
  * The copy's page address, kept a while once GitHub has given it: in this instance's memory, then in KV, which every
- * instance shares, so a fresh instance after an idle spell need not ask GitHub (shyden-labs/hands-on#230).
+ * instance shares, so a fresh instance after an idle spell need not wait on GitHub (shyden-labs/hands-on#230).
  */
 async function keptPageOf(asked: Asked): Promise<URL | null> {
   const kept = pages.get(asked.repo);
   if (kept && kept.until > Date.now()) return kept.page;
-  let page = await storedPageOf(asked);
-  if (!page) {
-    page = await pageOf(asked);
-    if (page) await asked.env.PAGES.put(`page:${asked.repo}`, page.href, { expirationTtl: STORE_PAGE_FOR }).catch(() => undefined);
-  }
-  if (page) pages.set(asked.repo, { page, until: Date.now() + KEEP_PAGE_FOR });
-  else pages.delete(asked.repo);
+  const stored = await storedPageOf(asked);
+  if (stored) asked.later(recheck(asked, stored));
+  const page = stored ?? (await freshPageOf(asked));
+  remember(asked.repo, page);
   return page;
 }
 
@@ -338,7 +371,12 @@ const ROUTES: Record<string, Route> = {
   'OPTIONS /file': file,
 };
 
-export async function handle(request: Request, env: Env, ask: typeof fetch = fetch): Promise<Response> {
+export async function handle(
+  request: Request,
+  env: Env,
+  ask: typeof fetch = fetch,
+  later: (work: Promise<unknown>) => void = (work) => void work,
+): Promise<Response> {
   const url = new URL(request.url);
   const route = ROUTES[`${request.method} ${url.pathname}`];
   if (!route) return new Response('Not found.', { status: 404 });
@@ -346,7 +384,17 @@ export async function handle(request: Request, env: Env, ask: typeof fetch = fet
   const state = url.searchParams.get('state') ?? '';
   const named = url.pathname === '/callback' ? state.split('.').slice(1).join('.') : (url.searchParams.get('repo') ?? '');
   if (!REPO.test(named)) return new Response(CANNOT, { status: 400 });
-  return route({ request, url, env, ask, repo: named, state });
+  return route({ request, url, env, ask, repo: named, state, later });
 }
 
-export default { fetch: (request: Request, env: Env) => handle(request, env) };
+/** Cloudflare's per-request context: work given to waitUntil runs on after the answer is sent. */
+interface Context {
+  waitUntil(work: Promise<unknown>): void;
+}
+
+export default {
+  fetch: (request: Request, env: Env, context: Context) =>
+    handle(request, env, fetch, (work) => {
+      context.waitUntil(work);
+    }),
+};

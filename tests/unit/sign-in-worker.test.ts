@@ -679,21 +679,29 @@ describe('the page address, kept a while', () => {
     expect(asked(seen)).toBe(1);
   });
 
-  it('asks GitHub again only once a day has passed, the memory lasting five minutes and KV a day', async () => {
+  it('waits on GitHub again only once a day has passed, the memory lasting five minutes and KV a day', async () => {
     vi.useFakeTimers({ now: new Date('2026-12-14T06:00:00Z'), toFake: ['Date'] });
     const { ask, seen } = gitHub();
     const reads = vi.spyOn(PAGES, 'get');
-    await handle(preflight(), ENV, ask);
+    const later: Promise<unknown>[] = [];
+    const background = (work: Promise<unknown>) => void later.push(work);
+    await handle(preflight(), ENV, ask, background);
     vi.setSystemTime(new Date('2026-12-14T06:04:59Z'));
-    await handle(preflight(), ENV, ask);
+    await handle(preflight(), ENV, ask, background);
     expect(reads).toHaveBeenCalledTimes(1);
-    vi.setSystemTime(new Date('2026-12-14T06:05:01Z'));
-    expect((await handle(preflight(), ENV, ask)).status).toBe(204);
-    expect(reads).toHaveBeenCalledTimes(2);
     expect(asked(seen)).toBe(1);
-    vi.setSystemTime(new Date('2026-12-15T06:00:01Z'));
-    expect((await handle(preflight(), ENV, ask)).status).toBe(204);
+    // Past five minutes the address comes from KV, and GitHub is asked only after the answer, to check it.
+    vi.setSystemTime(new Date('2026-12-14T06:05:01Z'));
+    expect((await handle(preflight(), ENV, ask, background)).status).toBe(204);
+    expect(reads).toHaveBeenCalledTimes(2);
+    expect(later).toHaveLength(1);
+    await Promise.all(later.splice(0));
     expect(asked(seen)).toBe(2);
+    // Past a day KV has nothing, so the answer waits on GitHub.
+    vi.setSystemTime(new Date('2026-12-15T06:05:02Z'));
+    expect((await handle(preflight(), ENV, ask, background)).status).toBe(204);
+    expect(later).toHaveLength(0);
+    expect(asked(seen)).toBe(3);
     reads.mockRestore();
   });
 
@@ -808,7 +816,14 @@ describe('the page address, shared by every Worker instance', () => {
 
   it('asks GitHub when KV cannot be read, and still answers', async () => {
     const { ask, seen } = gitHub();
-    const broken = { ...ENV, PAGES: { get: () => Promise.reject(new Error('KV down')), put: () => Promise.reject(new Error('KV down')) } };
+    const broken = {
+      ...ENV,
+      PAGES: {
+        get: () => Promise.reject(new Error('KV down')),
+        put: () => Promise.reject(new Error('KV down')),
+        delete: () => Promise.reject(new Error('KV down')),
+      },
+    };
     expect((await handle(preflight(), broken, ask)).status).toBe(204);
     expect(toGitHub(seen)).toBe(3);
   });

@@ -163,6 +163,10 @@ async function serve(page: Page, github: GitHub): Promise<void> {
       stored.set(key, value);
       return Promise.resolve();
     },
+    delete: (key: string) => {
+      stored.delete(key);
+      return Promise.resolve();
+    },
   };
   // Where the browser went and what failed, printed with a failing test's output.
   page.on('framenavigated', (frame) => {
