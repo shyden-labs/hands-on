@@ -1,5 +1,7 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { catchUp } from '../../../game/catch-up.ts';
+import { withoutTsComments } from '../source-text.ts';
 
 /**
  * Before recording, the copy on the laptop takes what was merged into its main on GitHub (shyden-labs/hands-on#77): the
@@ -80,5 +82,15 @@ describe('the laptop takes a merged update before recording', () => {
     expect(() => laptop({ 'git merge --ff-only': new Error('fatal: not possible to fast-forward') })).not.toThrow();
     const { said } = laptop({ 'git merge --ff-only': new Error('fatal: not possible to fast-forward') });
     expect(said).toEqual(['Not updated from GitHub: git refused the update (fatal: not possible to fast-forward). Recording as before.']);
+  });
+
+  // record.mjs is the entry point every session runs; it loads the recorder only after the update, so the newest code records.
+  it('runs before a result is recorded, and the recorder is loaded only after it', () => {
+    const code = withoutTsComments(readFileSync('record.mjs', 'utf8'));
+    expect(code).not.toMatch(/^import .*game\/recorder\.ts/m);
+    const update = code.indexOf('catchUp(');
+    const load = code.indexOf("await import('./game/recorder.ts')");
+    expect(update).toBeGreaterThan(-1);
+    expect(load).toBeGreaterThan(update);
   });
 });
