@@ -851,6 +851,38 @@ describe('the page address, shared by every Worker instance', () => {
   });
 });
 
+// A load after an idle spell still took 3.4 s on /me with the page address in KV (measured 2026-12-16,
+// shyden-labs/hands-on#230): each answer says where its time went (W3C Server Timing), read in DevTools' Timing tab.
+describe('where the time went', () => {
+  const entries = (answer: Response) => (answer.headers.get('server-timing') ?? '').split(', ').filter(Boolean);
+
+  it('names each KV read and GitHub call with its duration', async () => {
+    const { ask } = gitHub();
+    const answer = await handle(call('GET', `/me?repo=${REPO}`, await signedIn()), ENV, ask);
+    expect(answer.status).toBe(200);
+    const named = entries(answer).map((entry) => entry.replace(/;dur=\d+$/, ''));
+    expect(named).toEqual(
+      expect.arrayContaining([
+        'kv;desc="get"',
+        'github;desc="/repos/shyden-labs/hands-on/installation"',
+        'github;desc="/user"',
+        'github;desc="/repos/shyden-labs/hands-on"',
+      ]),
+    );
+    for (const entry of entries(answer)) expect(entry).toMatch(/;dur=\d+$/);
+  });
+
+  it('lets the page read it too', async () => {
+    const { ask } = gitHub();
+    const answer = await handle(call('GET', `/me?repo=${REPO}`, await signedIn()), ENV, ask);
+    expect(answer.headers.get('timing-allow-origin')).toBe(PAGE);
+  });
+
+  it('gives no time to an answer that asked nothing', async () => {
+    expect((await handle(at('/'), ENV, gitHub().ask)).headers.get('server-timing')).toBeNull();
+  });
+});
+
 // Cloudflare's fetch refuses to run as another object's method ("Illegal invocation"): the token swap crashed on the
 // real Worker with error 1101, which the page saw as "Failed to fetch" (measured 2026-12-14, shyden-labs/hands-on#185).
 describe('calling fetch as Cloudflare requires', () => {
