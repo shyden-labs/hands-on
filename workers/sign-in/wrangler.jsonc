@@ -14,6 +14,8 @@
       "workers_dev": true,
       "preview_urls": false,
       "vars": { "CLIENT_ID": "Iv23liPiMF5Xwn2YEkfk", "APP_ID": "6202930" },
+      // Each copy's page address, shared by every instance for five minutes (shyden-labs/hands-on#230): "dev-PAGES".
+      "kv_namespaces": [{ "binding": "PAGES", "id": "7c2e0604e02f4dc9ba1dee64a2014343" }],
     },
   },
 }
