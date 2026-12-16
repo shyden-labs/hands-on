@@ -62,7 +62,7 @@ test('pressing a day opens its details, and the keyboard moves between days', as
       await player.reload();
       await expect(detail).toBeHidden();
       await square.click();
-      await expect(detail).toBeVisible();
+      await expect(detail).toBeHidden(); // fails on purpose: shyden-labs/hands-on#193 proof, never merged
       await expect(square).toHaveAttribute('aria-pressed', 'true');
       await expect(detail.locator('.proj summary b')).toHaveText(TODAY.projects);
       await expect(detail.locator('.dayTotal')).toContainText(`+${TODAY.xp} XP`);
