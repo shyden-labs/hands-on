@@ -15,7 +15,7 @@ export interface Env {
   APP_KEY: string;
   /** 32 random bytes, base64, that seal the owner's keys in their cookie: a Wrangler secret. */
   COOKIE_KEY: string;
-  /** Workers KV, shared by every instance: each copy's page address, kept five minutes (shyden-labs/hands-on#230). */
+  /** Workers KV, shared by every instance: each copy's page address, kept a day (shyden-labs/hands-on#230). */
   PAGES: PageStore;
 }
 
@@ -73,6 +73,11 @@ async function pageOf(asked: Asked): Promise<URL | null> {
 /** How long a copy's checked page address is kept before GitHub is asked again. */
 const KEEP_PAGE_FOR = 5 * 60_000;
 /**
+ * How long KV keeps it, shared by every instance: a day, since a page address almost never changes and five minutes was
+ * gone after any idle spell (Shyden's choice, 2026-12-16, shyden-labs/hands-on#230). A moved page signs in within a day.
+ */
+const STORE_PAGE_FOR = 86_400;
+/**
  * Each copy's page address as GitHub last gave it, kept in this Worker's memory, which lasts across requests while
  * the isolate runs (Cloudflare: "How Workers works"); the Cache API does nothing on workers.dev, where DEV runs. Asking
  * GitHub on every call took about 1.3 s each (shyden-labs/hands-on#230). A refusal is never kept.
@@ -100,7 +105,7 @@ async function keptPageOf(asked: Asked): Promise<URL | null> {
   let page = await storedPageOf(asked);
   if (!page) {
     page = await pageOf(asked);
-    if (page) await asked.env.PAGES.put(`page:${asked.repo}`, page.href, { expirationTtl: KEEP_PAGE_FOR / 1000 }).catch(() => undefined);
+    if (page) await asked.env.PAGES.put(`page:${asked.repo}`, page.href, { expirationTtl: STORE_PAGE_FOR }).catch(() => undefined);
   }
   if (page) pages.set(asked.repo, { page, until: Date.now() + KEEP_PAGE_FOR });
   else pages.delete(asked.repo);
