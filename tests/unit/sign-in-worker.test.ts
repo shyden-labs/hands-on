@@ -851,6 +851,95 @@ describe('the page address, shared by every Worker instance', () => {
   });
 });
 
+// After a night idle, /me took 1.3 s, nearly all of it GitHub answering /user and /repos (measured 2026-12-17,
+// shyden-labs/hands-on#230). Its answer is kept for the key's life (8 h) and re-checked with GitHub after every answer,
+// as RFC 7662 section 4 allows for a token's introspection (Shyden's choice, 2026-12-17).
+describe("who is signed in, kept for the key's life", () => {
+  const later: Promise<unknown>[] = [];
+  const background = (work: Promise<unknown>) => void later.push(work);
+  const finished = async () => {
+    await Promise.all(later.splice(0));
+  };
+  const me = async () => call('GET', `/me?repo=${REPO}`, await signedIn());
+  const toGitHubAsKey = (seen: Seen[]) => seen.filter((s) => s.headers.get('authorization') === 'Bearer ghu_user').length;
+  const keptKey = async () => {
+    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('ghu_user')));
+    return `me:${REPO}:${Buffer.from(digest).toString('hex')}`;
+  };
+  const OWNER = { login: 'ShydenMcM', avatar_url: 'https://avatars.test/u/1' };
+  const withAvatar = () => gitHub({ 'GET https://api.github.com/user': () => Response.json(OWNER) });
+
+  it('keeps who GitHub said, by a hash of the key and never the key, for 8 hours', async () => {
+    const { ask } = withAvatar();
+    expect((await handle(await me(), ENV, ask, background)).status).toBe(200);
+    await finished();
+    expect(puts).toEqual([{ key: await keptKey(), value: JSON.stringify(OWNER), options: { expirationTtl: 28_800 } }]);
+    expect(JSON.stringify(puts)).not.toContain('ghu_user');
+  });
+
+  it('answers from KV without waiting for GitHub, then checks with GitHub afterwards', async () => {
+    stored.set(await keptKey(), JSON.stringify(OWNER));
+    const never = () => new Promise<Response>(() => undefined);
+    const answer = await handle(await me(), ENV, never, background);
+    expect(answer.status).toBe(200);
+    expect(await answer.json()).toEqual({ ...OWNER, admin: true });
+    expect(later.length).toBeGreaterThanOrEqual(1);
+    later.length = 0;
+  });
+
+  it('writes nothing when the check finds the same owner', async () => {
+    stored.set(await keptKey(), JSON.stringify(OWNER));
+    const { ask, seen } = withAvatar();
+    await handle(await me(), ENV, ask, background);
+    await finished();
+    expect(toGitHubAsKey(seen)).toBe(2);
+    expect(puts.filter((put) => put.key.startsWith('me:'))).toEqual([]);
+    expect(deletes).toEqual([]);
+  });
+
+  it('forgets the kept answer once the account no longer owns the copy, so the next load is signed out', async () => {
+    stored.set(await keptKey(), JSON.stringify(OWNER));
+    const { ask } = gitHub({ [`GET https://api.github.com/repos/${REPO}`]: () => Response.json({ permissions: { admin: false } }) });
+    expect((await handle(await me(), ENV, ask, background)).status).toBe(200);
+    await finished();
+    expect(deletes).toEqual([await keptKey()]);
+    expect((await handle(await me(), ENV, ask, background)).status).toBe(401);
+  });
+
+  it('forgets the kept answer once GitHub refuses the key', async () => {
+    stored.set(await keptKey(), JSON.stringify(OWNER));
+    const { ask } = gitHub({ 'GET https://api.github.com/user': () => Response.json({ message: 'Bad credentials' }, { status: 401 }) });
+    await handle(await me(), ENV, ask, background);
+    await finished();
+    expect(deletes).toEqual([await keptKey()]);
+  });
+
+  it('keeps the answer when GitHub cannot be reached for the check', async () => {
+    stored.set(await keptKey(), JSON.stringify(OWNER));
+    const down = () => Promise.reject(new TypeError('fetch failed'));
+    expect((await handle(await me(), ENV, down, background)).status).toBe(200);
+    await finished();
+    expect(deletes).toEqual([]);
+  });
+
+  it('never answers from KV without a cookie, nor for another key', async () => {
+    stored.set(await keptKey(), JSON.stringify(OWNER));
+    const { ask } = gitHub({ 'GET https://api.github.com/user': () => Response.json({ message: 'Bad credentials' }, { status: 401 }) });
+    expect((await handle(call('GET', `/me?repo=${REPO}`), ENV, ask, background)).status).toBe(401);
+    const other = await signedIn({ ...KEYS, access: 'ghu_other' });
+    expect((await handle(call('GET', `/me?repo=${REPO}`, other), ENV, ask, background)).status).toBe(401);
+    await finished();
+  });
+
+  it('asks GitHub when KV holds something that is not an answer', async () => {
+    stored.set(await keptKey(), 'not json');
+    const { ask, seen } = withAvatar();
+    expect((await handle(await me(), ENV, ask, background)).status).toBe(200);
+    expect(toGitHubAsKey(seen)).toBe(2);
+    await finished();
+  });
+});
+
 // A load after an idle spell still took 3.4 s on /me with the page address in KV (measured 2026-12-16,
 // shyden-labs/hands-on#230): each answer says where its time went (W3C Server Timing), read in DevTools' Timing tab.
 describe('where the time went', () => {
