@@ -408,7 +408,7 @@ function timing() {
     ask:
       (ask: typeof fetch): typeof fetch =>
       (input, init) =>
-        time('github', new URL(new Request(input).url).pathname, () => ask(input, init)),
+        time('github', new URL(new Request(input).url).pathname.replace(/\/\d+(?=\/|$)/g, '/:id'), () => ask(input, init)),
     env: (env: Env): Env => ({
       ...env,
       PAGES: {
@@ -417,13 +417,16 @@ function timing() {
         delete: (key) => env.PAGES.delete(key),
       },
     }),
-    /** The answer with its timings, readable by the page it allows. */
+    /**
+     * The answer with its timings, only when it goes to the copy's own page (it allows that origin), and with GitHub's
+     * numbers in the paths left out: /installed, the callback and refusals answer anyone (security review, 2026-12-16).
+     */
     on: (answer: Response): Response => {
-      if (!entries.length) return answer;
+      const allowed = answer.headers.get('access-control-allow-origin');
+      if (!entries.length || !allowed) return answer;
       const timed = new Response(answer.body, answer);
       timed.headers.set('server-timing', entries.join(', '));
-      const allowed = answer.headers.get('access-control-allow-origin');
-      if (allowed) timed.headers.set('timing-allow-origin', allowed);
+      timed.headers.set('timing-allow-origin', allowed);
       return timed;
     },
   };
