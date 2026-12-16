@@ -867,13 +867,17 @@ describe("who is signed in, kept for the key's life", () => {
     return `me:${REPO}:${Buffer.from(digest).toString('hex')}`;
   };
   const OWNER = { login: 'ShydenMcM', avatar_url: 'https://avatars.test/u/1' };
+  // The page address is already kept, as on any load after the first, so only /me's own calls are in play.
+  beforeEach(() => void stored.set(`page:${REPO}`, `${PAGE}/`));
   const withAvatar = () => gitHub({ 'GET https://api.github.com/user': () => Response.json(OWNER) });
 
   it('keeps who GitHub said, by a hash of the key and never the key, for 8 hours', async () => {
     const { ask } = withAvatar();
     expect((await handle(await me(), ENV, ask, background)).status).toBe(200);
     await finished();
-    expect(puts).toEqual([{ key: await keptKey(), value: JSON.stringify(OWNER), options: { expirationTtl: 28_800 } }]);
+    expect(puts.filter((put) => put.key.startsWith('me:'))).toEqual([
+      { key: await keptKey(), value: JSON.stringify(OWNER), options: { expirationTtl: 28_800 } },
+    ]);
     expect(JSON.stringify(puts)).not.toContain('ghu_user');
   });
 
