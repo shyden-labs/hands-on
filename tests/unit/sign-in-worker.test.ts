@@ -646,6 +646,22 @@ describe('preflight and the rest', () => {
     expect((await worker.fetch(at('/'), ENV, { waitUntil })).status).toBe(404);
   });
 
+  // The check after a KV answer must outlive the answer, which only Cloudflare's waitUntil allows (shyden-labs/hands-on#230).
+  it("hands the check after a KV answer to Cloudflare's waitUntil", async () => {
+    stored.set(`page:${REPO}`, `${PAGE}/`);
+    const waitUntil = vi.fn();
+    const preflight = at(`/token?repo=${REPO}`, {
+      method: 'OPTIONS',
+      headers: { origin: PAGE, 'access-control-request-method': 'POST' },
+    });
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('fetch failed'));
+    expect((await worker.fetch(preflight, ENV, { waitUntil })).status).toBe(204);
+    expect(waitUntil).toHaveBeenCalledTimes(1);
+    await waitUntil.mock.calls[0]?.[0];
+    expect(deletes).toEqual([]);
+    vi.restoreAllMocks();
+  });
+
   it('knows no other address', async () => {
     const { ask } = gitHub();
     expect((await handle(at('/'), ENV, ask)).status).toBe(404);
