@@ -26,5 +26,13 @@
     "skipLibCheck": false
   },
   "include": ["**/*.ts", "**/*.js", "**/*.mjs"],
-  "exclude": ["node_modules", "coverage", "scripts/workflow-lint/dist", "backups", "checks"]
+  "exclude": [
+    "node_modules",
+    "coverage",
+    "scripts/workflow-lint/dist",
+    "backups",
+    "checks",
+    "workers/sign-in/cloudflare.config.ts",
+    "workers/sign-in/.cloudflare"
+  ]
 }
