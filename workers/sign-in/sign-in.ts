@@ -307,18 +307,80 @@ const withKey = (then: (asked: Asked, key: string, origin: string, body: Record<
     }
   });
 
-/** Who the cookie signs in as, and that the account still owns the copy: asked of GitHub on every load. */
-const me = withKey(async (asked, key, origin) => {
+/** Who the key signs in as, when the account owns the copy. */
+interface Owner {
+  login: string;
+  avatar_url: string;
+}
+
+/**
+ * How long KV keeps who a key signs in as: a GitHub user key's life, 8 hours (GitHub: "Refreshing user access tokens").
+ * A renewed key is a new entry. After a night idle /me took 1.3 s asking GitHub (measured 2026-12-17,
+ * shyden-labs/hands-on#230), so the answer is kept and re-checked after each answer, as RFC 7662 section 4 allows for a
+ * token's introspection (Shyden's choice, 2026-12-17). Every save still goes to GitHub with the key itself.
+ */
+const STORE_OWNER_FOR = 28_800;
+
+/** The KV entry for one key on one copy: a SHA-256 of the key, so KV never holds the key. */
+async function ownerKey(repo: string, key: string): Promise<string> {
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key)));
+  return `me:${repo}:${Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('')}`;
+}
+
+/** Who the key signs in as, kept in KV, or null when KV has none, holds something else, or cannot be read. */
+async function storedOwner(asked: Asked, entry: string): Promise<Owner | null> {
+  const stored = await asked.env.PAGES.get(entry).catch(() => null);
+  try {
+    const owner = JSON.parse(stored ?? 'null') as Partial<Owner> | null;
+    return typeof owner?.login === 'string' && typeof owner.avatar_url === 'string'
+      ? { login: owner.login, avatar_url: owner.avatar_url }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Asks GitHub who the key signs in as and whether that account owns the copy: an owner, 'signed_out', or throws Unreachable. */
+async function askOwner(asked: Asked, key: string): Promise<Owner | 'signed_out'> {
   const [user, copy] = await Promise.all([
     reach(() => github(asked, '/user', key)),
     reach(() => github(asked, `/repos/${asked.repo}`, key)),
   ]);
-  if (user.status === 401 || copy.status === 401) return failed(origin, 'signed_out', 401);
+  if (user.status === 401 || copy.status === 401) return 'signed_out';
   if (!user.ok) throw new Unreachable();
-  const { login, avatar_url } = (await user.json()) as { login: string; avatar_url: string };
+  const { login, avatar_url } = (await user.json()) as Owner;
   const { permissions } = (copy.ok ? await copy.json() : {}) as { permissions?: { admin?: boolean } };
-  if (!permissions?.admin) return failed(origin, 'signed_out', 401);
-  return Response.json({ login, avatar_url, admin: true }, { headers: cors(origin) });
+  return permissions?.admin ? { login, avatar_url } : 'signed_out';
+}
+
+/** Keeps GitHub's answer in KV: an owner is written when it changed, a refusal forgets the entry. */
+async function keepOwner(asked: Asked, entry: string, owner: Owner | 'signed_out', had: Owner | null): Promise<void> {
+  if (owner === 'signed_out') {
+    if (had) await asked.env.PAGES.delete(entry).catch(() => undefined);
+    return;
+  }
+  const value = JSON.stringify(owner);
+  if (value !== JSON.stringify(had)) await asked.env.PAGES.put(entry, value, { expirationTtl: STORE_OWNER_FOR }).catch(() => undefined);
+}
+
+/** Re-checks a kept owner with GitHub after the answer (stale-while-revalidate, RFC 5861); unreachable keeps it. */
+async function recheckOwner(asked: Asked, key: string, entry: string, had: Owner): Promise<void> {
+  try {
+    await keepOwner(asked, entry, await askOwner(asked, key), had);
+  } catch (error) {
+    if (!(error instanceof Unreachable)) throw error;
+  }
+}
+
+/** Who the cookie signs in as, and that the account still owns the copy: kept for the key's life, re-checked each load. */
+const me = withKey(async (asked, key, origin) => {
+  const entry = await ownerKey(asked.repo, key);
+  const had = await storedOwner(asked, entry);
+  if (had) asked.later(recheckOwner(asked, key, entry, had));
+  const owner = had ?? (await askOwner(asked, key));
+  if (owner === 'signed_out') return failed(origin, 'signed_out', 401);
+  if (!had) asked.later(keepOwner(asked, entry, owner, null));
+  return Response.json({ ...owner, admin: true }, { headers: cors(origin) });
 });
 
 /** The only files the page keeps, on the copy's results branch: nothing else is this Worker's to touch. */
