@@ -671,16 +671,22 @@ describe('the page address, kept a while', () => {
     expect(asked(seen)).toBe(1);
   });
 
-  it('asks again once five minutes have passed, and not before', async () => {
+  it('asks GitHub again only once a day has passed, the memory lasting five minutes and KV a day', async () => {
     vi.useFakeTimers({ now: new Date('2026-12-14T06:00:00Z'), toFake: ['Date'] });
     const { ask, seen } = gitHub();
+    const reads = vi.spyOn(PAGES, 'get');
     await handle(preflight(), ENV, ask);
     vi.setSystemTime(new Date('2026-12-14T06:04:59Z'));
     await handle(preflight(), ENV, ask);
-    expect(asked(seen)).toBe(1);
+    expect(reads).toHaveBeenCalledTimes(1);
     vi.setSystemTime(new Date('2026-12-14T06:05:01Z'));
     expect((await handle(preflight(), ENV, ask)).status).toBe(204);
+    expect(reads).toHaveBeenCalledTimes(2);
+    expect(asked(seen)).toBe(1);
+    vi.setSystemTime(new Date('2026-12-15T06:00:01Z'));
+    expect((await handle(preflight(), ENV, ask)).status).toBe(204);
     expect(asked(seen)).toBe(2);
+    reads.mockRestore();
   });
 
   it('never keeps a page GitHub would not give', async () => {
@@ -699,23 +705,24 @@ describe('the page address, kept a while', () => {
 
 // A fresh Worker instance remembers nothing, so the first load after ~20 idle minutes still asked GitHub three times
 // first: Sign out showed after 4.5 s (measured 2026-12-16, shyden-labs/hands-on#230). Every instance shares Workers KV
-// (Shyden's choice, 2026-12-16), so the address GitHub gave is kept there too, for the same five minutes.
+// (Shyden's choice, 2026-12-16), so the address GitHub gave is kept there for a day (his choice too: a page address
+// almost never changes, and five minutes was gone after any idle spell).
 describe('the page address, shared by every Worker instance', () => {
   const preflight = (repo = REPO) =>
     at(`/token?repo=${repo}`, { method: 'OPTIONS', headers: { origin: PAGE, 'access-control-request-method': 'POST' } });
   const toGitHub = (seen: Seen[]) => seen.filter((s) => s.url.startsWith('https://api.github.com/')).length;
 
-  it('takes the address from KV on a fresh instance, without asking GitHub', async () => {
+  it('takes the address from KV on a fresh instance after an idle spell, without asking GitHub', async () => {
     stored.set(`page:${REPO}`, `${PAGE}/`);
     const { ask, seen } = gitHub();
     expect((await handle(preflight(), ENV, ask)).status).toBe(204);
     expect(toGitHub(seen)).toBe(0);
   });
 
-  it('puts the address GitHub gave in KV for five minutes', async () => {
+  it('puts the address GitHub gave in KV for a day', async () => {
     const { ask } = gitHub();
     expect((await handle(preflight(), ENV, ask)).status).toBe(204);
-    expect(puts).toEqual([{ key: `page:${REPO}`, value: `${PAGE}/`, options: { expirationTtl: 300 } }]);
+    expect(puts).toEqual([{ key: `page:${REPO}`, value: `${PAGE}/`, options: { expirationTtl: 86_400 } }]);
   });
 
   it('writes to KV only when KV did not have it', async () => {
