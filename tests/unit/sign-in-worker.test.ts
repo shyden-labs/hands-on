@@ -10,7 +10,18 @@ import worker, { forgetPages, handle, type Env } from '../../workers/sign-in/sig
 
 const KEY = generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ type: 'pkcs8', format: 'pem' });
 const COOKIE_KEY = Buffer.alloc(32, 5).toString('base64');
-const ENV: Env = { CLIENT_ID: 'Iv1.app', CLIENT_SECRET: 'the-secret', APP_ID: '42', APP_KEY: KEY, COOKIE_KEY };
+/** Workers KV, stood in: what it holds, and every write with its options. */
+const stored = new Map<string, string>();
+const puts: { key: string; value: string; options: unknown }[] = [];
+const PAGES = {
+  get: (key: string) => Promise.resolve(stored.get(key) ?? null),
+  put: (key: string, value: string, options?: { expirationTtl?: number }) => {
+    puts.push({ key, value, options });
+    stored.set(key, value);
+    return Promise.resolve();
+  },
+};
+const ENV: Env = { CLIENT_ID: 'Iv1.app', CLIENT_SECRET: 'the-secret', APP_ID: '42', APP_KEY: KEY, COOKIE_KEY, PAGES };
 const PAGE = 'https://progress.shyden.co.uk';
 const REPO = 'shyden-labs/hands-on';
 
@@ -69,9 +80,11 @@ async function cookieIn(answer: Response): Promise<Keys | null> {
 }
 const callback = (state: string) => at(`/callback?code=c1&state=${encodeURIComponent(state)}`);
 
-// Each test starts with no page address kept (shyden-labs/hands-on#230).
+// Each test starts with no page address kept, in memory or in KV (shyden-labs/hands-on#230).
 beforeEach(() => {
   forgetPages();
+  stored.clear();
+  puts.length = 0;
 });
 
 describe('/callback', () => {
@@ -678,6 +691,62 @@ describe('the page address, kept a while', () => {
     const { ask } = gitHub();
     expect((await handle(preflight(), ENV, ask)).status).toBe(204);
     expect((await handle(preflight('someone/else'), ENV, ask)).status).toBe(403);
+  });
+});
+
+// A fresh Worker instance remembers nothing, so the first load after ~20 idle minutes still asked GitHub three times
+// first: Sign out showed after 4.5 s (measured 2026-12-16, shyden-labs/hands-on#230). Every instance shares Workers KV
+// (Shyden's choice, 2026-12-16), so the address GitHub gave is kept there too, for the same five minutes.
+describe('the page address, shared by every Worker instance', () => {
+  const preflight = (repo = REPO) =>
+    at(`/token?repo=${repo}`, { method: 'OPTIONS', headers: { origin: PAGE, 'access-control-request-method': 'POST' } });
+  const toGitHub = (seen: Seen[]) => seen.filter((s) => s.url.startsWith('https://api.github.com/')).length;
+
+  it('takes the address from KV on a fresh instance, without asking GitHub', async () => {
+    stored.set(`page:${REPO}`, `${PAGE}/`);
+    const { ask, seen } = gitHub();
+    expect((await handle(preflight(), ENV, ask)).status).toBe(204);
+    expect(toGitHub(seen)).toBe(0);
+  });
+
+  it('puts the address GitHub gave in KV for five minutes', async () => {
+    const { ask } = gitHub();
+    expect((await handle(preflight(), ENV, ask)).status).toBe(204);
+    expect(puts).toEqual([{ key: `page:${REPO}`, value: `${PAGE}/`, options: { expirationTtl: 300 } }]);
+  });
+
+  it('writes to KV only when KV did not have it', async () => {
+    stored.set(`page:${REPO}`, `${PAGE}/`);
+    const { ask } = gitHub();
+    await handle(preflight(), ENV, ask);
+    forgetPages();
+    await handle(preflight(), ENV, ask);
+    expect(puts).toEqual([]);
+  });
+
+  it('never puts a page GitHub would not give', async () => {
+    const { ask } = gitHub({ [`GET https://api.github.com/repos/${REPO}/pages`]: () => new Response(null, { status: 404 }) });
+    expect((await handle(preflight(), ENV, ask)).status).toBe(403);
+    expect(puts).toEqual([]);
+  });
+
+  it("keeps each copy's address apart in KV", async () => {
+    stored.set('page:someone/else', `${PAGE}/`);
+    const { ask } = gitHub();
+    expect((await handle(preflight('someone/else'), ENV, ask)).status).toBe(403);
+  });
+
+  it('asks GitHub when KV cannot be read, and still answers', async () => {
+    const { ask, seen } = gitHub();
+    const broken = { ...ENV, PAGES: { get: () => Promise.reject(new Error('KV down')), put: () => Promise.reject(new Error('KV down')) } };
+    expect((await handle(preflight(), broken, ask)).status).toBe(204);
+    expect(toGitHub(seen)).toBe(3);
+  });
+
+  it('ignores anything in KV that is not a web address', async () => {
+    stored.set(`page:${REPO}`, 'not an address');
+    const { ask } = gitHub();
+    expect((await handle(preflight(), ENV, ask)).status).toBe(204);
   });
 });
 
