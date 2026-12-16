@@ -974,6 +974,14 @@ describe("who is signed in, kept for the key's life", () => {
     await finished();
   });
 
+  it('still signs out, asking GitHub to forget the key, when KV cannot forget the answer', async () => {
+    const env: Env = { ...ENV, PAGES: { ...PAGES, delete: () => Promise.reject(new Error('KV down')) } };
+    const { ask, seen } = gitHub();
+    expect((await handle(post(`/revoke?repo=${REPO}`, {}, PAGE, await signedIn()), env, ask, background)).status).toBe(204);
+    expect(seen.some((s) => s.method === 'DELETE')).toBe(true);
+    await finished();
+  });
+
   it('asks GitHub when KV holds something that is not an answer', async () => {
     stored.set(await keptKey(), 'not json');
     const { ask, seen } = withAvatar();
