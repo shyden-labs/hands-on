@@ -935,6 +935,34 @@ describe("who is signed in, kept for the key's life", () => {
     await finished();
   });
 
+  it('answers from GitHub, and never fails, when KV cannot be read or written', async () => {
+    const broken = () => Promise.reject(new Error('KV down'));
+    const env: Env = {
+      ...ENV,
+      PAGES: { ...PAGES, get: (key: string) => (key.startsWith('me:') ? broken() : PAGES.get(key)), put: broken, delete: broken },
+    };
+    const { ask } = withAvatar();
+    const answer = await handle(await me(), env, ask, background);
+    expect(answer.status).toBe(200);
+    expect(await answer.json()).toEqual({ ...OWNER, admin: true });
+    await finished();
+  });
+
+  it('keeps going when KV cannot forget a refused key', async () => {
+    stored.set(await keptKey(), JSON.stringify(OWNER));
+    const env: Env = { ...ENV, PAGES: { ...PAGES, delete: () => Promise.reject(new Error('KV down')) } };
+    const { ask } = gitHub({ 'GET https://api.github.com/user': () => Response.json({ message: 'Bad credentials' }, { status: 401 }) });
+    expect((await handle(await me(), env, ask, background)).status).toBe(200);
+    await expect(finished()).resolves.toBeUndefined();
+  });
+
+  it('fails the check loudly when GitHub answers what it never does', async () => {
+    stored.set(await keptKey(), JSON.stringify(OWNER));
+    const { ask } = gitHub({ 'GET https://api.github.com/user': () => new Response('not json') });
+    expect((await handle(await me(), ENV, ask, background)).status).toBe(200);
+    await expect(finished()).rejects.toThrow(SyntaxError);
+  });
+
   it('asks GitHub when KV holds something that is not an answer', async () => {
     stored.set(await keptKey(), 'not json');
     const { ask, seen } = withAvatar();
