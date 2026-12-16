@@ -15,3 +15,6 @@ scripts/workflow-lint/dist/
 /player.json
 # Kept on the player's machine only, never published: how the AI should treat them.
 /choices.json
+
+# cf build output and local state (shyden-labs/hands-on#240)
+.cloudflare/
