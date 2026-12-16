@@ -92,7 +92,15 @@ param([int]$Parent, [string]$Folder)
 $deadline = Join-Path $Folder 'deadline'
 while (Get-Process -Id $Parent -ErrorAction SilentlyContinue) {
     Start-Sleep -Milliseconds 500
-    try { $due, $began, $id = (Get-Content $deadline -Raw -ErrorAction Stop).Trim() -split ' '; $due = [long]$due; $began = [long]$began }
+    # Read sharing write and delete, so the installer can rewrite or remove the file mid-read (shyden-labs/hands-on#234);
+    # a read that met the file half written has fewer than three parts and waits for the next one.
+    try {
+        $stream = [IO.File]::Open($deadline, 'Open', 'Read', 'ReadWrite, Delete')
+        try { $text = (New-Object IO.StreamReader($stream)).ReadToEnd() } finally { $stream.Dispose() }
+        $due, $began, $id = $text.Trim() -split ' '
+        if (-not $id) { continue }
+        $due = [long]$due; $began = [long]$began
+    }
     catch { continue }
     if ([DateTime]::UtcNow.Ticks -lt $due) { continue }
     $all = @(Get-CimInstance Win32_Process)

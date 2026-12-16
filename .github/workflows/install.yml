@@ -19,7 +19,7 @@ jobs:
       - name: PSScriptAnalyzer
         shell: pwsh
         run: |
-          $found = @(foreach ($file in 'install.ps1', 'tests/install/windows.ps1') {
+          $found = @(foreach ($file in 'install.ps1', 'tests/install/windows.ps1', 'tests/install/windows-watchdog.ps1') {
               Invoke-ScriptAnalyzer -Path $file -Severity Warning, Error
             })
           $found | Format-Table -AutoSize -Wrap ScriptName, Line, RuleName, Message
@@ -110,6 +110,10 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
+      # The installer's watchdog and its own deadline file never collide (shyden-labs/hands-on#234).
+      - name: The watchdog never blocks the installer's timer file
+        shell: pwsh
+        run: ./tests/install/windows-watchdog.ps1
       - name: The line pasted, with no git, Node or gh
         shell: pwsh
         env:
