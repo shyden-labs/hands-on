@@ -10,14 +10,16 @@ import worker, { forgetPages, handle, type Env } from '../../workers/sign-in/sig
 
 const KEY = generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ type: 'pkcs8', format: 'pem' });
 const COOKIE_KEY = Buffer.alloc(32, 5).toString('base64');
-/** Workers KV, stood in: what it holds, and every write with its options. */
+/** Workers KV, stood in: what it holds, each entry gone once its expirationTtl has passed, and every write with its options. */
 const stored = new Map<string, string>();
+const expires = new Map<string, number>();
 const puts: { key: string; value: string; options: unknown }[] = [];
 const PAGES = {
-  get: (key: string) => Promise.resolve(stored.get(key) ?? null),
-  put: (key: string, value: string, options?: { expirationTtl?: number }) => {
+  get: (key: string) => Promise.resolve((expires.get(key) ?? Infinity) > Date.now() ? (stored.get(key) ?? null) : null),
+  put: (key: string, value: string, options: { expirationTtl: number }) => {
     puts.push({ key, value, options });
     stored.set(key, value);
+    expires.set(key, Date.now() + options.expirationTtl * 1000);
     return Promise.resolve();
   },
 };
@@ -84,6 +86,7 @@ const callback = (state: string) => at(`/callback?code=c1&state=${encodeURICompo
 beforeEach(() => {
   forgetPages();
   stored.clear();
+  expires.clear();
   puts.length = 0;
 });
 
@@ -731,7 +734,7 @@ describe('the page address, shared by every Worker instance', () => {
   });
 
   it("keeps each copy's address apart in KV", async () => {
-    stored.set('page:someone/else', `${PAGE}/`);
+    stored.set(`page:${REPO}`, `${PAGE}/`);
     const { ask } = gitHub();
     expect((await handle(preflight('someone/else'), ENV, ask)).status).toBe(403);
   });

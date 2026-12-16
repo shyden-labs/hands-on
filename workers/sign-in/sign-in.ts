@@ -15,6 +15,14 @@ export interface Env {
   APP_KEY: string;
   /** 32 random bytes, base64, that seal the owner's keys in their cookie: a Wrangler secret. */
   COOKIE_KEY: string;
+  /** Workers KV, shared by every instance: each copy's page address, kept five minutes (shyden-labs/hands-on#230). */
+  PAGES: PageStore;
+}
+
+/** The part of a Workers KV namespace this Worker uses. */
+export interface PageStore {
+  get(key: string): Promise<string | null>;
+  put(key: string, value: string, options: { expirationTtl: number }): Promise<void>;
 }
 
 const API = 'https://api.github.com';
@@ -76,11 +84,24 @@ export function forgetPages(): void {
   pages.clear();
 }
 
-/** The copy's page address, kept a while once GitHub has given it. */
+/** The copy's page address in KV, or null when KV has none, holds something else, or cannot be read. */
+async function storedPageOf(asked: Asked): Promise<URL | null> {
+  const stored = await asked.env.PAGES.get(`page:${asked.repo}`).catch(() => null);
+  return stored && URL.canParse(stored) ? new URL(stored) : null;
+}
+
+/**
+ * The copy's page address, kept a while once GitHub has given it: in this instance's memory, then in KV, which every
+ * instance shares, so a fresh instance after an idle spell need not ask GitHub (shyden-labs/hands-on#230).
+ */
 async function keptPageOf(asked: Asked): Promise<URL | null> {
   const kept = pages.get(asked.repo);
   if (kept && kept.until > Date.now()) return kept.page;
-  const page = await pageOf(asked);
+  let page = await storedPageOf(asked);
+  if (!page) {
+    page = await pageOf(asked);
+    if (page) await asked.env.PAGES.put(`page:${asked.repo}`, page.href, { expirationTtl: KEEP_PAGE_FOR / 1000 }).catch(() => undefined);
+  }
   if (page) pages.set(asked.repo, { page, until: Date.now() + KEEP_PAGE_FOR });
   else pages.delete(asked.repo);
   return page;

@@ -155,6 +155,15 @@ async function standIn(player: Page, over: Partial<GitHub> = {}): Promise<GitHub
 /** Serves the built page and stands in for GitHub and the Worker on one tab; a second tab is served the same way.
  * Routes are set per tab: the test fixture's own page routes would win over the browser context's. */
 async function serve(page: Page, github: GitHub): Promise<void> {
+  // The Worker's KV store, stood in: one per test, so no copy's page address leaks between tests (shyden-labs/hands-on#230).
+  const stored = new Map<string, string>();
+  const pageStore = {
+    get: (key: string) => Promise.resolve(stored.get(key) ?? null),
+    put: (key: string, value: string) => {
+      stored.set(key, value);
+      return Promise.resolve();
+    },
+  };
   // Where the browser went and what failed, printed with a failing test's output.
   page.on('framenavigated', (frame) => {
     if (frame === page.mainFrame()) console.log(`navigated: ${frame.url()}`);
@@ -187,7 +196,14 @@ async function serve(page: Page, github: GitHub): Promise<void> {
         headers: await asked.allHeaders(),
         body: asked.postData() ?? null,
       });
-      const env: Env = { CLIENT_ID, CLIENT_SECRET: 'secret', APP_ID: '1', APP_KEY, COOKIE_KEY: Buffer.alloc(32, 3).toString('base64') };
+      const env: Env = {
+        CLIENT_ID,
+        CLIENT_SECRET: 'secret',
+        APP_ID: '1',
+        APP_KEY,
+        COOKIE_KEY: Buffer.alloc(32, 3).toString('base64'),
+        PAGES: pageStore,
+      };
       const answer = await handle(request, env, forWorker(github));
       console.log(`worker: ${asked.method()} ${asked.url()} -> ${answer.status} ${answer.headers.get('location') ?? ''}`);
       const location = answer.headers.get('location');
