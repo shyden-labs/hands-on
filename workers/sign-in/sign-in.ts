@@ -252,11 +252,15 @@ const token = fromThePage(async (asked, origin, { code, verifier }) => {
   return Response.json({ error: 'not_owner' }, { status: 403, headers: cors(origin) });
 });
 
-/** Signing out: GitHub forgets the cookie's key, and the cookie goes, whatever GitHub answers. */
+/** Signing out: KV and GitHub forget the cookie's key, and the cookie goes, whatever GitHub answers. */
 const signOut = fromThePage(async (asked, origin) => {
   const sealed = readCookie(asked.request, asked.repo);
   const keys = sealed ? await open(sealed, asked.repo, asked.env.COOKIE_KEY) : null;
-  if (keys) await revoke(asked, keys.access).catch(() => undefined);
+  if (keys) {
+    // A cookie copied before signing out must not be shown as signed in from KV (shyden-labs/hands-on#227, shyden-labs/hands-on#230).
+    await asked.env.PAGES.delete(await ownerKey(asked.repo, keys.access)).catch(() => undefined);
+    await revoke(asked, keys.access).catch(() => undefined);
+  }
   return new Response(null, { status: 204, headers: { ...cors(origin), 'set-cookie': clearCookie(asked.repo) } });
 });
 
