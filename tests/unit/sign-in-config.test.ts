@@ -10,7 +10,16 @@ interface Settings {
   main: string;
   account_id?: string;
   vars?: Record<string, string>;
-  env: Record<string, { account_id: string; workers_dev: boolean; preview_urls: boolean; vars: Record<string, string> }>;
+  env: Record<
+    string,
+    {
+      account_id: string;
+      workers_dev: boolean;
+      preview_urls: boolean;
+      vars: Record<string, string>;
+      kv_namespaces: { binding: string; id: string }[];
+    }
+  >;
 }
 const settings = JSON.parse(
   readFileSync('workers/sign-in/wrangler.jsonc', 'utf8')
@@ -38,6 +47,8 @@ describe('the sign-in Worker', () => {
       workers_dev: true,
       preview_urls: false,
       vars: { CLIENT_ID: 'Iv23liPiMF5Xwn2YEkfk', APP_ID: '6202930' },
+      // The page-address store every instance shares, "dev-PAGES" on the non-prod account (shyden-labs/hands-on#230).
+      kv_namespaces: [{ binding: 'PAGES', id: '7c2e0604e02f4dc9ba1dee64a2014343' }],
     });
   });
 
