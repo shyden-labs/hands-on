@@ -8,7 +8,7 @@ import { isOriginal, type Tools } from './update.ts';
 const why = (reason: string) => `Not updated from GitHub: ${reason}. Recording as before.`;
 
 /** The first line of what a failed command said, without git's trailing newline. */
-const firstLine = (error: unknown) => (error instanceof Error ? error.message : String(error)).trim().split('\n')[0] ?? '';
+const firstLine = (error: unknown) => (error as Error).message.trim().split('\n', 1).join('');
 
 /** Why the copy cannot simply fast-forward to GitHub's main, or nothing when it can. */
 function reasonToStay(run: Tools['run']): string {

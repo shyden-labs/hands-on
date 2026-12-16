@@ -54,6 +54,12 @@ describe('the laptop takes a merged update before recording', () => {
     expect(said).toEqual([]);
   });
 
+  it('records quietly when the folder has no GitHub copy to follow (no origin)', () => {
+    const { ran, said } = laptop({ 'git remote get-url origin': new Error("error: No such remote 'origin'") });
+    expect(ran).toEqual(['git remote get-url origin']);
+    expect(said).toEqual([]);
+  });
+
   it('keeps the laptop’s own changes, and says why it did not update', () => {
     const { ran, said } = laptop({ 'git status --porcelain --untracked-files=no': ' M game/engine.ts\n' });
     expect(ran.some((call) => call.startsWith('git merge'))).toBe(false);
@@ -80,7 +86,7 @@ describe('the laptop takes a merged update before recording', () => {
 
   it('never throws, whatever git does', () => {
     expect(() => laptop({ 'git merge --ff-only': new Error('fatal: not possible to fast-forward') })).not.toThrow();
-    const { said } = laptop({ 'git merge --ff-only': new Error('fatal: not possible to fast-forward') });
+    const { said } = laptop({ 'git merge --ff-only': new Error('fatal: not possible to fast-forward\nhint: diverged') });
     expect(said).toEqual(['Not updated from GitHub: git refused the update (fatal: not possible to fast-forward). Recording as before.']);
   });
 
