@@ -878,6 +878,22 @@ describe('where the time went', () => {
     expect(answer.headers.get('timing-allow-origin')).toBe(PAGE);
   });
 
+  // Only the copy's own page sees it, and no id GitHub keeps (security review, 2026-12-16).
+  it('tells no one but the page', async () => {
+    const { ask } = gitHub();
+    expect((await handle(at(`/installed?repo=${REPO}`), ENV, ask)).headers.get('server-timing')).toBeNull();
+    expect((await handle(callback(`s1.${REPO}`), ENV, ask)).headers.get('server-timing')).toBeNull();
+    const elsewhere = await handle(call('GET', `/me?repo=${REPO}`, { ...(await signedIn()), origin: 'https://evil.test' }), ENV, ask);
+    expect(elsewhere.headers.get('server-timing')).toBeNull();
+  });
+
+  it('names no number GitHub keeps', async () => {
+    const { ask } = gitHub();
+    const answer = await handle(post(`/token?repo=${REPO}`, { code: 'c1', verifier: 'v1' }), ENV, ask);
+    expect(answer.headers.get('server-timing')).toContain('github;desc="/app/installations/:id/access_tokens"');
+    expect(answer.headers.get('server-timing')).not.toMatch(/installations\/7/);
+  });
+
   it('gives no time to an answer that asked nothing', async () => {
     expect((await handle(at('/'), ENV, gitHub().ask)).headers.get('server-timing')).toBeNull();
   });
