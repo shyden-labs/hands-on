@@ -49,3 +49,13 @@ jobs:
         run: node "$GITHUB_WORKSPACE/scripts/npm-ci.ts"
       - name: Browser checks
         run: npm run test:e2e
+      # What Playwright saw when a check failed (each failed test's error-context.md), as its CI guide keeps it
+      # (playwright.dev/docs/ci-intro); a passing run uploads nothing (shyden-labs/hands-on#193).
+      - name: What the failed checks saw
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: browser-results
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7
