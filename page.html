@@ -3560,10 +3560,11 @@
           $('edit').hidden = false;
           // A kept sign-in shows at once and is checked with GitHub straight after, so a refresh still asks GitHub
           // (stale-while-revalidate, RFC 5861; shyden-labs/hands-on#230).
+          const checked = me.kept ? signedInAs({ ...leaving, check: true }) : Promise.resolve(me);
           if (me.kept)
-            signedInAs({ ...leaving, check: true }).then((checked) => {
-              if (checked === 'signed_out') return asSignedOut('Your GitHub sign-in has ended. Sign in again to make changes.');
-              if (checked !== 'unreachable') return;
+            checked.then((verdict) => {
+              if (verdict === 'signed_out') return asSignedOut('Your GitHub sign-in has ended. Sign in again to make changes.');
+              if (verdict !== 'unreachable') return;
               // GitHub not reached is not GitHub saying no: the sign-in is kept, but no controls show until it is checked.
               signedIn(false);
               wear = null;
@@ -3576,8 +3577,9 @@
           $('open').hidden = false;
           // Who is signed in shows as soon as the Worker says, and the picture, badge and last look load after it: waiting
           // for them made a signed-in load take 10 s on DEV (shyden-labs/hands-on#230, done in shyden-labs/hands-on#227).
-          asOwner().catch((e) => {
-            if (e?.refused) return asSignedOut('GitHub signed you out. Sign in again to save.');
+          asOwner().catch(async (e) => {
+            // A kept sign-in's check says why first: a file GitHub refuses while it runs is the same refusal.
+            if (e?.refused && (await checked) !== 'signed_out') return asSignedOut('GitHub signed you out. Sign in again to save.');
           });
           const say = (t) => ($('said').textContent = t);
           // The picture editor: everything is drawn from v, and the picture always covers the whole square.
