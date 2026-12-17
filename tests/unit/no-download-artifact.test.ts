@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
+import { parse } from 'yaml';
 
 /**
  * actions/download-artifact@v8.0.2, its newest release, prints Node's DEP0005 Buffer() warning in every job that uses
@@ -14,5 +15,19 @@ const files = readdirSync(WORKFLOWS).filter((f) => /\.ya?ml$/.test(f));
 describe('no workflow downloads artifacts with actions/download-artifact', () => {
   it.each(files)('%s does not use it', (file) => {
     expect(readFileSync(`${WORKFLOWS}/${file}`, 'utf8')).not.toMatch(/^\s*-?\s*uses:\s*actions\/download-artifact@/m);
+  });
+});
+
+/**
+ * A called workflow's job gets no more than its caller's job allows, so the callers of browser.yml and sonarcloud.yml
+ * grant `actions: read` for the GitHub CLI to read the run's artifacts.
+ */
+describe('the callers let the GitHub CLI read the run artifacts', () => {
+  const caller = parse(readFileSync(`${WORKFLOWS}/pull-request.yml`, 'utf8')) as {
+    jobs: Record<string, { uses?: string; permissions?: Record<string, string> }>;
+  };
+  it.each(['browser.yml', 'sonarcloud.yml'])('the job calling %s grants actions: read', (called) => {
+    const job = Object.values(caller.jobs).find((j) => j.uses === `$/.github/workflows/${called}`);
+    expect(job?.permissions?.['actions']).toBe('read');
   });
 });
