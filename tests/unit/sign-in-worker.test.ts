@@ -370,7 +370,7 @@ describe('/me', () => {
     });
     const answer = await handle(call('GET', `/me?repo=${REPO}`, await signedIn()), ENV, ask);
     expect(answer.status).toBe(200);
-    expect(await answer.json()).toEqual({ login: 'ShydenMcM', avatar_url: 'https://avatars.test/u/1', admin: true });
+    expect(await answer.json()).toEqual({ login: 'ShydenMcM', avatar_url: 'https://avatars.test/u/1', admin: true, kept: false });
     expect(answer.headers.get('access-control-allow-credentials')).toBe('true');
     for (const url of ['https://api.github.com/user', `https://api.github.com/repos/${REPO}`])
       expect(seen.find((s) => s.url === url)?.headers.get('authorization')).toBe('Bearer ghu_user');
@@ -853,6 +853,131 @@ describe('the page address, shared by every Worker instance', () => {
 
 // A load after an idle spell still took 3.4 s on /me with the page address in KV (measured 2026-12-16,
 // shyden-labs/hands-on#230): each answer says where its time went (W3C Server Timing), read in DevTools' Timing tab.
+// A reload shows the kept sign-in at once and the page then asks the Worker to check it with GitHub (Shyden, 2026-12-17:
+// stale-while-revalidate, RFC 5861, keeping "refresh means refresh"; shyden-labs/hands-on#230). After a night idle /me
+// took 1.3 s, nearly all GitHub (measured 2026-12-17).
+describe('the kept sign-in, then the check', () => {
+  const asOwner = { login: 'ShydenMcM', avatar_url: 'https://avatars.test/u/1' };
+  const ownerGitHub = (over: Record<string, () => Response> = {}) =>
+    gitHub({ 'GET https://api.github.com/user': () => Response.json(asOwner), ...over });
+  const keyHash = async (key = 'ghu_user') =>
+    Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key))).toString('hex');
+  const entry = async (key = 'ghu_user') => `me:${REPO}:${await keyHash(key)}`;
+  const askedAsOwner = (seen: Seen[]) => seen.filter((s) => s.headers.get('authorization') === 'Bearer ghu_user').length;
+  const meCall = async (check = false) => call('GET', `/me?repo=${REPO}${check ? '&check=1' : ''}`, await signedIn());
+  beforeEach(() => void stored.set(`page:${REPO}`, `${PAGE}/`));
+
+  it('with nothing kept, asks GitHub, answers as checked, and keeps who it is for 8 hours by a hash of the key', async () => {
+    const { ask, seen } = ownerGitHub();
+    const answer = await handle(await meCall(), ENV, ask);
+    expect(await answer.json()).toEqual({ ...asOwner, admin: true, kept: false });
+    expect(askedAsOwner(seen)).toBe(2);
+    expect(puts.filter((put) => put.key.startsWith('me:'))).toEqual([
+      { key: await entry(), value: JSON.stringify(asOwner), options: { expirationTtl: 28_800 } },
+    ]);
+    expect(JSON.stringify(puts)).not.toContain('ghu_user');
+  });
+
+  it('with an answer kept for this key, answers with it at once, marked kept, asking GitHub nothing', async () => {
+    stored.set(await entry(), JSON.stringify(asOwner));
+    const { ask, seen } = ownerGitHub();
+    const answer = await handle(await meCall(), ENV, ask);
+    expect(answer.status).toBe(200);
+    expect(await answer.json()).toEqual({ ...asOwner, admin: true, kept: true });
+    expect(askedAsOwner(seen)).toBe(0);
+  });
+
+  it('never gives one key the answer kept for another', async () => {
+    stored.set(await entry('ghu_someone'), JSON.stringify(asOwner));
+    const { ask, seen } = ownerGitHub();
+    expect(await (await handle(await meCall(), ENV, ask)).json()).toMatchObject({ kept: false });
+    expect(askedAsOwner(seen)).toBe(2);
+  });
+
+  it('asks GitHub when what is kept is not an answer', async () => {
+    stored.set(await entry(), '{"login":1}');
+    const { ask, seen } = ownerGitHub();
+    expect(await (await handle(await meCall(), ENV, ask)).json()).toMatchObject({ kept: false });
+    expect(askedAsOwner(seen)).toBe(2);
+  });
+
+  it('the check always asks GitHub, and writes nothing when the owner is unchanged', async () => {
+    stored.set(await entry(), JSON.stringify(asOwner));
+    const { ask, seen } = ownerGitHub();
+    const answer = await handle(await meCall(true), ENV, ask);
+    expect(await answer.json()).toEqual({ ...asOwner, admin: true, kept: false });
+    expect(askedAsOwner(seen)).toBe(2);
+    expect(puts.filter((put) => put.key.startsWith('me:'))).toEqual([]);
+  });
+
+  it('the check forgets the kept answer and signs out when GitHub refuses the key', async () => {
+    stored.set(await entry(), JSON.stringify(asOwner));
+    const { ask } = ownerGitHub({
+      'GET https://api.github.com/user': () => Response.json({ message: 'Bad credentials' }, { status: 401 }),
+    });
+    const answer = await handle(await meCall(true), ENV, ask);
+    expect(answer.status).toBe(401);
+    expect(deletes).toContain(await entry());
+  });
+
+  it('the check forgets the kept answer and signs out once the account no longer owns the copy', async () => {
+    stored.set(await entry(), JSON.stringify(asOwner));
+    const { ask } = ownerGitHub({ [`GET https://api.github.com/repos/${REPO}`]: () => Response.json({ permissions: { admin: false } }) });
+    expect((await handle(await meCall(true), ENV, ask)).status).toBe(401);
+    expect(deletes).toContain(await entry());
+    expect((await handle(await meCall(), ENV, ask)).status, 'nothing kept answers after that').toBe(401);
+  });
+
+  it('the check keeps the answer and says unreachable when GitHub cannot be reached', async () => {
+    stored.set(await entry(), JSON.stringify(asOwner));
+    const down = (input: RequestInfo | URL, init?: RequestInit) =>
+      new Request(input, init).url.startsWith('https://api.github.com/user')
+        ? Promise.reject(new TypeError('fetch failed'))
+        : ownerGitHub().ask(input, init);
+    const answer = await handle(await meCall(true), ENV, down);
+    expect(answer.status).toBe(502);
+    expect(deletes).toEqual([]);
+  });
+
+  it('answers as before when KV cannot be read or written', async () => {
+    const broken = () => Promise.reject(new Error('KV down'));
+    const env: Env = {
+      ...ENV,
+      PAGES: { ...PAGES, get: (key: string) => (key.startsWith('me:') ? broken() : PAGES.get(key)), put: broken, delete: broken },
+    };
+    const { ask } = ownerGitHub();
+    expect(await (await handle(await meCall(), env, ask)).json()).toEqual({ ...asOwner, admin: true, kept: false });
+    expect(
+      (
+        await handle(
+          await meCall(true),
+          env,
+          ownerGitHub({ 'GET https://api.github.com/user': () => Response.json({}, { status: 401 }) }).ask,
+        )
+      ).status,
+    ).toBe(401);
+  });
+
+  // A cookie copied before signing out must stop working at once (shyden-labs/hands-on#227).
+  it('signing out forgets the kept answer, so a cookie copied before it is signed out at once', async () => {
+    stored.set(await entry(), JSON.stringify(asOwner));
+    const refused = ownerGitHub({
+      'GET https://api.github.com/user': () => Response.json({ message: 'Bad credentials' }, { status: 401 }),
+    });
+    const copied = await signedIn();
+    expect((await handle(post(`/revoke?repo=${REPO}`, {}, PAGE, copied), ENV, refused.ask)).status).toBe(204);
+    expect(deletes).toContain(await entry());
+    expect((await handle(call('GET', `/me?repo=${REPO}`, copied), ENV, refused.ask)).status).toBe(401);
+  });
+
+  it('still signs out when KV cannot forget the answer', async () => {
+    const env: Env = { ...ENV, PAGES: { ...PAGES, delete: () => Promise.reject(new Error('KV down')) } };
+    const { ask, seen } = ownerGitHub();
+    expect((await handle(post(`/revoke?repo=${REPO}`, {}, PAGE, await signedIn()), env, ask)).status).toBe(204);
+    expect(seen.some((s) => s.method === 'DELETE')).toBe(true);
+  });
+});
+
 describe('where the time went', () => {
   const entries = (answer: Response) => (answer.headers.get('server-timing') ?? '').split(', ').filter(Boolean);
 
