@@ -23,6 +23,7 @@ const DOWNLOADS = [
   /\bplaywright\s+install\b/,
   /\bwget\b/,
   /\bgh\s+release\s+download\b/,
+  /\bgh\s+run\s+download\b/,
   /\bgh\s+api\s+\S*releases\b/,
   /\bcurl\b(?![^\n]*--output\s+\/dev\/null)(?![^\n]*-o\s+\/dev\/null)/,
 ];
