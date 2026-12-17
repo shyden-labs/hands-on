@@ -55,10 +55,20 @@ async function fullHeightOnTheLeft(page: Page, drawer: Locator) {
   expect.soft(box?.height, 'to the bottom of the screen').toBeCloseTo(height, 0);
 }
 
-/** None of the page's content is under the drawer. */
-async function coversNothing(page: Page, drawer: Locator) {
-  for (const content of await page.locator('main .band > *').all())
-    expect.soft(await overlap(drawer, content), 'the drawer covers content').toBe(false);
+/**
+ * None of the page's content is under the drawer. Every block is measured in one frame with one call: two boundingBox()
+ * round trips a block took 69.5 s of the test's 90 s in WebKit on CI (426 calls, run 50091589618) (shyden-labs/hands-on#251).
+ */
+async function coversNothing(drawer: Locator) {
+  const covered = await drawer.evaluate((nav) => {
+    const x = nav.getBoundingClientRect();
+    return [...document.querySelectorAll('main .band > *')].map((el) => {
+      const y = el.getBoundingClientRect();
+      return Math.min(x.right, y.right) - Math.max(x.left, y.left) > 1 && Math.min(x.bottom, y.bottom) - Math.max(x.top, y.top) > 1;
+    });
+  });
+  expect.soft(covered.length, 'the page has content to check').toBeGreaterThan(0);
+  for (const each of covered) expect.soft(each, 'the drawer covers content').toBe(false);
 }
 
 test('on a wide screen, the drawer is open beside the content, goes to each section, and folds away', async ({ player }) => {
@@ -76,7 +86,7 @@ test('on a wide screen, the drawer is open beside the content, goes to each sect
       await expect(drawer.getByRole('link')).toHaveText(SECTIONS.map(([name]) => name));
       await expect(player.getByRole('button', { name: 'Sections', exact: true })).toBeHidden();
       await fullHeightOnTheLeft(player, drawer);
-      await coversNothing(player, drawer);
+      await coversNothing(drawer);
       expect.soft(await drawer.evaluate((el) => getComputedStyle(el).backgroundColor), 'its own background').not.toMatch(CLEAR);
       expect.soft(await contrast(drawer, true), 'its edge stands out (WCAG 1.4.11)').toBeGreaterThanOrEqual(3);
       for (const link of await drawer.getByRole('link').all()) expect.soft(await contrast(link), 'a link').toBeGreaterThanOrEqual(4.5);
@@ -107,7 +117,7 @@ test('on a wide screen, the drawer is open beside the content, goes to each sect
       expect.soft(await contrast(drawer.getByRole('link', { name: 'Badges' })), 'a link under the mouse').toBeGreaterThanOrEqual(4.5);
       // It stays where it is while the page scrolls.
       await fullHeightOnTheLeft(player, drawer);
-      await coversNothing(player, drawer);
+      await coversNothing(drawer);
 
       // A real wheel scroll back up moves the mark to the section now in view, once the page's own smooth jump ends.
       const moved = () =>
@@ -135,7 +145,7 @@ test('on a wide screen, the drawer is open beside the content, goes to each sect
       const strip = (await placeOf(player, drawer)).box?.width ?? 0;
       expect.soft(strip, 'a slim strip').toBeLessThanOrEqual(64);
       expect.soft(strip, 'wide enough to press').toBeGreaterThanOrEqual(44);
-      await coversNothing(player, drawer);
+      await coversNothing(drawer);
       await expect(fold).toBeFocused();
       expect.soft(await contrast(fold), 'the open button').toBeGreaterThanOrEqual(4.5);
       // And open again from the keyboard.
@@ -143,7 +153,7 @@ test('on a wide screen, the drawer is open beside the content, goes to each sect
       await expect(fold).toHaveAttribute('aria-expanded', 'true');
       await expect(drawer.getByRole('link')).toHaveText(SECTIONS.map(([name]) => name));
       await fullHeightOnTheLeft(player, drawer);
-      await coversNothing(player, drawer);
+      await coversNothing(drawer);
     });
 });
 
