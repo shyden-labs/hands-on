@@ -48,6 +48,8 @@ interface GitHub {
   pageCalls: number;
   /** While set, reading the owner's files waits for it: the page must not wait for them to show who is signed in. */
   filesHeld: Promise<void> | null;
+  /** While set, GitHub's answer to who is signed in waits for it: a reload shows the kept sign-in first (shyden-labs/hands-on#230). */
+  whoHeld: Promise<void> | null;
 }
 
 /** A key and a one-use refresh token, as GitHub gives them (GitHub: "Generating a user access token for a GitHub App"). */
@@ -96,7 +98,10 @@ const forWorker = (github: GitHub) => async (input: RequestInfo | URL, init?: Re
   }
   // The rest are the owner's own calls, which the Worker makes with the owner's key.
   if (!github.reachable) throw new TypeError('fetch failed');
-  if (request.method === 'GET' && pathname === '/user') github.whoAsks++;
+  if (request.method === 'GET' && pathname === '/user') {
+    github.whoAsks++;
+    await github.whoHeld;
+  }
   if (!github.accepts) return json({ message: 'Bad credentials' }, 401);
   if (pathname === '/user') return json({ login: github.login, avatar_url: 'https://avatars.test/u/1' });
   // The Worker gives the sign-in only to the copy's owner, asked again on every load.
@@ -145,6 +150,7 @@ async function standIn(player: Page, over: Partial<GitHub> = {}): Promise<GitHub
     cookieOnMe: false,
     pageCalls: 0,
     filesHeld: null,
+    whoHeld: null,
     ...over,
   };
   await serve(player, github);
@@ -419,6 +425,30 @@ test('a reload asks GitHub again: still signed in while GitHub takes the token, 
   await expect(change(player)).toBeHidden();
   await expect(wearButtons(player)).toHaveCount(0);
   await expect(player.locator('#whoIs'), 'no "Signed in as" once GitHub says no').toBeHidden();
+  await expect(player.locator('#signSaid')).toHaveText('Your GitHub sign-in has ended. Sign in again to make changes.');
+});
+
+// A reload shows the kept sign-in at once, then asks GitHub, and signs out the moment GitHub says no: fast, and a
+// refresh still means refresh (Shyden, 2026-12-17, stale-while-revalidate, RFC 5861; shyden-labs/hands-on#230).
+test('a reload shows the kept sign-in before GitHub answers, then signs out at once when GitHub says no', async ({ player }) => {
+  const github = await standIn(player);
+  await signIn(player).click();
+  await expect(signOut(player)).toBeVisible();
+
+  let release = () => {};
+  github.whoHeld = new Promise((done) => (release = done));
+  const before = github.whoAsks;
+  await player.reload();
+  await expect(signOut(player), 'signed in shows while GitHub has not answered').toBeVisible();
+  await expect(player.locator('#whoName')).toHaveText('shyden-labs');
+  await expect.poll(() => github.whoAsks, 'the reload still asked GitHub who is signed in').toBeGreaterThan(before);
+
+  github.accepts = false;
+  release();
+  github.whoHeld = null;
+  await expect(signIn(player), 'GitHub said no: signed out without another reload').toBeVisible();
+  await expect(change(player)).toBeHidden();
+  await expect(wearButtons(player)).toHaveCount(0);
   await expect(player.locator('#signSaid')).toHaveText('Your GitHub sign-in has ended. Sign in again to make changes.');
 });
 
