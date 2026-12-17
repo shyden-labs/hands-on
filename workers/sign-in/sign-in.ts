@@ -256,7 +256,11 @@ const token = fromThePage(async (asked, origin, { code, verifier }) => {
 const signOut = fromThePage(async (asked, origin) => {
   const sealed = readCookie(asked.request, asked.repo);
   const keys = sealed ? await open(sealed, asked.repo, asked.env.COOKIE_KEY) : null;
-  if (keys) await revoke(asked, keys.access).catch(() => undefined);
+  if (keys) {
+    // A cookie copied before signing out must not be shown as signed in from KV (shyden-labs/hands-on#227).
+    await asked.env.PAGES.delete(await accountEntry(asked.repo, keys.access)).catch(() => undefined);
+    await revoke(asked, keys.access).catch(() => undefined);
+  }
   return new Response(null, { status: 204, headers: { ...cors(origin), 'set-cookie': clearCookie(asked.repo) } });
 });
 
@@ -307,18 +311,67 @@ const withKey = (then: (asked: Asked, key: string, origin: string, body: Record<
     }
   });
 
-/** Who the cookie signs in as, and that the account still owns the copy: asked of GitHub on every load. */
-const me = withKey(async (asked, key, origin) => {
+/** The account a key signs in as, while it owns the copy. */
+interface Account {
+  login: string;
+  avatar_url: string;
+}
+
+/**
+ * A key's answer is kept 8 hours, a GitHub user key's whole life ("Refreshing user access tokens"); a renewed key has
+ * its own entry. A reload shows it at once and the page asks for a check straight after (Shyden, 2026-12-17:
+ * stale-while-revalidate, RFC 5861; shyden-labs/hands-on#230).
+ */
+const KEEP_ACCOUNT_FOR = 28_800;
+
+/** Where KV keeps a key's answer on one copy: by a SHA-256 of the key, so KV never holds a key. */
+async function accountEntry(repo: string, key: string): Promise<string> {
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key)));
+  return `me:${repo}:${Array.from(hash, (byte) => byte.toString(16).padStart(2, '0')).join('')}`;
+}
+
+/** The answer KV keeps for a key, or null when it has none, holds something else, or cannot be read. */
+async function keptAccount(asked: Asked, entry: string): Promise<Account | null> {
+  const text = await asked.env.PAGES.get(entry).catch(() => null);
+  if (!text) return null;
+  try {
+    const { login, avatar_url } = JSON.parse(text) as Partial<Account>;
+    return typeof login === 'string' && typeof avatar_url === 'string' ? { login, avatar_url } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** GitHub's answer: the account, while it owns the copy; signed_out otherwise. Throws Unreachable when GitHub cannot say. */
+async function accountFromGitHub(asked: Asked, key: string): Promise<Account | 'signed_out'> {
   const [user, copy] = await Promise.all([
     reach(() => github(asked, '/user', key)),
     reach(() => github(asked, `/repos/${asked.repo}`, key)),
   ]);
-  if (user.status === 401 || copy.status === 401) return failed(origin, 'signed_out', 401);
+  if (user.status === 401 || copy.status === 401) return 'signed_out';
   if (!user.ok) throw new Unreachable();
-  const { login, avatar_url } = (await user.json()) as { login: string; avatar_url: string };
+  const { login, avatar_url } = (await user.json()) as Account;
   const { permissions } = (copy.ok ? await copy.json() : {}) as { permissions?: { admin?: boolean } };
-  if (!permissions?.admin) return failed(origin, 'signed_out', 401);
-  return Response.json({ login, avatar_url, admin: true }, { headers: cors(origin) });
+  return permissions?.admin ? { login, avatar_url } : 'signed_out';
+}
+
+/**
+ * Who the cookie signs in as, and that the account owns the copy. Without `check`, a kept answer comes back at once,
+ * marked kept; with `check`, or with nothing kept, GitHub is asked and KV follows its answer.
+ */
+const me = withKey(async (asked, key, origin) => {
+  const entry = await accountEntry(asked.repo, key);
+  const kept = await keptAccount(asked, entry);
+  if (kept && asked.url.searchParams.get('check') !== '1')
+    return Response.json({ ...kept, admin: true, kept: true }, { headers: cors(origin) });
+  const account = await accountFromGitHub(asked, key);
+  if (account === 'signed_out') {
+    if (kept) await asked.env.PAGES.delete(entry).catch(() => undefined);
+    return failed(origin, 'signed_out', 401);
+  }
+  if (JSON.stringify(account) !== JSON.stringify(kept))
+    await asked.env.PAGES.put(entry, JSON.stringify(account), { expirationTtl: KEEP_ACCOUNT_FOR }).catch(() => undefined);
+  return Response.json({ ...account, admin: true, kept: false }, { headers: cors(origin) });
 });
 
 /** The only files the page keeps, on the copy's results branch: nothing else is this Worker's to touch. */
