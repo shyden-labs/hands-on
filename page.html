@@ -2850,7 +2850,8 @@
           drawn.set(key, url);
           return url;
         };
-        const medal = (a, label = '') => `<img class="pic" alt="" src="${medalArt(a, esc(String(label).replace('<br>', ' ')))}">`;
+        const medal = (a, label = '') =>
+          `<img class="pic" alt="" width="100" height="107" src="${medalArt(a, esc(String(label).replace('<br>', ' ')))}">`;
         const A = D.achievements,
           left = (a) => a.have / a.goal,
           sum = (a) => (a.on ? `Won ${day(a.on)}` : `${num(a.have)} of ${num(a.goal)}`);
@@ -3648,7 +3649,10 @@
             }
           });
           // Where closedby is not yet supported, Escape still raises cancel: it is asked about the same way.
+          // Only the dialog's own: the file input's cancel (the picker closed with no file) bubbles up to it too
+          // (HTML Standard, "cancel" on input type=file), and must leave the dialog open (shyden-labs/hands-on#251).
           $('crop').addEventListener('cancel', (e) => {
+            if (e.target !== $('crop')) return;
             e.preventDefault();
             leave();
           });

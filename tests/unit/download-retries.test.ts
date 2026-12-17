@@ -20,6 +20,7 @@ const ACTIONS = '.github/actions';
 /** A command that downloads over the network. A curl whose output goes to /dev/null is a ping, not a download. */
 const DOWNLOADS = [
   /\bdocker\s+pull\b/,
+  /\bplaywright\s+install\b/,
   /\bwget\b/,
   /\bgh\s+release\s+download\b/,
   /\bgh\s+api\s+\S*releases\b/,
