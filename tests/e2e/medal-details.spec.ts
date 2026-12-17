@@ -28,7 +28,8 @@ test('pressing a medal opens its details under it, on screen, and closes them ag
           return el.getBoundingClientRect().bottom - innerHeight;
         });
         // In place before the press: a scroll still running would carry the bubble away (shyden-labs/hands-on#121).
-        expect(edge, 'the medal sits at the bottom edge before it is pressed').toBeCloseTo(-2, 0);
+        // Within a pixel: WebKit scrolls by whole pixels, so a fractional scroll lands up to a pixel short (shyden-labs/hands-on#251).
+        expect(Math.abs(edge + 2), 'the medal sits at the bottom edge before it is pressed').toBeLessThan(1);
         // The Bronze, Silver or Gold tag beside the medal's group, measured from the top of the group's medals (not the
         // medal, which grows under the pointer): pressing a medal must not move the tag (shyden-labs/hands-on#145;
         // Shyden, 2026-12-13: "the \"bronze\"/\"silver\" etc etc label moves. it shouldn't").

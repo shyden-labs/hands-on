@@ -20,6 +20,10 @@ jobs:
     container:
       image: mcr.microsoft.com/playwright:v1.65.2-noble@sha256:d25b33f3d4d72b7cdc149823ebe8ced8df5d9cd2ceb543cfc92e1bfac071d2e5
       options: --init --ipc=host
+    # Firefox will not start as root under a HOME another user owns (the runner mounts /github/home, owned by
+    # pwuser); Playwright's own launch error gives this fix (shyden-labs/hands-on#251).
+    env:
+      HOME: /root
     steps:
       - uses: actions/checkout@v7.0.1
         with:

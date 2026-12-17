@@ -22,7 +22,9 @@ export default defineConfig({
     ['json', { outputFile: join(import.meta.dirname, '..', '..', 'test-results', 'desktop-report.json') }],
     ['@shyden-labs/playwright-devices/assertion-counter', { outputFile: 'test-results/desktop-assertions.json', unnamedTarget: 'desktop' }],
   ],
-  use: { timezoneId: 'UTC' },
+  // A failed check keeps its trace (DOM, scroll and network at each step) in the uploaded results, so a failure seen only
+  // in CI can be read without running it again (playwright.dev/docs/trace-viewer; no retries, so not on-first-retry).
+  use: { timezoneId: 'UTC', trace: 'retain-on-failure' },
   projects: desktopProjects(['chromium', 'firefox', 'webkit', 'msedge']).flatMap(({ name, use }) => {
     if (name === undefined) throw new Error('playwright-devices gave a desktop browser with no name');
     return (['light', 'dark'] as const).map((colorScheme) => ({
