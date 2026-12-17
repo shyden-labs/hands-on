@@ -53,6 +53,10 @@ test('the page fits every width, its text stays readable, and the combo shows', 
 });
 
 test('pressing a day opens its details, and the keyboard moves between days', async ({ player }) => {
+  // One journey making every check (one journey, all its assertions): 18 s in Chromium and up to 31 s in Firefox, WebKit
+  // and Edge on CI, with no step hanging (traces of run 50063571953), so it gets Playwright's slow-test time
+  // (playwright.dev/docs/test-timeouts) (shyden-labs/hands-on#251).
+  test.slow();
   const detail = player.locator('#dayDetail');
   const square = player.locator(`#heat [data-n="${TODAY.day}"]`);
   const focused = () => player.evaluate(() => (document.activeElement as HTMLElement).dataset['n']);

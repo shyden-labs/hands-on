@@ -29,7 +29,9 @@ export default defineConfig({
     if (name === undefined) throw new Error('playwright-devices gave a desktop browser with no name');
     return (['light', 'dark'] as const).map((colorScheme) => ({
       name: `${name}-${colorScheme}`,
-      use: { ...use, colorScheme },
+      // Headless Chromium refuses navigator.clipboard.writeText without clipboard-write, which a person's Chrome allows
+      // on a click; of Playwright's engines (1.65) only Chromium knows that permission (shyden-labs/hands-on#251).
+      use: { ...use, colorScheme, ...(name === 'chromium' ? { permissions: ['clipboard-write'] } : {}) },
     }));
   }),
 });

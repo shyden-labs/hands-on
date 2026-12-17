@@ -87,6 +87,10 @@ test('pressing a medal opens its details under it, on screen, and closes them ag
 });
 
 test('every medal card opens its details the same way', async ({ player }) => {
+  // One journey making every check (one journey, all its assertions): 29 s in Chromium and up to 34 s in Firefox, WebKit
+  // and Edge on CI, with no step hanging (traces of run 50063571953), so it gets Playwright's slow-test time
+  // (playwright.dev/docs/test-timeouts) (shyden-labs/hands-on#251).
+  test.slow();
   for (const section of ['Progress', 'Streaks', 'Craft', 'Calendar'])
     await test.step(section, async () => {
       await player.locator('#nav').getByRole('button', { name: section }).click();
@@ -97,11 +101,16 @@ test('every medal card opens its details the same way', async ({ player }) => {
         const details = track.locator('.about');
         await expect.soft(details).toBeVisible();
         await expect.soft(medal).toHaveAttribute('aria-expanded', 'true');
-        const [m, d] = [await medal.boundingBox(), await details.boundingBox()];
-        if (m && d)
-          expect
-            .soft(d.y - (m.y + m.height), `${(await track.locator('h4').textContent()) ?? 'a card'}: under the medal`)
-            .toBeLessThanOrEqual(24);
+        // Both measured in the same frame: the page may still be scrolling smoothly to the details.
+        const gap = await details.evaluate(
+          (about, id) => {
+            const pressed = document.querySelector(`[data-id="${id}"]`);
+            if (!pressed) throw new Error('the medal is gone');
+            return about.getBoundingClientRect().top - pressed.getBoundingClientRect().bottom;
+          },
+          (await medal.getAttribute('data-id')) ?? '',
+        );
+        expect.soft(gap, `${(await track.locator('h4').textContent()) ?? 'a card'}: under the medal`).toBeLessThanOrEqual(24);
       }
     });
 });

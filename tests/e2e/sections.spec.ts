@@ -62,6 +62,10 @@ async function coversNothing(page: Page, drawer: Locator) {
 }
 
 test('on a wide screen, the drawer is open beside the content, goes to each section, and folds away', async ({ player }) => {
+  // One journey making every check (one journey, all its assertions): 17 s in Chromium and up to 34 s in Firefox, WebKit
+  // and Edge on CI, with no step hanging (traces of run 50063571953), so it gets Playwright's slow-test time
+  // (playwright.dev/docs/test-timeouts) (shyden-labs/hands-on#251).
+  test.slow();
   const drawer = player.getByRole('navigation', { name: 'On this page' });
   const fold = drawer.getByRole('button', { name: 'Sections menu', exact: true });
   for (const width of WIDE)

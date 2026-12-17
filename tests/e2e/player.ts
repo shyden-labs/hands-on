@@ -112,8 +112,17 @@ export async function contrast(text: Locator, edge = false): Promise<number> {
       return [...paint.getImageData(0, 0, 1, 1).data];
     };
     const from = edge ? el.parentElement : el;
-    let behind = from ? read(getComputedStyle(from).backgroundColor) : [0, 0, 0, 0];
-    for (let up = from?.parentElement; up && !behind[3]; up = up.parentElement) behind = read(getComputedStyle(up).backgroundColor);
+    // A see-through background (a hover tint) shows the ones under it, so the layers are blended down to the first
+    // solid one, as the eye sees them (WCAG 2.2 relative luminance assumes the colour actually shown).
+    const layers: number[][] = [];
+    for (let up = from; up && layers.at(-1)?.[3] !== 255; up = up.parentElement) {
+      const layer = read(getComputedStyle(up).backgroundColor);
+      if (layer[3]) layers.push(layer);
+    }
+    const behind = layers.reduceRight(
+      (under, [r = 0, g = 0, b = 0, a = 0]) => [r, g, b].map((c, i) => (c * a + (under[i] ?? 0) * (255 - a)) / 255).concat(255),
+      [255, 255, 255, 255],
+    );
     const style = getComputedStyle(el);
     return [read(edge ? style.borderTopColor : style.color), behind];
   }, edge);
