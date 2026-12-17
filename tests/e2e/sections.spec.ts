@@ -215,7 +215,9 @@ test('Back to top shows only once scrolled past the first screen, and returns to
   for (const width of [...WIDTHS, 1920])
     await test.step(`${width} pixels wide`, async () => {
       await player.setViewportSize({ width, height: 800 });
-      await player.reload();
+      // A fresh load, not a reload: a reload restores the last scroll position WebKit saved, which can lag the
+      // Back to top scroll just made (CI run 50100296477 reloaded mid-page), and this checks a page opened at the top.
+      await player.goto(player.url());
       await expect(back).toBeHidden();
       await player.mouse.move(width / 2, 400);
       await player.mouse.wheel(0, 2400);
