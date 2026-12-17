@@ -235,9 +235,27 @@ it('the RFC vector holds in Node too, so the test data is right', () => {
 // 2026-12-14: "refresh means refresh").
 describe('signedInAs', () => {
   it('who is signed in comes from /me', async () => {
-    const { asked, ask } = worker(200, { login: 'ShydenMcM', avatar_url: 'https://avatars.test/u/1', admin: true });
-    expect(await signedInAs({ worker: WORKER, repo: REPO, ask })).toEqual({ login: 'ShydenMcM', avatar: 'https://avatars.test/u/1' });
+    const { asked, ask } = worker(200, { login: 'ShydenMcM', avatar_url: 'https://avatars.test/u/1', admin: true, kept: false });
+    expect(await signedInAs({ worker: WORKER, repo: REPO, ask })).toEqual({
+      login: 'ShydenMcM',
+      avatar: 'https://avatars.test/u/1',
+      kept: false,
+    });
     expect(asked.map(({ url, init }) => `${init?.method ?? 'GET'} ${url}`)).toEqual([`GET ${WORKER}/me?repo=${REPO}`]);
+  });
+  // A reload shows the kept sign-in at once, then checks it with GitHub (shyden-labs/hands-on#230).
+  it('says when the answer is the kept one, so the page checks it', async () => {
+    const { ask } = worker(200, { login: 'ShydenMcM', avatar_url: 'https://avatars.test/u/1', admin: true, kept: true });
+    expect(await signedInAs({ worker: WORKER, repo: REPO, ask })).toEqual({
+      login: 'ShydenMcM',
+      avatar: 'https://avatars.test/u/1',
+      kept: true,
+    });
+  });
+  it('a check asks the Worker to ask GitHub', async () => {
+    const { asked, ask } = worker(200, { login: 'ShydenMcM', avatar_url: 'https://avatars.test/u/1', admin: true, kept: false });
+    await signedInAs({ worker: WORKER, repo: REPO, ask, check: true });
+    expect(asked.map(({ url }) => url)).toEqual([`${WORKER}/me?repo=${REPO}&check=1`]);
   });
   it.each([
     ['signed out', 401, { error: 'signed_out' }],
