@@ -3648,7 +3648,10 @@
             }
           });
           // Where closedby is not yet supported, Escape still raises cancel: it is asked about the same way.
+          // Only the dialog's own: the file input's cancel (the picker closed with no file) bubbles up to it too
+          // (HTML Standard, "cancel" on input type=file), and must leave the dialog open (shyden-labs/hands-on#251).
           $('crop').addEventListener('cancel', (e) => {
+            if (e.target !== $('crop')) return;
             e.preventDefault();
             leave();
           });
