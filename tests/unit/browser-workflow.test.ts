@@ -25,8 +25,9 @@ const keep = steps.find((step) => step.uses?.startsWith('actions/upload-artifact
 const lock = parse(readFileSync('.github/workflows/actions.lock', 'utf8')) as { workflows: Record<string, string[]> };
 
 describe('browser.yml keeps what Playwright saw', () => {
-  it('uploads test-results/ (where Playwright wrote it on CI, measured on PR 239) only when a check failed, kept 7 days, after the checks ran', () => {
-    expect(keep?.if).toBe('${{ failure() }}');
+  it('uploads test-results/ (where Playwright wrote it on CI, measured on PR 239) when a check failed or the run was stopped at its time limit, kept 7 days, after the checks ran', () => {
+    // A run cancelled at its 20-minute limit kept no traces (run 50073606094), so a cancel uploads too (shyden-labs/hands-on#251).
+    expect(keep?.if).toBe('${{ failure() || cancelled() }}');
     expect(keep?.with?.['path']).toBe('test-results/');
     expect(keep?.with?.['retention-days']).toBe(7);
     expect(keep?.with?.['if-no-files-found']).toBe('ignore');
