@@ -131,26 +131,29 @@ export async function signOut({ worker, repo, ask }: { worker: string; repo: str
 }
 
 /**
- * Who the cookie is signed in as, asked of the Worker on every load (Shyden, 2026-12-14: "refresh means refresh"): the
- * account's name and picture while GitHub still takes the key and the account still owns the copy; signed_out when the
- * Worker says so; unreachable when GitHub or the Worker could not be reached, so the page keeps the sign-in and says it
- * could not check it.
+ * Who the cookie is signed in as: the account's name and picture while the account owns the copy, with `kept` true when
+ * it is the Worker's kept answer, which the page shows at once and then checks (`check`), so every load still asks GitHub
+ * (Shyden, 2026-12-14: "refresh means refresh"; 2026-12-17: kept first, then checked, shyden-labs/hands-on#230);
+ * signed_out when the Worker says so; unreachable when GitHub or the Worker could not be reached, so the page keeps the
+ * sign-in and says it could not check it.
  */
 export async function signedInAs({
   worker,
   repo,
   ask,
+  check = false,
 }: {
   worker: string;
   repo: string;
   ask: typeof fetch;
-}): Promise<{ login: string; avatar: string } | 'signed_out' | 'unreachable'> {
+  check?: boolean;
+}): Promise<{ login: string; avatar: string; kept: boolean } | 'signed_out' | 'unreachable'> {
   try {
-    const reply = await ask(`${worker}/me?repo=${repo}`);
+    const reply = await ask(`${worker}/me?repo=${repo}${check ? '&check=1' : ''}`);
     if (reply.status === 401 || reply.status === 403) return 'signed_out';
     if (!reply.ok) return 'unreachable';
-    const { login, avatar_url } = (await reply.json()) as { login: string; avatar_url: string };
-    return { login, avatar: avatar_url };
+    const { login, avatar_url, kept } = (await reply.json()) as { login: string; avatar_url: string; kept?: boolean };
+    return { login, avatar: avatar_url, kept: kept === true };
   } catch {
     return 'unreachable';
   }
