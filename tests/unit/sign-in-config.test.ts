@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 /**
@@ -91,6 +91,11 @@ describe('the sign-in Worker for cf', async () => {
         },
       },
     });
+  });
+
+  // Once cf deployed DEV (version 2b952182, 2026-12-17), the Wrangler config went: never back to Wrangler (Shyden).
+  it('keeps no Wrangler config beside it', () => {
+    for (const name of ['wrangler.jsonc', 'wrangler.json', 'wrangler.toml']) expect(existsSync(`workers/sign-in/${name}`)).toBe(false);
   });
 
   it('never keeps a secret in its settings', () => {
