@@ -49,6 +49,17 @@ jobs:
         run: node "$GITHUB_WORKSPACE/scripts/npm-ci.ts"
       - name: Browser checks
         run: npm run test:e2e
+      # One suite on every desktop browser (shyden-labs/hands-on#251, the global rule "same tests on every device
+      # first"): each browser, light and dark, must list and run the same tests with the same assertions, and a
+      # test for one group only must say why. Listed after the run, because the run empties test-results/.
+      - name: List the tests each desktop browser should run
+        run: node_modules/.bin/playwright test --config tests/e2e/playwright.config.ts --list --reporter=json > test-results/desktop-list.json
+      - name: One-suite checks over the desktop browsers
+        run: >-
+          node_modules/.bin/one-suite
+          --group desktop=chromium-light,chromium-dark,firefox-light,firefox-dark,webkit-light,webkit-dark,msedge-light,msedge-dark
+          --list test-results/desktop-list.json --report test-results/desktop-report.json
+          --assertions test-results/desktop-assertions.json
       # What Playwright saw when a check failed (each failed test's error-context.md), as its CI guide keeps it
       # (playwright.dev/docs/ci-intro); a passing run uploads nothing (shyden-labs/hands-on#193).
       - name: What the failed checks saw

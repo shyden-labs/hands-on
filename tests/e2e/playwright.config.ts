@@ -9,7 +9,12 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: true,
   retries: 0,
-  reporter: 'list',
+  // The JSON report and each test's assertion count per browser, read by CI's one-suite check (shyden-labs/hands-on#251).
+  reporter: [
+    ['list'],
+    ['json', { outputFile: 'test-results/desktop-report.json' }],
+    ['@shyden-labs/playwright-devices/assertion-counter', { outputFile: 'test-results/desktop-assertions.json', unnamedTarget: 'desktop' }],
+  ],
   use: { browserName: 'chromium', timezoneId: 'UTC' },
   projects: [
     { name: 'light', use: { colorScheme: 'light' } },
