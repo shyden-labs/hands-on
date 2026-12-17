@@ -29,3 +29,18 @@ test('the page offers the whole skill to paste, word for word, and says it is un
   await box.keyboard.press('ControlOrMeta+V');
   await expect(area, 'what is copied is SKILL.md, unchanged').toHaveValue(SKILL);
 });
+
+test('Copy the rules says so when the browser refuses to copy, and how to copy instead', async ({ player }) => {
+  // No browser can be told to refuse in every engine, so the page's copy call is stood in for by one that refuses, as
+  // Playwright documents (playwright.dev/docs/mock-browser-apis); the press stays a real click. Shyden chose this,
+  // 2026-12-18 (shyden-labs/hands-on#257).
+  await player.evaluate(() => {
+    navigator.clipboard.writeText = () => Promise.reject(new DOMException('Write permission denied.', 'NotAllowedError'));
+  });
+  const paste = player.locator('#paste');
+  await paste.locator('summary').click();
+  await paste.getByRole('button', { name: 'Copy the rules' }).click();
+  const status = paste.getByRole('status');
+  await expect(status).toHaveText('The browser would not copy. Select the text below and copy it instead.');
+  expect(await contrast(status)).toBeGreaterThanOrEqual(4.5);
+});
