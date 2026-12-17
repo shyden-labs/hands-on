@@ -1,6 +1,5 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { join } from 'node:path';
-import type { PlaywrightTestConfig } from '@playwright/test';
 
 /**
  * Each CI shard writes only a blob report; the merge job turns every shard's blob into the JSON report and the assertion
@@ -32,7 +31,7 @@ describe('the browser checks report', () => {
   });
 
   it('the merge writes the JSON report and the assertion counts from every shard', async () => {
-    const { default: config } = (await import('../e2e/merge.config.ts')) as { default: PlaywrightTestConfig };
+    const { default: config } = await import('../e2e/merge.config.ts');
     expect(config.testDir).toBe('.');
     expect(config.reporter).toEqual([['json', { outputFile: REPORT }], COUNTS]);
   });
