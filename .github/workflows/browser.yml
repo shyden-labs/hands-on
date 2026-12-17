@@ -47,6 +47,22 @@ jobs:
       - name: Install
         timeout-minutes: 10
         run: node "$GITHUB_WORKSPACE/scripts/npm-ci.ts"
+      # The image holds Playwright's Chromium, Firefox and WebKit; Edge installs from Microsoft's latest stable, so it
+      # is not cached and stays on the latest, as playwright-devices' own desktop job does. A download that fails is
+      # tried again in this step, up to 3 times, 15 s apart, each failure named (Shyden, 2026-12-13,
+      # shyden-labs/repo-template#351).
+      - name: Install Edge
+        timeout-minutes: 10
+        run: |
+          for attempt in 1 2 3; do
+            node_modules/.bin/playwright install msedge && break
+            echo "::warning::Download $attempt of 3 of Microsoft Edge failed"
+            if [ "$attempt" = 3 ]; then
+              echo "::error title=browser::Microsoft Edge could not be installed in 3 tries"
+              exit 1
+            fi
+            sleep 15
+          done
       # One suite on every desktop browser (shyden-labs/hands-on#251, the global rule "same tests on every device
       # first"): each browser, light and dark, must list and run the same tests with the same assertions, and a
       # test for one group only must say why. The list goes outside test-results/, which every Playwright run

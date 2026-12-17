@@ -1,10 +1,14 @@
 import { join } from 'node:path';
 import { defineConfig } from '@playwright/test';
+import { desktopProjects } from '@shyden-labs/playwright-devices/desktop';
 
 // The page is dated by the recorder, so the machine and the browser share one zone.
 process.env['TZ'] = 'UTC';
 
-/** The browser checks (tests/e2e), run in CI on every pull request: every check in light and in dark. */
+/**
+ * The browser checks (tests/e2e), run in CI on every pull request: every check in every desktop browser
+ * (playwright-devices' shared setup), each in light and in dark (shyden-labs/hands-on#251).
+ */
 export default defineConfig({
   testDir: '.',
   fullyParallel: true,
@@ -18,9 +22,12 @@ export default defineConfig({
     ['json', { outputFile: join(import.meta.dirname, '..', '..', 'test-results', 'desktop-report.json') }],
     ['@shyden-labs/playwright-devices/assertion-counter', { outputFile: 'test-results/desktop-assertions.json', unnamedTarget: 'desktop' }],
   ],
-  use: { browserName: 'chromium', timezoneId: 'UTC' },
-  projects: [
-    { name: 'light', use: { colorScheme: 'light' } },
-    { name: 'dark', use: { colorScheme: 'dark' } },
-  ],
+  use: { timezoneId: 'UTC' },
+  projects: desktopProjects(['chromium', 'firefox', 'webkit', 'msedge']).flatMap(({ name, use }) => {
+    if (name === undefined) throw new Error('playwright-devices gave a desktop browser with no name');
+    return (['light', 'dark'] as const).map((colorScheme) => ({
+      name: `${name}-${colorScheme}`,
+      use: { ...use, colorScheme },
+    }));
+  }),
 });
