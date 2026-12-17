@@ -279,7 +279,7 @@ test('the picture dialog keeps focus inside and closes only on purpose', async (
   await expect(editor(player), 'only Discard closes it').toBeHidden();
   expect(github.saved, 'a discarded change is never saved').toEqual([]);
 
-  for (const width of [375, 1440])
+  for (const width of [1440, 375])
     for (const colorScheme of ['light', 'dark'] as const)
       await test.step(`${width} px, ${colorScheme}`, async () => {
         await player.setViewportSize({ width, height: 800 });
