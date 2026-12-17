@@ -2352,8 +2352,14 @@
         const D = __DATA__,
           $ = (id) => document.getElementById(id);
         $('copyRules').onclick = async () => {
-          await navigator.clipboard.writeText($('rules').textContent);
-          $('copied').textContent = 'Copied';
+          // A browser may refuse to copy (no permission, no focus); the visitor is told so, never left guessing
+          // (shyden-labs/hands-on#257).
+          try {
+            await navigator.clipboard.writeText($('rules').textContent);
+            $('copied').textContent = 'Copied';
+          } catch {
+            $('copied').textContent = 'The browser would not copy. Select the text below and copy it instead.';
+          }
         };
         /** One of two values; and the same, working out only the one that is wanted. */
         const either = (test, yes, no) => (test ? yes : no),
