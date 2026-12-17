@@ -79,6 +79,7 @@ describe('every download in CI is tried again within its step', () => {
     ['a docker pull', 'docker pull "$IMAGE"\n'],
     ['a wget', 'wget https://example.test/a\n'],
     ['a release download', 'gh release download v1 --repo a/b\n'],
+    ["a run's artifacts", 'gh run download "$RUN" --pattern "a-*" --dir a\n'],
     ["a release's details", 'release="$(gh api repos/a/b/releases/latest)"\n'],
   ])('refuses %s with no retry', (_, run) => {
     expect(unretried('ci.yml', [{ name: 'Get it', run }])).toEqual(['ci.yml: Get it']);
