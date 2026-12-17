@@ -2850,7 +2850,8 @@
           drawn.set(key, url);
           return url;
         };
-        const medal = (a, label = '') => `<img class="pic" alt="" src="${medalArt(a, esc(String(label).replace('<br>', ' ')))}">`;
+        const medal = (a, label = '') =>
+          `<img class="pic" alt="" width="100" height="107" src="${medalArt(a, esc(String(label).replace('<br>', ' ')))}">`;
         const A = D.achievements,
           left = (a) => a.have / a.goal,
           sum = (a) => (a.on ? `Won ${day(a.on)}` : `${num(a.have)} of ${num(a.goal)}`);
