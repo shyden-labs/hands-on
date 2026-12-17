@@ -1,7 +1,7 @@
 import { bindings, defineConfig } from 'cf/config';
 
 // The sign-in Worker's settings for cf, Cloudflare's CLI (shyden-labs/hands-on#185, shyden-labs/hands-on#240; docs/sign-in-app.md), written
-// by `cf migrate` from wrangler.jsonc. Each mode is chosen with `cf deploy --mode <mode>`. Each environment has its own
+// by `cf migrate` from the Wrangler config it replaced. Each mode is chosen with `cf deploy --mode <mode>`. Each environment has its own
 // Cloudflare account and its own GitHub App, so DEV can never reach PROD. The app's client secret and private key, and
 // the key that seals the owner's cookie, are secrets, never written here.
 

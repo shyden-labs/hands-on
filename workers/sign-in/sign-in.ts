@@ -7,7 +7,7 @@ import { importPKCS8, SignJWT } from 'jose';
 import { clearCookie, open, readCookie, seal, setCookie, type Keys } from './cookie.ts';
 
 export interface Env {
-  /** The GitHub App's client id and id: public, in wrangler.jsonc. */
+  /** The GitHub App's client id and id: public, in cloudflare.config.ts. */
   CLIENT_ID: string;
   APP_ID: string;
   /** The app's client secret and its private key (PKCS#8 PEM): Wrangler secrets, typed by Shyden. */
