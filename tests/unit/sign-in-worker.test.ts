@@ -939,6 +939,22 @@ describe('the kept sign-in, then the check', () => {
     expect(deletes).toEqual([]);
   });
 
+  it('asks GitHub when what is kept is not even JSON', async () => {
+    stored.set(await entry(), 'not json');
+    const { ask, seen } = ownerGitHub();
+    expect(await (await handle(await meCall(), ENV, ask)).json()).toMatchObject({ kept: false });
+    expect(askedAsOwner(seen)).toBe(2);
+  });
+
+  it('the check still signs out when KV cannot forget the kept answer', async () => {
+    stored.set(await entry(), JSON.stringify(asOwner));
+    const env: Env = { ...ENV, PAGES: { ...PAGES, delete: () => Promise.reject(new Error('KV down')) } };
+    const { ask } = ownerGitHub({
+      'GET https://api.github.com/user': () => Response.json({ message: 'Bad credentials' }, { status: 401 }),
+    });
+    expect((await handle(await meCall(true), env, ask)).status).toBe(401);
+  });
+
   it('answers as before when KV cannot be read or written', async () => {
     const broken = () => Promise.reject(new Error('KV down'));
     const env: Env = {
