@@ -22,7 +22,7 @@ interface Browser {
 
 const browser = parse(readFileSync('.github/workflows/browser.yml', 'utf8')) as Browser;
 const steps = browser.jobs.browser.steps;
-const keep = steps.find((step) => step.uses?.startsWith('actions/upload-artifact@'));
+const keep = steps.find((step) => step.name === 'What the failed checks saw');
 const lock = parse(readFileSync('.github/workflows/actions.lock', 'utf8')) as { workflows: Record<string, string[]> };
 
 describe('browser.yml keeps what Playwright saw', () => {
