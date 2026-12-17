@@ -82,10 +82,9 @@ jobs:
           --list "$RUNNER_TEMP/desktop-list.json" --report test-results/desktop-report.json
           --assertions test-results/desktop-assertions.json
       # What Playwright saw when a check failed (each failed test's error-context.md), as its CI guide keeps it
-      # (playwright.dev/docs/ci-intro); a passing run uploads nothing (shyden-labs/hands-on#193). A run stopped by the
-      # job's time limit is cancelled, not failed, and keeps its traces too (run 50073606094 kept none).
+      # (playwright.dev/docs/ci-intro); a passing run uploads nothing (shyden-labs/hands-on#193).
       - name: What the failed checks saw
-        if: ${{ failure() || cancelled() }}
+        if: ${{ failure() }}
         uses: actions/upload-artifact@v7.0.2
         with:
           name: browser-results
