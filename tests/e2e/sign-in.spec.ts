@@ -450,6 +450,15 @@ test('a reload shows the kept sign-in before GitHub answers, then signs out at o
   await expect(change(player)).toBeHidden();
   await expect(wearButtons(player)).toHaveCount(0);
   await expect(player.locator('#signSaid')).toHaveText('Your GitHub sign-in has ended. Sign in again to make changes.');
+  // The question leaves while the page is still arriving, not after it: "within a second" is timed from when the page
+  // starts loading (Shyden, 2026-12-17, web.dev's RAIL; shyden-labs/hands-on#230). Read last: a call is listed once answered.
+  const times = await player.evaluate(() => {
+    const [page] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[];
+    const who = performance.getEntriesByType('resource').filter(({ name }) => new URL(name).pathname === '/me');
+    return { parsed: page.domInteractive, asked: who.map(({ startTime }) => startTime) };
+  });
+  expect(times.asked, 'asked once for the kept answer and once for the check').toHaveLength(2);
+  expect(times.asked[0], 'the kept answer is asked for before the page is parsed').toBeLessThan(times.parsed);
 });
 
 // GitHub still takes the token, but the account no longer owns the copy: a reload must not keep the old controls.
