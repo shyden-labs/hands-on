@@ -18,14 +18,23 @@ interface Hidden {
 
 export const { medals: HIDDEN, proof: HIDDEN_PROOF } = JSON.parse(Buffer.from(DATA, 'base64').toString()) as Hidden;
 
+/** Each pattern, compiled the first time it is tested rather than on every answer (shyden-labs/hands-on#228). */
+const patterns = new Map<string, RegExp>();
+const pattern = (value: string): RegExp => {
+  let compiled = patterns.get(value);
+  if (!compiled) patterns.set(value, (compiled = new RegExp(value)));
+  return compiled;
+};
 const TESTS: Record<Test, (fact: unknown, value: string | number | boolean) => boolean> = {
   '=': (fact, value) => fact === value,
   // Numbers and dates both, so neither is turned into the other.
   '>=': (fact, value) => (fact as typeof value) >= value,
   '<=': (fact, value) => (fact as typeof value) <= value,
   '*': (fact, value) => Number(fact) % Number(value) === 0,
-  '~': (fact, value) => new RegExp(String(value)).test(String(fact)),
+  '~': (fact, value) => pattern(String(value)).test(String(fact)),
 };
 /** Whether every condition holds, given the facts. A fact that is missing holds nothing. */
-export const holds = (when: readonly Condition[], facts: Facts): boolean =>
-  when.every(([fact, test, value]) => facts[fact] !== undefined && TESTS[test](facts[fact], value));
+export const holds = (when: readonly Condition[], facts: Facts): boolean => {
+  for (const [fact, test, value] of when) if (facts[fact] === undefined || !TESTS[test](facts[fact], value)) return false;
+  return true;
+};
