@@ -102,15 +102,13 @@ jobs:
   merge:
     needs: browser
     if: ${{ !cancelled() }}
+    # Merging and listing need no browser, so this job runs on the runner, whose GitHub CLI downloads the reports
+    # (shyden-labs/hands-on#258); `actions: read` lets it read this run's artifacts.
     permissions:
+      actions: read
       contents: read
     runs-on: ubuntu-26.04
     timeout-minutes: 10
-    container:
-      image: mcr.microsoft.com/playwright:v1.66.0-noble@sha256:34fd38488e4367bb217f88795119f8f07eb2822ee8684d7f24d3430945319bbe
-      options: --init --ipc=host
-    env:
-      HOME: /root
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -131,18 +129,31 @@ jobs:
         with:
           node-version: ${{ steps.node.outputs.version }}
           package-manager-cache: false
-      - name: The image is the locked Playwright's
-        env:
-          PLAYWRIGHT_IMAGE: mcr.microsoft.com/playwright:v1.66.0-noble@sha256:34fd38488e4367bb217f88795119f8f07eb2822ee8684d7f24d3430945319bbe
-        run: node scripts/playwright-image.ts . "$PLAYWRIGHT_IMAGE"
       - name: Install
         timeout-minutes: 10
         run: node "$GITHUB_WORKSPACE/scripts/npm-ci.ts"
-      - uses: actions/download-artifact@v8.0.2
-        with:
-          pattern: blob-report-*
-          path: all-blob-reports
-          merge-multiple: true
+      # actions/download-artifact@v8.0.2, its newest release, prints Node's DEP0005 Buffer() warning (upstream
+      # actions/download-artifact#484), and a warning is a build failure (shyden-labs/hands-on#258). gh puts each
+      # artifact in a folder of its own; merge-reports reads only the folder it is given, so the zips move up.
+      # A download that fails is tried again in this step, up to 3 times, 15 s apart, each failure named
+      # (Shyden, 2026-12-13, shyden-labs/repo-template#351).
+      - name: Download the shard reports
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          for attempt in 1 2 3; do
+            rm -rf all-blob-reports
+            gh run download "$RUN_ID" --pattern 'blob-report-*' --dir all-blob-reports && break
+            echo "::warning::Download $attempt of 3 of the shard reports failed"
+            if [ "$attempt" = 3 ]; then
+              echo "::error title=browser::The shard reports could not be downloaded in 3 tries"
+              exit 1
+            fi
+            sleep 15
+          done
+          mv all-blob-reports/blob-report-*/*.zip all-blob-reports/
       - name: Merge the shard reports
         run: node_modules/.bin/playwright merge-reports --config tests/e2e/merge.config.ts all-blob-reports
       # One suite on every desktop browser (shyden-labs/hands-on#251, the global rule "same tests on every device

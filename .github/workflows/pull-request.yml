@@ -28,6 +28,7 @@ jobs:
     # Shyden's Sonar project and token exist only for the original, so a copy's checks can pass without them.
     if: github.repository == 'shyden-labs/hands-on'
     permissions:
+      actions: read
       contents: read
       pull-requests: read
     uses: $/.github/workflows/sonarcloud.yml
@@ -43,6 +44,7 @@ jobs:
   # The page in a real browser.
   browser:
     permissions:
+      actions: read
       contents: read
     uses: $/.github/workflows/browser.yml
 
