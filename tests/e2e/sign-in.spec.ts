@@ -32,6 +32,8 @@ interface GitHub {
   refuseSaves: boolean;
   challenge: string;
   saved: string[];
+  /** What each saved file holds, in base64, as GitHub gives it back after a reload. */
+  files: Map<string, string>;
   revoked: string[];
 }
 
@@ -83,6 +85,7 @@ async function standIn(player: Page, over: Partial<GitHub> = {}): Promise<GitHub
     refuseSaves: false,
     challenge: '',
     saved: [],
+    files: new Map(),
     revoked: [],
     ...over,
   };
@@ -160,9 +163,12 @@ async function serve(page: Page, github: GitHub): Promise<void> {
     // Whether the account owns the copy: asked again on every load.
     if (asked.method() === 'GET' && pathname === '/repos/shyden-labs/hands-on')
       return reply(200, { permissions: { admin: github.login === 'shyden-labs', push: github.login === 'shyden-labs' } });
+    const name = pathname.split('/').at(-1) ?? '';
+    const held = github.files.get(name);
+    if (asked.method() === 'GET' && held !== undefined) return reply(200, { sha: 'abc', content: held });
     if (asked.method() === 'PUT') {
       if (github.refuseSaves) return reply(401, { message: 'Bad credentials' });
-      const name = pathname.split('/').at(-1) ?? '';
+      github.files.set(name, (asked.postDataJSON() as { content: string }).content);
       // The owner's last look (seen.json) is saved a few seconds after any change; this journey checks the others.
       if (name !== 'seen.json') github.saved.push(name);
       return reply(201, {});
@@ -178,7 +184,7 @@ const signIn = (player: Page) => player.locator('header').getByRole('button', { 
 const signOut = (player: Page) => player.locator('header').getByRole('button', { name: 'Sign out' });
 // The edit icon sits on the picture itself (shyden-labs/hands-on#187).
 const change = (player: Page) => player.locator('.faceWrap').getByRole('button', { name: 'Change picture' });
-const editor = (player: Page) => player.getByRole('dialog', { name: 'Adjust your picture' });
+const editor = (player: Page) => player.getByRole('dialog', { name: 'Your picture and badge' });
 const discard = (player: Page) => player.getByRole('alertdialog', { name: 'Discard changes?' });
 /** Picks a picture with the dialog's own upload control, as a person does. */
 async function upload(player: Page) {
@@ -303,6 +309,68 @@ test('the picture dialog keeps focus inside and closes only on purpose', async (
   await editor(player).getByRole('button', { name: 'Save picture' }).click();
   await expect(said, 'a failed save says why').toContainText('The picture was not saved');
   await expect(editor(player), 'a failed save keeps the dialog and its changes').toBeVisible();
+});
+
+// The badge is chosen where the picture is (Shyden, 2026-12-14: "when they click the little edit icon (to change their
+// picture) they should also be able to equip any badges they have unlocked here (and also unequip)", shyden-labs/hands-on#224).
+test('the edit button also wears a badge or takes it off, each saved on its own', async ({ player }) => {
+  const github = await standIn(player);
+  await signIn(player).click();
+  const unlocked = await player.locator('#case .emblem.on b').allTextContents();
+  const [first = ''] = unlocked;
+  expect(await player.locator('#case .emblem:not(.on)').count(), 'some badges are still locked').toBeGreaterThan(0);
+  const choices = editor(player).getByRole('group', { name: 'Badge' });
+  const choice = (name: string) => choices.getByRole('button', { name, exact: true });
+  const worn = player.locator('.faceWrap #worn');
+  const said = editor(player).locator('#wearSaid');
+
+  await change(player).click();
+  await expect(choices.getByRole('button'), 'No badge, then every unlocked badge and no locked one').toHaveText(['No badge', ...unlocked]);
+  await expect(choice('No badge')).toHaveAttribute('aria-pressed', 'true');
+  await choice(first).click();
+  await expect(said).toHaveText(`Now wearing ${first}.`);
+  await expect(choice(first)).toHaveAttribute('aria-pressed', 'true');
+  await expect(choice('No badge')).toHaveAttribute('aria-pressed', 'false');
+  expect(github.saved, 'the badge is saved, and no picture').toEqual(['badge.txt']);
+  await player.keyboard.press('Escape');
+  await expect(editor(player), 'a badge is already saved, so closing asks nothing').toBeHidden();
+  await expect(worn).toHaveAttribute('alt', `Wearing the ${first} badge`);
+
+  await player.reload();
+  await expect(worn, 'still worn after a reload').toHaveAttribute('alt', `Wearing the ${first} badge`);
+  await change(player).click();
+  await expect(choice(first)).toHaveAttribute('aria-pressed', 'true');
+
+  for (const width of [375, 1440])
+    for (const colorScheme of ['light', 'dark'] as const)
+      await test.step(`${width} px, ${colorScheme}`, async () => {
+        await player.setViewportSize({ width, height: 800 });
+        await player.emulateMedia({ colorScheme });
+        for (const name of ['No badge', first]) {
+          expect.soft(await contrast(choice(name)), `${name}, its words`).toBeGreaterThanOrEqual(4.5);
+          expect.soft(await contrast(choice(name), true), `${name}, its edge`).toBeGreaterThanOrEqual(3);
+          expect.soft((await choice(name).boundingBox())?.height ?? 0, `${name}, big enough to press`).toBeGreaterThanOrEqual(44);
+        }
+        const sideways = await editor(player).evaluate((dialog) => dialog.scrollWidth - dialog.clientWidth);
+        expect.soft(sideways, 'nothing runs off the side').toBeLessThanOrEqual(0);
+      });
+
+  await choice('No badge').focus();
+  await player.keyboard.press('Enter');
+  await expect(said).toHaveText('Badge taken off.');
+  await expect(choice('No badge'), 'the keyboard stays where it was').toBeFocused();
+  await expect(choice('No badge')).toHaveAttribute('aria-pressed', 'true');
+  await player.keyboard.press('Escape');
+  await player.reload();
+  await expect(change(player)).toBeVisible();
+  await expect(worn, 'still off after a reload').toBeHidden();
+
+  github.refuseSaves = true;
+  await change(player).click();
+  await choice(first).click();
+  await expect(said, 'a failed save says why').toContainText('That was not saved');
+  await expect(choice(first), 'and is not shown as worn').toHaveAttribute('aria-pressed', 'false');
+  await expect(worn).toBeHidden();
 });
 
 // Another account is told so, without being named (Shyden, 2026-12-14, "Don't name it"), and offered the owner's.
