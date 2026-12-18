@@ -137,5 +137,8 @@ export interface Medal {
   rising?: boolean;
   /** The one tally `read` looks at: a medal is looked at again only once that tally has changed. */
   tally: keyof Tally;
+  /** For a medal counting one key of a record tally (one language, one skill): that key, so the medal is looked at again
+   * only when that key's count changes (shyden-labs/hands-on#228). */
+  key?: string;
   read: (m: Tally) => number;
 }

@@ -1,9 +1,11 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { BADGES } from '../../../game/badges.ts';
 import { coderAt, dayNumber, heldUntilChecked, LEVELS, progress, streakOf } from '../../../game/engine.ts';
 import { ACHIEVEMENTS } from '../../../game/list.ts';
 import type { Entry, Tally } from '../../../game/types.ts';
 import { code, times } from './answers.ts';
+import AWARD_DAYS from './award-days.json' with { type: 'json' };
 import { BY_RULE, HISTORIES } from './histories.ts';
 
 const miss = code({ ok: false });
@@ -207,6 +209,17 @@ describe('medals', () => {
   it('name nobody, as every copy has the same ones', () => {
     expect(ACHIEVEMENTS.filter((a) => /Shyden|Claude/.test(a.title + a.what)).map((a) => a.id)).toEqual([]);
   });
+  // A medal counting one language or one skill names it as its key, so only an answer in that language or skill makes the
+  // engine look at it again (shyden-labs/hands-on#228).
+  it('of one language or one skill read only that key of their tally', () => {
+    const keyed = ACHIEVEMENTS.filter((a) => a.tally === 'language' || a.tally === 'topic');
+    expect(keyed.length).toBeGreaterThan(0);
+    for (const a of keyed) {
+      const counts = new Proxy({}, { get: (_, key) => (key === String(a.key) ? 7 : 3) });
+      expect(a.key, a.id).toBeDefined();
+      expect(a.read({ language: counts, topic: counts } as unknown as Tally), a.id).toBe(7);
+    }
+  });
   it('need every other one for platinum', () => {
     expect(progress(times(3)).achievements.find((a) => a.grade === 'platinum')).toMatchObject({ on: '', goal: ACHIEVEMENTS.length - 1 });
   });
@@ -219,6 +232,21 @@ describe('medals', () => {
           .map((a) => a.id),
       );
       expect(ACHIEVEMENTS.filter((a) => share(a) && !won.has(a.id)).map((a) => a.id)).toEqual([]);
+    });
+
+  // Each history's medals keep the day they were won (recorded 2026-12-16, before shyden-labs/hands-on#228 changed how
+  // the engine looks for them). The hidden medals are kept as one fingerprint, so this file names none of them.
+  for (const [name, { build }] of Object.entries(HISTORIES))
+    it(`are each won on the same day as before in the ${name} history`, () => {
+      const won = progress(build()).achievements.filter((a) => a.on);
+      const hidden = won
+        .filter((a) => a.hidden)
+        .map((a) => [a.id, a.on])
+        .sort();
+      expect({
+        shown: Object.fromEntries(won.filter((a) => !a.hidden).map((a) => [a.id, a.on])),
+        hidden: createHash('sha256').update(JSON.stringify(hidden)).digest('hex'),
+      }).toEqual(AWARD_DAYS[name as keyof typeof AWARD_DAYS]);
     });
   it('each fall to some history to earn, or to their rule', () => {
     const shares = [...Object.values(HISTORIES).map((h) => h.share), BY_RULE];

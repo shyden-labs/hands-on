@@ -474,15 +474,28 @@ test('a sign-in covers every tab of the browser, and Sign out ends it in every t
   await serve(other, github);
   await other.goto(PAGES);
   await expect(signIn(other)).toBeVisible();
+  // The other tab's own reload takes a second, as on a slow connection, so a reload by the test lands while the tab
+  // is still reloading itself (shyden-labs/hands-on#271: Edge refused such a reload, "Not attached to an active page").
+  await other.route(`${PAGES}**`, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    await route.fallback();
+  });
 
+  // The other tab reloads itself when the sign-in changes; it is reloaded again only once that load has finished.
+  const signedInThere = other.waitForEvent('load');
   await signIn(player).click();
   await expect(signOut(player)).toBeVisible();
   // The signed-in tab leaves a marker; the other tab reloads on it, asking the Worker who is signed in.
+  await signedInThere;
   await expect(signOut(other), 'the other tab is signed in too, with no reload by hand').toBeVisible();
+  await other.reload();
+  await expect(signOut(other), 'the other tab, refreshed, is signed in too').toBeVisible();
   await expect(change(other)).toBeVisible();
   for (const tab of [player, other]) await expect(tab.locator('header')).toContainText('Signed in as shyden-labs');
 
+  const signedOutThere = other.waitForEvent('load');
   await signOut(player).click();
+  await signedOutThere;
   await expect(signIn(other), 'signing out in one tab signs out the other at once').toBeVisible();
   await expect(change(other)).toBeHidden();
   expect(github.workerSaw, 'the Worker was asked to sign out').toContain('POST /revoke');
@@ -502,7 +515,10 @@ test('a key near its end is renewed once, and both tabs stay signed in', async (
   const other = await player.context().newPage();
   await serve(other, github);
   await other.goto(PAGES);
+  // The other tab reloads itself on the sign-in; it is reloaded again only once that load has finished.
+  const signedInThere = other.waitForEvent('load');
   await signIn(player).click();
+  await signedInThere;
   await expect(signOut(other)).toBeVisible();
   const before = github.renewed;
   await Promise.all([player.reload(), other.reload()]);
