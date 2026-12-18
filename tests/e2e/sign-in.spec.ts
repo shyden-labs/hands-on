@@ -438,7 +438,20 @@ test('a reload shows the kept sign-in before GitHub answers, then signs out at o
   let release = () => {};
   github.whoHeld = new Promise((done) => (release = done));
   const before = github.whoAsks;
-  await player.reload();
+  // The fonts' stylesheet is held back, as on a slow connection, and the page's own scripts wait for it. Who is signed in
+  // is asked all the same: "within a second" is timed from when the page starts loading (Shyden, 2026-12-17, web.dev's
+  // RAIL; shyden-labs/hands-on#230).
+  let sendFonts = () => {};
+  const fontsHeld = new Promise<void>((done) => (sendFonts = done));
+  await player.route('https://fonts.googleapis.com/**', async (route) => {
+    await fontsHeld;
+    await route.fulfill({ contentType: 'text/css', body: '' });
+  });
+  const asksNow = () => github.workerSaw.filter((seen) => seen === 'GET /me').length;
+  const asksBefore = asksNow();
+  await player.reload({ waitUntil: 'commit' });
+  await expect.poll(asksNow, 'who is signed in is asked while the page is still arriving').toBe(asksBefore + 1);
+  sendFonts();
   await expect(signOut(player), 'signed in shows while GitHub has not answered').toBeVisible();
   await expect(player.locator('#whoName')).toHaveText('shyden-labs');
   await expect.poll(() => github.whoAsks, 'the reload still asked GitHub who is signed in').toBeGreaterThan(before);
@@ -450,15 +463,6 @@ test('a reload shows the kept sign-in before GitHub answers, then signs out at o
   await expect(change(player)).toBeHidden();
   await expect(wearButtons(player)).toHaveCount(0);
   await expect(player.locator('#signSaid')).toHaveText('Your GitHub sign-in has ended. Sign in again to make changes.');
-  // The question leaves while the page is still arriving, not after it: "within a second" is timed from when the page
-  // starts loading (Shyden, 2026-12-17, web.dev's RAIL; shyden-labs/hands-on#230). Read last: a call is listed once answered.
-  const times = await player.evaluate(() => {
-    const [page] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[];
-    const who = performance.getEntriesByType('resource').filter(({ name }) => new URL(name).pathname === '/me');
-    return { parsed: page.domInteractive, asked: who.map(({ startTime }) => startTime) };
-  });
-  expect(times.asked, 'asked once for the kept answer and once for the check').toHaveLength(2);
-  expect(times.asked[0], 'the kept answer is asked for before the page is parsed').toBeLessThan(times.parsed);
 });
 
 // GitHub still takes the token, but the account no longer owns the copy: a reload must not keep the old controls.
