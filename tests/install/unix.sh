@@ -215,6 +215,33 @@ grep -q 'git --version did not finish within 60 s, so it was stopped.' "$tmp/hun
 grep -q 'Still running: ' "$tmp/hung.txt" || fail "what was still running was not named: $(cat "$tmp/hung.txt")"
 [ "$took" -le 120 ] || fail "the stop took $took s, not about 60 s"
 [ "$left" = no ] || fail 'the git that never answers was left running'
+# A download whose connection stops sending stops the install, naming the download, instead of waiting for ever
+# (shyden-labs/hands-on#267): the Node download points at a server that takes the connection and never answers. The
+# server is the Node installed above; a fresh home makes the install download Node again.
+"$home/.hands-on/node/bin/node" -e 'require("net").createServer(() => {}).listen(8999, "127.0.0.1")' &
+silent=$!
+stalled="$tmp/stalled-home"
+mkdir -p "$stalled"
+chmod 0777 "$stalled"
+began="$(date +%s)"
+# This check's own ceiling is 300 s: a run still going then fails here, naming it, not at the job's time limit.
+as_friend "HOME='$stalled' HANDS_ON_NODE_DIST='http://127.0.0.1:8999' HANDS_ON_STOP_AT=sign-in sh '$tmp/install.sh'" >"$tmp/stalled.txt" 2>&1 &
+run=$!
+while kill -0 "$run" 2>/dev/null; do
+  if [ $(($(date +%s) - began)) -ge 300 ]; then
+    kill "$silent"
+    fail "the install was still running 300 s after a download stopped arriving: $(cat "$tmp/stalled.txt")"
+  fi
+  sleep 2
+done
+kill "$silent"
+if wait "$run"; then fail "the install carried on past a download that never arrived: $(cat "$tmp/stalled.txt")"; fi
+took=$(($(date +%s) - began))
+grep -qF 'The download of http://127.0.0.1:8999/' "$tmp/stalled.txt" ||
+  fail "the download that stopped was not named: $(cat "$tmp/stalled.txt")"
+[ "$took" -le 200 ] || fail "the stop took $took s, not about 2 minutes (3 tries of 30 s, 20 s apart)"
+rm -r "$stalled"
+
 # Already signed in (the checks pass the job's token, as no one can type a code here), git then uses gh's sign-in for
 # GitHub (shyden-labs/hands-on#86): on a Mac whose git already had a credential helper, the install left git without it,
 # and the setup stopped at git's own password prompt.
