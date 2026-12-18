@@ -209,6 +209,17 @@ describe('medals', () => {
   it('name nobody, as every copy has the same ones', () => {
     expect(ACHIEVEMENTS.filter((a) => /Shyden|Claude/.test(a.title + a.what)).map((a) => a.id)).toEqual([]);
   });
+  // A medal counting one language or one skill names it as its key, so only an answer in that language or skill makes the
+  // engine look at it again (shyden-labs/hands-on#228).
+  it('of one language or one skill read only that key of their tally', () => {
+    const keyed = ACHIEVEMENTS.filter((a) => a.tally === 'language' || a.tally === 'topic');
+    expect(keyed.length).toBeGreaterThan(0);
+    for (const a of keyed) {
+      const counts = new Proxy({}, { get: (_, key) => (key === String(a.key) ? 7 : 3) });
+      expect(a.key, a.id).toBeDefined();
+      expect(a.read({ language: counts, topic: counts } as unknown as Tally), a.id).toBe(7);
+    }
+  });
   it('need every other one for platinum', () => {
     expect(progress(times(3)).achievements.find((a) => a.grade === 'platinum')).toMatchObject({ on: '', goal: ACHIEVEMENTS.length - 1 });
   });
