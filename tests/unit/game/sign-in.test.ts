@@ -155,12 +155,14 @@ describe('finishSignIn', () => {
     await startSignIn({ clientId: 'Iv1.app', worker: WORKER, repo: REPO, keep: begun, go: (url) => (toGitHub = url), random });
     const state = new URL(toGitHub).searchParams.get('state') ?? '';
     const approvedIn = tab();
+    const approvedShares = tab();
     const { asked, ask } = worker(200, { signedIn: true });
     const returned = `https://pages.test/?code=c1&state=${encodeURIComponent(state)}`;
     await expect(
-      finishSignIn({ worker: WORKER, repo: REPO, href: returned, keep: approvedIn, ask, clean: () => undefined }),
+      finishSignIn({ worker: WORKER, repo: REPO, href: returned, keep: approvedIn, share: approvedShares, ask, clean: () => undefined }),
     ).rejects.toThrow('Sign-in did not finish in this tab. Press Sign in with GitHub again.');
     expect(asked, 'the browser that approved never swaps the code').toEqual([]);
+    expect([...approvedShares.items], 'and keeps no token').toEqual([]);
     expect(JSON.parse(begun.getItem(PENDING) ?? '{}'), 'the verifier stays only in the browser that began').toEqual({
       verifier: RFC_VERIFIER,
       state,
