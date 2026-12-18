@@ -425,8 +425,11 @@ test('a reload asks GitHub again: still signed in while GitHub takes the token, 
   // made a signed-in load take 10 s on DEV (shyden-labs/hands-on#230, moved to shyden-labs/hands-on#227).
   let release = () => {};
   github.filesHeld = new Promise((done) => (release = done));
+  // This load's own check with GitHub is answered before GitHub starts saying no, so the no meets the next load.
+  const checked = player.waitForResponse((answer) => answer.url().endsWith('&check=1'));
   await player.reload();
   await expect(signOut(player), 'signed in shows while the files still load').toBeVisible();
+  await checked;
   await expect(player.locator('#whoName')).toHaveText('shyden-labs');
   await expect(signIn(player)).toBeHidden();
   release();
@@ -591,7 +594,7 @@ test('a page with no repository works in a sandboxed frame, offering no sign-in'
   // Any uncaught error in the frame is written on its page, where the test reads it.
   const record = `<script>addEventListener('error', (e) => (document.documentElement.dataset.errors = (document.documentElement.dataset.errors ?? '') + e.message + ' | '));</script>`;
   const built = readFileSync(fileURLToPath(player.url()), 'utf8')
-    .replace('"repo":"shyden-labs/hands-on"', '"repo":""')
+    .replaceAll('"repo":"shyden-labs/hands-on"', '"repo":""')
     .replace('<head>', `<head>${record}`);
   expect(built, 'the page was built with its repository').toContain('"repo":""');
   await player.route(`${PAGES}**`, (route) =>
