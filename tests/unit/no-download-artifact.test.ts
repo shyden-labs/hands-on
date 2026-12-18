@@ -27,7 +27,8 @@ describe('the callers let the GitHub CLI read the run artifacts', () => {
     jobs: Record<string, { uses?: string; permissions?: Record<string, string> }>;
   };
   it.each(['browser.yml', 'sonarcloud.yml'])('the job calling %s grants actions: read', (called) => {
-    const job = Object.values(caller.jobs).find((j) => j.uses === `$/.github/workflows/${called}`);
+    // Hands-On's own browser.yml is called in place; sonarcloud.yml from repo-template, at its release (shyden-labs/hands-on#256).
+    const job = Object.values(caller.jobs).find((j) => j.uses?.split('@')[0]?.endsWith(`/.github/workflows/${called}`));
     expect(job?.permissions?.['actions']).toBe('read');
   });
 });

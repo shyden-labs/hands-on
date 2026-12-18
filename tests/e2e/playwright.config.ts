@@ -7,7 +7,8 @@ process.env['TZ'] = 'UTC';
 
 /**
  * The browser checks (tests/e2e), run in CI on every pull request: every check in every desktop browser
- * (playwright-devices' shared setup), each in light and in dark (shyden-labs/hands-on#251).
+ * (playwright-devices' shared setup), each in light and in dark (shyden-labs/hands-on#251; Google Chrome,
+ * shyden-labs/hands-on#262).
  */
 export default defineConfig({
   testDir: '.',
@@ -20,7 +21,7 @@ export default defineConfig({
   // A failed check keeps its trace (DOM, scroll and network at each step) in the uploaded results, so a failure seen only
   // in CI can be read without running it again (playwright.dev/docs/trace-viewer; no retries, so not on-first-retry).
   use: { timezoneId: 'UTC', trace: 'retain-on-failure' },
-  projects: desktopProjects(['chromium', 'firefox', 'webkit', 'msedge']).flatMap(({ name, use }) => {
+  projects: desktopProjects(['chromium', 'chrome', 'firefox', 'webkit', 'msedge']).flatMap(({ name, use }) => {
     if (name === undefined) throw new Error('playwright-devices gave a desktop browser with no name');
     return (['light', 'dark'] as const).map((colorScheme) => ({
       name: `${name}-${colorScheme}`,
