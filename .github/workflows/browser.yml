@@ -59,18 +59,18 @@ jobs:
       - name: Install
         timeout-minutes: 10
         run: node "$GITHUB_WORKSPACE/scripts/npm-ci.ts"
-      # The image holds Playwright's Chromium, Firefox and WebKit; Edge installs from Microsoft's latest stable, so it
-      # is not cached and stays on the latest, as playwright-devices' own desktop job does. A download that fails is
-      # tried again in this step, up to 3 times, 15 s apart, each failure named (Shyden, 2026-12-13,
-      # shyden-labs/repo-template#351).
-      - name: Install Edge
+      # The image holds Playwright's Chromium, Firefox and WebKit; Google Chrome (shyden-labs/hands-on#262) and Edge
+      # install from Google's and Microsoft's latest stable, so they are not cached and stay on the latest, as
+      # playwright-devices' own desktop job does. A download that fails is tried again in this step, up to 3 times,
+      # 15 s apart, each failure named (Shyden, 2026-12-13, shyden-labs/repo-template#351).
+      - name: Install Chrome and Edge
         timeout-minutes: 10
         run: |
           for attempt in 1 2 3; do
-            node_modules/.bin/playwright install msedge && break
-            echo "::warning::Download $attempt of 3 of Microsoft Edge failed"
+            node_modules/.bin/playwright install chrome msedge && break
+            echo "::warning::Download $attempt of 3 of Google Chrome and Microsoft Edge failed"
             if [ "$attempt" = 3 ]; then
-              echo "::error title=browser::Microsoft Edge could not be installed in 3 tries"
+              echo "::error title=browser::Google Chrome and Microsoft Edge could not be installed in 3 tries"
               exit 1
             fi
             sleep 15
@@ -165,6 +165,6 @@ jobs:
       - name: One-suite checks over the desktop browsers
         run: >-
           node_modules/.bin/one-suite
-          --group desktop=chromium-light,chromium-dark,firefox-light,firefox-dark,webkit-light,webkit-dark,msedge-light,msedge-dark
+          --group desktop=chromium-light,chromium-dark,chrome-light,chrome-dark,firefox-light,firefox-dark,webkit-light,webkit-dark,msedge-light,msedge-dark
           --list "$RUNNER_TEMP/desktop-list.json" --report test-results/desktop-report.json
           --assertions test-results/desktop-assertions.json
