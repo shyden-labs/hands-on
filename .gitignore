@@ -1,6 +1,9 @@
 node_modules/
 .vite/
 coverage/
+# What a local browser or device run leaves behind; CI uploads its own (shyden-labs/hands-on#284).
+test-results/
+blob-report/
 # The player's own files: results go on the results branch, never main, and index.html and card.svg are built.
 /artifact.txt
 /badge.txt
