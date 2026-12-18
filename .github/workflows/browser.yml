@@ -26,7 +26,7 @@ jobs:
     # project's locked @playwright/test; a Dependabot bump of that stays red until the image (tag and digest,
     # from mcr.microsoft.com) moves with it, here and in that step.
     container:
-      image: mcr.microsoft.com/playwright:v1.66.0-noble@sha256:34fd38488e4367bb217f88795119f8f07eb2822ee8684d7f24d3430945319bbe
+      image: mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199
       options: --init --ipc=host
     # Firefox will not start as root under a HOME another user owns (the runner mounts /github/home, owned by
     # pwuser); Playwright's own launch error gives this fix (shyden-labs/hands-on#251).
@@ -54,7 +54,7 @@ jobs:
           package-manager-cache: false
       - name: The image is the locked Playwright's
         env:
-          PLAYWRIGHT_IMAGE: mcr.microsoft.com/playwright:v1.66.0-noble@sha256:34fd38488e4367bb217f88795119f8f07eb2822ee8684d7f24d3430945319bbe
+          PLAYWRIGHT_IMAGE: mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199
         run: node scripts/playwright-image.ts . "$PLAYWRIGHT_IMAGE"
       - name: Install
         timeout-minutes: 10
