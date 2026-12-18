@@ -128,8 +128,6 @@ function lockedGroups(): { tally: keyof Tally; key: string | undefined; groups: 
 }
 /** The tallies that count how often each of their keys was seen. */
 type RecordTally = 'language' | 'topic' | 'perMonth' | 'perDay';
-/** Each medal's place in the list. */
-const ORDER = new Map(ACHIEVEMENTS.map((a, i) => [a, i]));
 /** The mark of a tally not looked at yet. */
 const UNSEEN = Symbol('unseen');
 
@@ -600,7 +598,7 @@ export function progress(log: Entry[], held: Held = {}) {
     }
     touched.clear();
     // Medals from the keys come after the rest, so put them back in the list's order.
-    if (won.length > 1) won.sort((a, b) => (ORDER.get(a) ?? 0) - (ORDER.get(b) ?? 0));
+    if (won.length > 1) won.sort((a, b) => ACHIEVEMENTS.indexOf(a) - ACHIEVEMENTS.indexOf(b));
     // A tally with every medal won is not looked at again.
     if (done) locked = locked.filter((still) => still.groups.length);
     return won;
