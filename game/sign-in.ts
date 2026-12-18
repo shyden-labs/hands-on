@@ -159,6 +159,37 @@ export async function signedInAs({
   }
 }
 
+/**
+ * Asks who is signed in from the page's head, while the rest is still arriving (shyden-labs/hands-on#230). Null when
+ * there is nothing to ask yet: this browser is not signed in, its storage cannot be read (a sandboxed frame), or it is
+ * back from GitHub with a sign-in still to finish.
+ */
+export function askEarly({
+  worker,
+  repo,
+  href,
+  share,
+  ask,
+}: {
+  worker: string;
+  repo: string;
+  href: string;
+  /** The storage every tab shares, read only here: reading it can throw. */
+  share: () => Pick<Keep, 'getItem'>;
+  ask: typeof fetch;
+}): Promise<Response> | null {
+  if (new URL(href).searchParams.has('code')) return null;
+  try {
+    if (share().getItem(`hands-on-signed-in:${repo}`) === null) return null;
+  } catch {
+    return null;
+  }
+  const answer = ask(`${worker}/me?repo=${repo}`);
+  // The page meets a failure when it reads the answer; until then it must not count as unhandled.
+  answer.catch(() => undefined);
+  return answer;
+}
+
 /** Removes the key the page kept before the Worker kept it (shyden-labs/hands-on#185), so none is left to leak. */
 export function forgetOldKey(repo: string, share: Keep): void {
   share.removeItem(`hands-on-token:${repo}`);

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { finishSignIn, forgetOldKey, signedInAs, signOut, startSignIn, throughWorker } from '../../../game/sign-in.ts';
+import { askEarly, finishSignIn, forgetOldKey, signedInAs, signOut, startSignIn, throughWorker } from '../../../game/sign-in.ts';
 
 /**
  * The page's side of Sign in with GitHub (shyden-labs/hands-on#185; plan
@@ -301,5 +301,52 @@ describe('forgetOldKey', () => {
     const share = tab({ [TOKEN]: 'ghu_old', [other]: 'ghu_other' });
     forgetOldKey(REPO, share);
     expect([...share.items], "only this copy's old key goes").toEqual([[other, 'ghu_other']]);
+  });
+});
+
+describe('askEarly', () => {
+  const MARKER = `hands-on-signed-in:${REPO}`;
+  const PAGE = 'https://shydenmcm.github.io/hands-on/';
+  /** Asks as the page's head does, saying what the Worker was asked. */
+  const early = (over: Partial<Parameters<typeof askEarly>[0]> = {}) => {
+    const asked: string[] = [];
+    const answer = askEarly({
+      worker: WORKER,
+      repo: REPO,
+      href: PAGE,
+      share: () => tab({ [MARKER]: '1' }),
+      ask: (url) => {
+        asked.push(url as string);
+        return Promise.resolve(new Response('{}'));
+      },
+      ...over,
+    });
+    return { asked, answer };
+  };
+
+  it('asks who is signed in, and gives the answer to the page, when this browser signed in', async () => {
+    const { asked, answer } = early();
+    expect(asked).toEqual([`${WORKER}/me?repo=${REPO}`]);
+    expect((await answer)?.status).toBe(200);
+  });
+
+  it('asks nothing when this browser has not signed in', () => {
+    expect(early({ share: () => tab() })).toEqual({ asked: [], answer: null });
+  });
+
+  it('asks nothing on the way back from GitHub, whose sign-in is not finished yet', () => {
+    expect(early({ href: `${PAGE}?code=c1&state=s1` })).toEqual({ asked: [], answer: null });
+  });
+
+  it('asks nothing where storage cannot be read (a sandboxed frame)', () => {
+    const share = () => {
+      throw new DOMException('denied', 'SecurityError');
+    };
+    expect(early({ share })).toEqual({ asked: [], answer: null });
+  });
+
+  it('gives a Worker it cannot reach to the page as a refusal', async () => {
+    const { answer } = early({ ask: () => Promise.reject(new TypeError('Failed to fetch')) });
+    await expect(answer).rejects.toThrow('Failed to fetch');
   });
 });

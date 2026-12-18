@@ -8,6 +8,10 @@
       content="A personal coding progress profile with a picture, a short bio, a coder level, a difficulty from 1 to 50, XP and a daily streak with a heat map, badges to wear and over 1,000 bronze, silver, gold, platinum and hidden medals to unlock. A climbing constellation shows the current difficulty, with a guide to what every step means and a list of recent pieces of code. Night-sky look with mint and violet light. Also known as a gamer profile, skill tree or achievement wall."
     />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <!-- Before the stylesheet, which scripts after it wait for: who is signed in is asked while the page still arrives. -->
+    <script>
+      /* __EARLY__ */
+    </script>
     <link
       rel="stylesheet"
       href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400..800&family=Instrument+Sans:wght@400..700&display=swap"
@@ -3540,7 +3544,8 @@
           // Every load asks the Worker whether the cookie's sign-in is still the owner's; until it says yes, no controls
           // show (shyden-labs/hands-on#185: a reload never trusts what the tab remembers).
           const was = shareStore().getItem(marker) !== null;
-          const me = was ? await signedInAs(leaving) : 'signed_out';
+          // The head has asked already, unless there was nothing to ask then (a sign-in only now finished).
+          const me = was ? await signedInAs({ ...leaving, ask: askedEarly ? () => askedEarly : worker }) : 'signed_out';
           if (was && me === 'signed_out') {
             shareStore().removeItem(marker);
             signSaid('Your GitHub sign-in has ended. Sign in again to make changes.');
