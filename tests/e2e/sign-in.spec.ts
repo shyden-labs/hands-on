@@ -152,6 +152,19 @@ async function standIn(player: Page, over: Partial<GitHub> = {}): Promise<GitHub
   return github;
 }
 
+/**
+ * A request's headers as its server would get them. Playwright's WebKit leaves Cookie out of a request once any route is
+ * registered, though the browser sends it (microsoft/playwright#44170, its test NE-146), so there the cookie is read from
+ * the browser's own jar for that address. That real Safari sends it was measured on an iPhone Simulator with the DEV
+ * Worker (shyden-labs/hands-on#227).
+ */
+async function headersOf(page: Page, asked: ReturnType<Route['request']>): Promise<Record<string, string>> {
+  const headers = await asked.allHeaders();
+  if (headers.cookie !== undefined || page.context().browser()?.browserType().name() !== 'webkit') return headers;
+  const jar = await page.context().cookies(asked.url());
+  return jar.length ? { ...headers, cookie: jar.map(({ name, value }) => `${name}=${value}`).join('; ') } : headers;
+}
+
 /** Serves the built page and stands in for GitHub and the Worker on one tab; a second tab is served the same way.
  * Routes are set per tab: the test fixture's own page routes would win over the browser context's. */
 async function serve(page: Page, github: GitHub): Promise<void> {
@@ -181,10 +194,11 @@ async function serve(page: Page, github: GitHub): Promise<void> {
     try {
       const { pathname } = new URL(asked.url());
       github.workerSaw.push(`${asked.method()} ${pathname}`);
-      if (pathname === '/me' && /__Host-hands-on-/.test((await asked.allHeaders()).cookie ?? '')) github.cookieOnMe = true;
+      const headers = await headersOf(page, asked);
+      if (pathname === '/me' && /__Host-hands-on-/.test(headers.cookie ?? '')) github.cookieOnMe = true;
       const request = new Request(asked.url(), {
         method: asked.method(),
-        headers: await asked.allHeaders(),
+        headers,
         body: asked.postData() ?? null,
       });
       const env: Env = { CLIENT_ID, CLIENT_SECRET: 'secret', APP_ID: '1', APP_KEY, COOKIE_KEY: Buffer.alloc(32, 3).toString('base64') };
@@ -465,10 +479,11 @@ test('a key near its end is renewed once, and both tabs stay signed in', async (
   const other = await player.context().newPage();
   await serve(other, github);
   await other.goto(PAGES);
-  // The other tab reloads itself on the sign-in; it is reloaded again only once that load has finished.
-  const signedInThere = other.waitForEvent('load');
+  // Both tabs are reloaded only once they have read the owner's last file: every call here renews the key, and a reload
+  // that cuts off an answer loses the renewed one, which is not what this checks.
+  const settled = [player, other].map((tab) => tab.waitForResponse((answer) => answer.url().endsWith('name=seen.json')));
   await signIn(player).click();
-  await signedInThere;
+  await Promise.all(settled);
   await expect(signOut(other)).toBeVisible();
   const before = github.renewed;
   await Promise.all([player.reload(), other.reload()]);
