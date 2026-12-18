@@ -65,7 +65,7 @@ jobs:
     permissions:
       contents: write # the squash merge, when auto-merge fires
       pull-requests: write # turning auto-merge on
-    uses: shyden-labs/repo-template/.github/workflows/dependabot-automerge.yml@b3d8e18d0eae3eca92ee9cd85f91d7c8020c6990 # v0.4.2
+    uses: $/.github/workflows/dependabot-automerge.yml
 
   # The one check a copy's main requires: every job above passed. A copy's ruleset names only this, so a release
   # that renames a job never blocks a copy's updates (shyden-labs/hands-on#66). SonarCloud runs only in the original,
