@@ -112,6 +112,9 @@ describe('browser.yml splits the checks into shards and merges their reports', (
 
   it('has every action it uses in the lockfile', () => {
     for (const job of [shard, merge])
-      for (const step of job?.steps ?? []) if (step.uses) expect(lock.workflows['.github/workflows/browser.yml']).toContain(step.uses);
+      for (const step of job?.steps ?? [])
+        // The lockfile names an action inside a repository by the repository and its ref (owner/repo@ref).
+        if (step.uses)
+          expect(lock.workflows['.github/workflows/browser.yml']).toContain(step.uses.replace(/^([^/]+\/[^/@]+)\/[^@]+@/, '$1@'));
   });
 });

@@ -6,7 +6,7 @@ import { parse } from 'yaml';
  * A failed download in CI is tried again within its own step (Shyden, 2026-12-13,
  * shyden-labs/repo-template#351): up to 3 tries, 15 s apart, a `::warning::` naming each failure, an
  * `::error::` at the limit. Every other retry stays banned. The installs go through
- * `scripts/npm-ci.ts`, whose own tests cover its tries; this suite covers every other `run:` script.
+ * repo-template's `scripts/npm-ci.ts`, whose own tests there cover its tries; this suite covers every other `run:` script.
  */
 
 interface Step {
