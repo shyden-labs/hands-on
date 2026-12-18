@@ -367,6 +367,12 @@ test('a sign-in covers every tab of the browser, and Sign out ends it in every t
   await serve(other, github);
   await other.goto(PAGES);
   await expect(signIn(other)).toBeVisible();
+  // The other tab's own reload takes a second, as on a slow connection, so a reload by the test lands while the tab
+  // is still reloading itself (shyden-labs/hands-on#271: Edge refused such a reload, "Not attached to an active page").
+  await other.route(`${PAGES}**`, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    await route.fallback();
+  });
 
   await signIn(player).click();
   await expect(signOut(player)).toBeVisible();
