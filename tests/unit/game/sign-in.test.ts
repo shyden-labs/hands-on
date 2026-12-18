@@ -192,6 +192,28 @@ describe('finishSignIn', () => {
     expect(keep.getItem(PENDING)).toBeNull();
   });
 
+  // RFC 9700 4.7.1: PKCE binds a sign-in to the browser that began it, so no nonce cookie is added (shyden-labs/hands-on#248,
+  // Shyden 2026-12-18). One browser begins; GitHub sends whoever approves back with the code: in another browser that
+  // code is never swapped, and the browser holding the verifier never sees it.
+  it('a sign-in begun in one browser and approved in another is never swapped', async () => {
+    const begun = tab();
+    let toGitHub = '';
+    await startSignIn({ clientId: 'Iv1.app', worker: WORKER, repo: REPO, keep: begun, go: (url) => (toGitHub = url), random });
+    const state = new URL(toGitHub).searchParams.get('state') ?? '';
+    const approvedIn = tab();
+    const { asked, ask } = worker(200, { signedIn: true });
+    const returned = `https://pages.test/?code=c1&state=${encodeURIComponent(state)}`;
+    await expect(
+      finishSignIn({ worker: WORKER, repo: REPO, href: returned, keep: approvedIn, ask, clean: () => undefined }),
+    ).rejects.toThrow('Sign-in did not finish in this tab. Press Sign in with GitHub again.');
+    expect(asked, 'the browser that approved never swaps the code').toEqual([]);
+    expect([...approvedIn.items], 'and keeps nothing').toEqual([]);
+    expect(JSON.parse(begun.getItem(PENDING) ?? '{}'), 'the verifier stays only in the browser that began').toEqual({
+      verifier: RFC_VERIFIER,
+      state,
+    });
+  });
+
   // The other account is never named (Shyden, 2026-12-14, "Don't name it"); the owner is, so the page can offer them.
   it('says the account is not the owner, naming only the owner, when it does not own the copy', async () => {
     const { ask } = worker(403, { error: 'not_owner' });

@@ -8,6 +8,11 @@ via="$1"
 tmp="${TMPDIR:-/tmp}"
 tmp="${tmp%/}"
 
+# Each phase names itself and its start time, so a run that stalls shows where (shyden-labs/hands-on#265).
+phase() {
+  echo "== $1 ($(date -u +%H:%M:%S))"
+}
+
 fail() {
   echo "FAILED: $*" >&2
   exit 1
@@ -30,6 +35,7 @@ if [ "$via" = atomic ]; then
   export PATH
 fi
 
+phase 'packages a desktop already has'
 # What a desktop already has: a downloader and certificates. Nothing the script installs itself. Bazzite has both.
 if [ "$via" = atomic ]; then
   :
@@ -45,6 +51,7 @@ elif command -v apk >/dev/null 2>&1; then
   [ "$via" = doas ] && apk add -q doas
 fi
 
+phase 'the clean machine has no git, Node or gh'
 clean='git node gh'
 [ "$via" = atomic ] && clean='node gh'
 [ "$via" = mac ] || for tool in $clean; do
@@ -52,6 +59,7 @@ clean='git node gh'
 done
 
 user=root
+phase "the friend's account"
 case "$via" in
   root | mac) ;;
   sudo)
@@ -95,6 +103,7 @@ cp "${SRC:-/src}/install.sh" "$tmp/install.sh"
 chmod 0755 "$tmp/install.sh"
 version="$(sed -n 's/^NODE_VERSION=//p' "$tmp/install.sh")"
 
+phase 'a download whose checksum does not match'
 # A download that does not match its published checksum is refused, and nothing is left installed.
 mkdir -p "$tmp/mirror/v$version"
 echo 'not node' >"$tmp/mirror/v$version/junk"
@@ -109,8 +118,10 @@ if as_friend "HANDS_ON_NODE_DIST='file://$tmp/mirror' HANDS_ON_STOP_AT=sign-in s
 fi
 grep -q 'did not match' "$tmp/bad.txt" || fail "the wrong checksum was not named: $(cat "$tmp/bad.txt")"
 as_friend "test ! -e '$home/.hands-on/node/bin/node'" || fail 'the bad download was left installed'
+phase 'a checksum that does not match is not tried again'
 # A checksum that does not match is never tried again (shyden-labs/hands-on#205).
 if grep -q 'trying again' "$tmp/bad.txt"; then fail "a download with the wrong checksum was tried again: $(cat "$tmp/bad.txt")"; fi
+phase 'a download that fails for a moment'
 # A download that fails for a moment is tried again, a pause apart, naming each failure (shyden-labs/hands-on#205): a
 # stand-in curl refuses the first two fetches of the checksum list, then the real one answers.
 flaky="$tmp/flaky"
@@ -138,6 +149,7 @@ for want in 'trying again in 5 s' 'trying again in 15 s' 'did not match'; do
 done
 rm -r "$flaky"
 
+phase 'a hands-on folder that is not a copy'
 # A folder called hands-on that is not a copy is never written into.
 as_friend "mkdir -p '$home/hands-on' && touch '$home/hands-on/mine.txt'"
 if as_friend "HANDS_ON_STOP_AT=sign-in sh '$tmp/install.sh'" >"$tmp/folder.txt" 2>&1; then
@@ -146,9 +158,11 @@ fi
 grep -q 'Move or rename that folder' "$tmp/folder.txt" || fail "the folder was not named: $(cat "$tmp/folder.txt")"
 as_friend "rm -r '$home/hands-on'"
 
+phase 'from scratch, up to the sign-in'
 # From scratch, up to the sign-in.
 as_friend "HANDS_ON_STOP_AT=sign-in sh '$tmp/install.sh'" >"$tmp/scratch.txt" 2>&1 || fail "the install stopped with an error: $(cat "$tmp/scratch.txt")"
 
+phase 'the install names its version'
 # The install names its version, and its bug link sends it with the system (shyden-labs/hands-on#156). Taken from the
 # repository it is no release; stamped as the release workflow stamps it, it names that release.
 system=Linux
@@ -163,6 +177,7 @@ as_friend "HANDS_ON_STOP_AT=sign-in sh '$tmp/stamped.sh'" >"$tmp/stamped.txt" 2>
 grep -qF 'This is Hands-On v9.8.7.' "$tmp/stamped.txt" || fail "a release's install did not name its version: $(cat "$tmp/stamped.txt")"
 grep -qF "$form&version=v9.8.7&system-version=$system" "$tmp/stamped.txt" || fail "the bug link does not send the version: $(cat "$tmp/stamped.txt")"
 
+phase 'a new terminal finds the tools'
 # A new terminal finds all four, Node at the pinned version.
 # A Mac's Terminal starts an interactive zsh; a Linux desktop's login reads ~/.profile.
 terminal='sh -lc'
@@ -175,10 +190,12 @@ for tool in node gh; do
 done
 as_friend "$terminal 'npm --version && gh --version && git --version'" || fail 'a new terminal does not find npm, gh and git'
 
+phase 'run again'
 # Run again: everything already there is kept, and it still ends well.
 as_friend "HANDS_ON_STOP_AT=sign-in sh '$tmp/install.sh'" >"$tmp/again.txt" 2>&1 || fail "the second run failed: $(cat "$tmp/again.txt")"
 grep -q 'already' "$tmp/again.txt" || fail "the second run did the work again: $(cat "$tmp/again.txt")"
 
+phase 'a tool that never answers'
 # A tool that never answers stops the install at its stated limit, naming the call, the limit and what was still
 # running, and nothing it started is left running (shyden-labs/hands-on#198, as install.ps1 does for #196). The
 # stand-in is a real program that only waits, first on the install's PATH, where the installed gh is.
@@ -215,6 +232,35 @@ grep -q 'git --version did not finish within 60 s, so it was stopped.' "$tmp/hun
 grep -q 'Still running: ' "$tmp/hung.txt" || fail "what was still running was not named: $(cat "$tmp/hung.txt")"
 [ "$took" -le 120 ] || fail "the stop took $took s, not about 60 s"
 [ "$left" = no ] || fail 'the git that never answers was left running'
+phase 'a download that stops arriving'
+# A download whose connection stops sending stops the install, naming the download, instead of waiting for ever
+# (shyden-labs/hands-on#267): the Node download points at a server that takes the connection and never answers. The
+# server is the Node installed above; a fresh home makes the install download Node again.
+"$home/.hands-on/node/bin/node" -e 'require("net").createServer(() => {}).listen(8999, "127.0.0.1")' &
+silent=$!
+stalled="$tmp/stalled-home"
+mkdir -p "$stalled"
+chmod 0777 "$stalled"
+began="$(date +%s)"
+# This check's own ceiling is 300 s: a run still going then fails here, naming it, not at the job's time limit.
+as_friend "HOME='$stalled' HANDS_ON_NODE_DIST='http://127.0.0.1:8999' HANDS_ON_STOP_AT=sign-in sh '$tmp/install.sh'" >"$tmp/stalled.txt" 2>&1 &
+run=$!
+while kill -0 "$run" 2>/dev/null; do
+  if [ $(($(date +%s) - began)) -ge 300 ]; then
+    kill "$silent"
+    fail "the install was still running 300 s after a download stopped arriving: $(cat "$tmp/stalled.txt")"
+  fi
+  sleep 2
+done
+kill "$silent"
+if wait "$run"; then fail "the install carried on past a download that never arrived: $(cat "$tmp/stalled.txt")"; fi
+took=$(($(date +%s) - began))
+grep -qF 'The download of http://127.0.0.1:8999/' "$tmp/stalled.txt" ||
+  fail "the download that stopped was not named: $(cat "$tmp/stalled.txt")"
+[ "$took" -le 200 ] || fail "the stop took $took s, not about 2 minutes (3 tries of 30 s, 20 s apart)"
+rm -r "$stalled"
+
+phase "git uses gh's sign-in"
 # Already signed in (the checks pass the job's token, as no one can type a code here), git then uses gh's sign-in for
 # GitHub (shyden-labs/hands-on#86): on a Mac whose git already had a credential helper, the install left git without it,
 # and the setup stopped at git's own password prompt.
@@ -225,6 +271,7 @@ grep -q 'Stopped before making your copy' "$tmp/signed.txt" || fail "it did not 
 helper="$(as_friend "$terminal 'git config --global --get-all credential.https://github.com.helper'")" || helper=''
 case "$helper" in *'gh auth git-credential'*) ;; *) fail "git does not use gh's sign-in for GitHub: $helper" ;; esac
 
+phase 'signing in from the link'
 # Signing in from the link (shyden-labs/hands-on#123): gh waited for Enter before it looked for the approval, so one
 # made by clicking the link was never seen, and the install sat still. No one can type a code here, so a stand-in gh
 # records how it was run, and stand-ins for the browser record the page opened. The friend's answers come from a file.
@@ -257,6 +304,7 @@ esac
 exec "$bin/gh.real" "\$@"
 EOF
 chmod 0755 "$bin/gh" "$bin/open" "$bin/xdg-open"
+phase 'Enter alone is asked again'
 # Enter alone first: a yes or no question needs an answer, so it is asked again (shyden-labs/hands-on#140).
 printf '\ny\n' >"$tmp/yes"
 printf 'n\n' >"$tmp/no"
@@ -275,6 +323,7 @@ while read -r login; do
   case "$login" in *'--web'*'--scopes workflow'*'input=none') ;; *) fail "gh was run to wait for Enter, or without the workflow scope: $login" ;; esac
 done <"$tmp/login.log"
 grep -q 'https://github.com/login/device' "$tmp/opened.log" || fail "the sign-in page was not opened: $(cat "$tmp/opened.log")"
+phase 'answering no'
 # Answering no stops with the message to run it again, after one try.
 : >"$tmp/login.log"
 : >"$tmp/never"
@@ -284,6 +333,7 @@ fi
 grep -q 'signing in to GitHub did not finish' "$tmp/refused.txt" || fail "saying no did not stop with the reason: $(cat "$tmp/refused.txt")"
 [ "$(grep -c . "$tmp/login.log")" = 1 ] || fail "after no it signed in again: $(cat "$tmp/login.log")"
 
+phase 'the finish line'
 # The finish line (shyden-labs/hands-on#137; Shyden, 2026-12-13: "make it celebratory", "better spacing", design D):
 # a boxed banner, carry on as normal, the command that starts the AI, the page's own address, short spaced lines.
 # HANDS_ON_ONLY=finish runs to the end of step 5, then only the ending, over a stand-in copy set up for Claude Code.
@@ -293,6 +343,7 @@ git init -q "$copy"
 cp -R "${SRC:-/src}/game" "${SRC:-/src}/start.mjs" "$copy/"
 printf '{"ai":"claude-code"}\n' >"$copy/choices.json"
 [ "$user" = root ] || chown -R "$user" "$copy"
+phase 'the fireworks finish'
 # The fireworks finish (shyden-labs/hands-on#168; Shyden, 2026-12-13, design 4): stars above and below YOU'RE ALL SET!
 # in bold white on green, the level-up fanfare (the terminal bell where no player is found), then the copy's repository
 # opened at once and its page once it answers. A stand-in curl answers for the page, as GitHub does once it is published.
@@ -314,6 +365,7 @@ for want in '*   .    +    *    .   *    +   .    *   .   +    *' "YOU'RE ALL SE
   'https://github.com/shyden-labs/hands-on/blob/main/docs/using.md'; do
   grep -qF -- "$want" "$tmp/finish.txt" || fail "the ending does not show $want: $(cat "$tmp/finish.txt")"
 done
+phase 'the success screen comes last'
 # The success screen comes last (shyden-labs/hands-on#189; Shyden, 2026-12-13): the page published and opened first;
 # after the fireworks only carry on as normal and the command that starts the AI, then the pre-release line and bug link.
 opened_at="$(grep -nF 'Opening your repository and your page in your browser.' "$tmp/finish.txt" | head -n 1 | cut -d: -f1)"
@@ -328,6 +380,7 @@ for want in 'Keep working on your own projects as normal' '       claude' 'issue
   case "$after" in *"$want"*) ;; *) fail "after the success screen it does not show $want: $after" ;; esac
 done
 case "$after" in *'       claude'*'issues/new?template=bug.yml'*) ;; *) fail "the bug link does not come last: $after" ;; esac
+phase 'a page not yet published'
 # A page GitHub has not published within the wait: no success screen; it says so, gives the address and what to do, and
 # ends in failure (shyden-labs/hands-on#189).
 : >"$tmp/unpublished"
@@ -351,6 +404,7 @@ for block in 'Keep working on your own projects as normal' 'To start, open a new
   printf '%s\n' "$ending" | awk -v want="$block" 'index($0, want) { found = 1; spaced = (previous == ""); exit } { previous = $0 } END { exit !(found && spaced) }' ||
     fail "the block $block is not set apart by a blank line: $ending"
 done
+phase 'a page whose address cannot be read'
 # A page whose address cannot be read is pointed to, and the ending still finishes.
 : >"$tmp/no-pages"
 as_friend "HANDS_ON_ONLY=finish sh '$tmp/install.sh'" >"$tmp/nopage.txt" 2>&1 || fail "the ending failed without the page: $(cat "$tmp/nopage.txt")"
@@ -358,6 +412,7 @@ grep -qF 'Settings, Pages' "$tmp/nopage.txt" || fail "without the page's address
 rm -r "$copy" "$tmp/no-pages"
 rm "$bin/gh" "$bin/open" "$bin/xdg-open" "$bin/curl" "$tmp/never"
 mv "$bin/gh.real" "$bin/gh"
+phase 'a copy made earlier is updated'
 # A copy made earlier is brought up to the newest release before its setup runs (shyden-labs/hands-on#138). Its
 # GitHub repository is a bare one here, and a stand-in gh answers for it: the original's newest release is v0.4.0 and
 # the copy's own v0.1.0; the update's pull request is open on the first look and merged on the next, when the stand-in
@@ -427,12 +482,14 @@ fi
 [ -f "$copy/setup.mjs" ] || fail "the copy does not hold the newest release's files"
 grep -q 'open-pull-requests-limit: 0' "$copy/.github/dependabot.yml" || fail "the copy's Dependabot version updates were not kept off"
 [ "$(cat "$copy/choices.json")" = '{"ai":"claude-code"}' ] || fail "the player's settings were not kept"
+phase 'already on the newest release'
 # Already on the newest release: nothing is opened, and it goes straight on.
 : >"$tmp/copy-newest"
 : >"$tmp/gh.log"
 as_friend "$bring sh '$tmp/install.sh'" >"$tmp/newest.txt" 2>&1 || fail "the install over a new copy failed: $(cat "$tmp/newest.txt")"
 grep -qF 'Your copy is on the newest version, v0.4.0.' "$tmp/newest.txt" || fail "a new copy was not said to be new: $(cat "$tmp/newest.txt")"
 if grep -q 'gh pr' "$tmp/gh.log"; then fail "a new copy was updated again: $(cat "$tmp/gh.log")"; fi
+phase 'an update that never merges'
 # An update that never merges stops the install, naming the update, before the setup runs old code.
 rm "$tmp/copy-newest"
 : >"$tmp/never-merges"

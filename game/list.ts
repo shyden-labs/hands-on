@@ -708,7 +708,7 @@ const QUIRKY: [date: string, when: string, name?: string][] = [
 ];
 
 /** What is particular to one medal; the rest comes from its card. */
-type Own = Pick<Medal, 'id' | 'name' | 'what' | 'tally' | 'read'> & Partial<Pick<Medal, 'goal' | 'label' | 'hidden'>>;
+type Own = Pick<Medal, 'id' | 'name' | 'what' | 'tally' | 'read'> & Partial<Pick<Medal, 'goal' | 'label' | 'hidden' | 'key'>>;
 
 /** Steps 1 to 10 are bronze, 11 to 14 silver, and the rest gold, up to a ladder's 25th. */
 const grade = (i: number): Grade => {
@@ -975,6 +975,7 @@ for (const l of LANGUAGES)
       goal,
       what: `Get ${plural(goal, 'piece')} of ${l} right`,
       tally: 'language',
+      key: l,
       read: (m) => m.language[l] ?? 0,
     })),
 
@@ -995,6 +996,7 @@ for (const [t, title, one, many, theme] of TOPICS)
       goal,
       what: goal === 1 ? `Get ${one} right` : `Get ${goal} ${many} right`,
       tally: 'topic',
+      key: t,
       read: (m) => m.topic[t] ?? 0,
     })),
 
