@@ -5,6 +5,9 @@ import { reports } from './reports.ts';
 // The page is dated by the recorder, so the machine and the browser share one zone.
 process.env['TZ'] = 'UTC';
 
+/** The browsers built on Chromium, which share its permissions. */
+const CHROMIUM = new Set(['chromium', 'chrome', 'msedge']);
+
 /**
  * The browser checks (tests/e2e), run in CI on every pull request: every check in every desktop browser
  * (playwright-devices' shared setup), each in light and in dark (shyden-labs/hands-on#251; Google Chrome,
@@ -29,7 +32,13 @@ export default defineConfig({
       name: `${name}-${colorScheme}`,
       // Headless Chromium refuses navigator.clipboard.writeText without clipboard-write, which a person's Chrome allows
       // on a click; of Playwright's engines (1.65) only Chromium knows that permission (shyden-labs/hands-on#251).
-      use: { ...use, colorScheme, ...(name === 'chromium' ? { permissions: ['clipboard-write'] } : {}) },
+      // Chrome, Edge and Chromium ask before a page on the internet may call this machine, where the sign-in checks run
+      // their Worker (Chrome's "local network access"; shyden-labs/hands-on#227). Nobody's page calls their own machine.
+      use: {
+        ...use,
+        colorScheme,
+        ...(CHROMIUM.has(name) ? { permissions: [...(name === 'chromium' ? ['clipboard-write'] : []), 'local-network-access'] } : {}),
+      },
     }));
   }),
 });
