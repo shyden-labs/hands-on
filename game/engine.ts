@@ -128,6 +128,8 @@ function lockedGroups(): { tally: keyof Tally; key: string | undefined; groups: 
 }
 /** The tallies that count how often each of their keys was seen. */
 type RecordTally = 'language' | 'topic' | 'perMonth' | 'perDay';
+/** Each medal's place in the list. */
+const ORDER = new Map(ACHIEVEMENTS.map((a, i) => [a, i]));
 /** The mark of a tally not looked at yet. */
 const UNSEEN = Symbol('unseen');
 
@@ -211,9 +213,13 @@ export function progress(log: Entry[], held: Held = {}) {
   // Each record tally's total, kept as it grows: a record only grows by one at a time, so its total changes whenever it
   // does, and summing it again for every look cost about an eighth of the time (shyden-labs/hands-on#228).
   const totals: Record<RecordTally, number> = { language: 0, topic: 0, perMonth: 0, perDay: 0 };
+  // The keys counted since the medals were last looked at, as `tally:key`: a medal naming its key is looked at again only
+  // when that key is counted (shyden-labs/hands-on#228).
+  const touched = new Set<string>();
   /** Counts one more of the key in a record tally. Returns whether the key is new to it. */
   const count = (tally: RecordTally, key: string | number): boolean => {
     totals[tally]++;
+    touched.add(`${tally}:${key}`);
     return add(m[tally], key) === 1;
   };
   /** A mark that changes whenever a tally does: sets and records only grow, so a set's size and a record's total do. */
@@ -227,11 +233,12 @@ export function progress(log: Entry[], held: Held = {}) {
   const days: Days = {};
   const on = new Map<string, string>();
   // Only what has not been won yet is looked at again: on a rising card, only its lowest step still locked.
-  // With each tally, its mark when its medals were last looked at.
-  let locked = lockedGroups().map((watched): { tally: keyof Tally; key: string | undefined; groups: Group[]; mark: unknown } => ({
-    ...watched,
-    mark: UNSEEN,
-  }));
+  // With each tally, its mark when its medals were last looked at. The medals naming a key are kept by that key instead.
+  const watched = lockedGroups();
+  let locked = watched
+    .filter((w) => w.key === undefined)
+    .map((w): { tally: keyof Tally; groups: Group[]; mark: unknown } => ({ tally: w.tally, groups: w.groups, mark: UNSEEN }));
+  const keyed = new Map<string, Group[]>(watched.flatMap((w) => (w.key === undefined ? [] : [[`${w.tally}:${w.key}`, w.groups] as const])));
   let secret = HIDDEN;
   let level = 1;
   let here = 0;
@@ -567,19 +574,33 @@ export function progress(log: Entry[], held: Held = {}) {
    * the list. For every answer of a 36,243-answer log this was compared and
    * found to be the list's order, as before (shyden-labs/hands-on#61).
    */
+  /** Adds to `won` each group's steps now reached, and returns the groups with a step still to win. */
+  const reach = (groups: Group[], won: Medal[]): Group[] => {
+    const before = won.length;
+    for (const group of groups)
+      for (let next = group.steps[group.next]; next && next.read(m) >= next.goal; next = group.steps[++group.next]) won.push(next);
+    return won.length > before ? groups.filter((group) => group.next < group.steps.length) : groups;
+  };
   const look = (): Medal[] => {
     const won: Medal[] = [];
     let done = false;
     for (const still of locked) {
-      const mark = still.key === undefined ? markOf(still.tally) : ((m[still.tally] as Record<string, number>)[still.key] ?? 0);
+      const mark = markOf(still.tally);
       if (mark === still.mark) continue;
       still.mark = mark;
-      const before = won.length;
-      for (const group of still.groups)
-        for (let next = group.steps[group.next]; next && next.read(m) >= next.goal; next = group.steps[++group.next]) won.push(next);
-      if (won.length > before) still.groups = still.groups.filter((group) => group.next < group.steps.length);
+      still.groups = reach(still.groups, won);
       done ||= !still.groups.length;
     }
+    for (const id of touched) {
+      const groups = keyed.get(id);
+      if (!groups) continue;
+      const left = reach(groups, won);
+      if (left.length) keyed.set(id, left);
+      else keyed.delete(id);
+    }
+    touched.clear();
+    // Medals from the keys come after the rest, so put them back in the list's order.
+    if (won.length > 1) won.sort((a, b) => (ORDER.get(a) ?? 0) - (ORDER.get(b) ?? 0));
     // A tally with every medal won is not looked at again.
     if (done) locked = locked.filter((still) => still.groups.length);
     return won;
