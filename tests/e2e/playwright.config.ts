@@ -20,7 +20,9 @@ export default defineConfig({
   reporter: process.env['CI'] ? [['list'], ['blob']] : [['list'], ...reports],
   // A failed check keeps its trace (DOM, scroll and network at each step) in the uploaded results, so a failure seen only
   // in CI can be read without running it again (playwright.dev/docs/trace-viewer; no retries, so not on-first-retry).
-  use: { timezoneId: 'UTC', trace: 'retain-on-failure' },
+  // The sign-in checks meet their Worker as a real server on this machine, whose certificate is made for the run
+  // (tests/e2e/real-worker.ts).
+  use: { timezoneId: 'UTC', trace: 'retain-on-failure', ignoreHTTPSErrors: true },
   projects: desktopProjects(['chromium', 'chrome', 'firefox', 'webkit', 'msedge']).flatMap(({ name, use }) => {
     if (name === undefined) throw new Error('playwright-devices gave a desktop browser with no name');
     return (['light', 'dark'] as const).map((colorScheme) => ({

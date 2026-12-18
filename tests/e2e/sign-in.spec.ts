@@ -5,12 +5,15 @@
 // copy, so CORS sees a real origin.
 import { createHash, generateKeyPairSync } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import type { Server } from 'node:https';
 import { fileURLToPath } from 'node:url';
 import type { Page, Route } from '@playwright/test';
 import { handle, type Env } from '../../workers/sign-in/sign-in.ts';
 import { contrast, expect, test } from './player.ts';
+import { realWorker } from './real-worker.ts';
 
 const PAGES = 'https://pages.test/';
+// The address the page is built with; each test swaps in its own Worker's.
 const WORKER = 'https://sign-in.test';
 const CLIENT_ID = 'Iv1.test';
 const SQUARE = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
@@ -28,11 +31,15 @@ interface GitHub {
   whoAsks: number;
   /** Whether GitHub's API can be reached at all. */
   reachable: boolean;
+  /** Where the Worker answers: a real server, on another site than the page. */
+  worker: string;
   /** The built page, served to every tab. */
   built: string;
   refuseSaves: boolean;
   challenge: string;
   saved: string[];
+  /** What each saved file holds, in base64, as GitHub gives it back after a reload. */
+  files: Map<string, string>;
   revoked: string[];
   /** Seconds each key GitHub gives lasts: under the Worker's 60 s margin, every call renews it first. */
   expiresIn: number;
@@ -108,12 +115,14 @@ const forWorker = (github: GitHub) => async (input: RequestInfo | URL, init?: Re
   if (pathname === '/repos/shyden-labs/hands-on')
     return json({ permissions: { admin: github.login === 'shyden-labs', push: github.login === 'shyden-labs' } });
   if (pathname.startsWith('/repos/shyden-labs/hands-on/contents/')) {
+    const name = pathname.split('/').at(-1) ?? '';
     if (request.method === 'GET') {
       await github.filesHeld;
-      return json({ message: 'Not Found' }, 404);
+      const held = github.files.get(name);
+      return held === undefined ? json({ message: 'Not Found' }, 404) : json({ sha: 'abc', content: held });
     }
     if (github.refuseSaves) return json({ message: 'Bad credentials' }, 401);
-    const name = pathname.split('/').at(-1) ?? '';
+    github.files.set(name, ((await request.json()) as { content: string }).content);
     // The owner's last look (seen.json) is saved a few seconds after any change; this journey checks the others.
     if (name !== 'seen.json') github.saved.push(name);
     return json({}, 201);
@@ -123,17 +132,25 @@ const forWorker = (github: GitHub) => async (input: RequestInfo | URL, init?: Re
 
 /**
  * Sends the browser on to an address. A 302 fulfilled here is followed by the browser but its next request is not
- * routed (measured on CI, run 49123328622: ERR_NAME_NOT_RESOLVED for sign-in.test), so the redirect is a page that
- * navigates on; the Worker's own 302 and its Location are pinned by tests/unit/sign-in-worker.test.ts.
+ * routed (measured on CI, run 49123328622), so the redirect is a page that navigates on.
  */
 const follow = (route: Route, location: string) =>
   route.fulfill({ contentType: 'text/html', body: `<script>location.replace(${JSON.stringify(location)})</script>` });
 
-/** Stands in for GitHub and the Worker, and opens the built page at https://pages.test, as GitHub Pages serves a copy. */
+/** The test's own Worker, stopped when the test ends. */
+let running: Server | undefined;
+test.afterEach(() => {
+  running?.closeAllConnections();
+  running?.close();
+  running = undefined;
+});
+
+/** Stands in for GitHub, starts the Worker, and opens the built page at https://pages.test, as GitHub Pages serves a copy. */
 async function standIn(player: Page, over: Partial<GitHub> = {}): Promise<GitHub> {
   const github: GitHub = {
     login: 'shyden-labs',
     reachable: true,
+    worker: '',
     built: readFileSync(fileURLToPath(player.url()), 'utf8'),
     asked: [],
     accepts: true,
@@ -141,6 +158,7 @@ async function standIn(player: Page, over: Partial<GitHub> = {}): Promise<GitHub
     refuseSaves: false,
     challenge: '',
     saved: [],
+    files: new Map(),
     revoked: [],
     expiresIn: 28_800,
     refreshes: new Set(),
@@ -153,27 +171,6 @@ async function standIn(player: Page, over: Partial<GitHub> = {}): Promise<GitHub
     whoHeld: null,
     ...over,
   };
-  await serve(player, github);
-  await player.goto(PAGES);
-  return github;
-}
-
-/**
- * A request's headers as its server would get them. Playwright's WebKit leaves Cookie out of a request once any route is
- * registered, though the browser sends it (microsoft/playwright#44170, its test NE-146), so there the cookie is read from
- * the browser's own jar for that address. That real Safari sends it was measured on an iPhone Simulator with the DEV
- * Worker (shyden-labs/hands-on#227).
- */
-async function headersOf(page: Page, asked: ReturnType<Route['request']>): Promise<Record<string, string>> {
-  const headers = await asked.allHeaders();
-  if (headers.cookie !== undefined || page.context().browser()?.browserType().name() !== 'webkit') return headers;
-  const jar = await page.context().cookies(asked.url());
-  return jar.length ? { ...headers, cookie: jar.map(({ name, value }) => `${name}=${value}`).join('; ') } : headers;
-}
-
-/** Serves the built page and stands in for GitHub and the Worker on one tab; a second tab is served the same way.
- * Routes are set per tab: the test fixture's own page routes would win over the browser context's. */
-async function serve(page: Page, github: GitHub): Promise<void> {
   // The Worker's KV store, stood in: one per test, so no copy's page address leaks between tests (shyden-labs/hands-on#230).
   const stored = new Map<string, string>();
   const pageStore = {
@@ -187,6 +184,32 @@ async function serve(page: Page, github: GitHub): Promise<void> {
       return Promise.resolve();
     },
   };
+  const env: Env = {
+    CLIENT_ID,
+    CLIENT_SECRET: 'secret',
+    APP_ID: '1',
+    APP_KEY,
+    COOKIE_KEY: Buffer.alloc(32, 3).toString('base64'),
+    PAGES: pageStore,
+  };
+  const { url, server } = await realWorker((asked) => {
+    const { pathname } = new URL(asked.url);
+    // A browser asks first whether it may call (a CORS preflight); only the calls themselves are counted.
+    if (asked.method !== 'OPTIONS') github.workerSaw.push(`${asked.method} ${pathname}`);
+    if (pathname === '/me' && /__Host-hands-on-/.test(asked.headers.get('cookie') ?? '')) github.cookieOnMe = true;
+    return handle(asked, env, forWorker(github));
+  });
+  running = server;
+  github.worker = url;
+  github.built = github.built.replaceAll(WORKER, url);
+  await serve(player, github);
+  await player.goto(PAGES);
+  return github;
+}
+
+/** Serves the built page and stands in for GitHub on one tab; a second tab is served the same way.
+ * Routes are set per tab: the test fixture's own page routes would win over the browser context's. */
+async function serve(page: Page, github: GitHub): Promise<void> {
   // Where the browser went and what failed, printed with a failing test's output.
   page.on('framenavigated', (frame) => {
     if (frame === page.mainFrame()) console.log(`navigated: ${frame.url()}`);
@@ -202,48 +225,14 @@ async function serve(page: Page, github: GitHub): Promise<void> {
     const asked = new URL(route.request().url()).searchParams;
     github.asked.push(asked);
     expect.soft(asked.get('client_id')).toBe(CLIENT_ID);
-    expect.soft(asked.get('redirect_uri')).toBe(`${WORKER}/callback`);
+    expect.soft(asked.get('redirect_uri')).toBe(`${github.worker}/callback`);
     expect.soft(asked.get('code_challenge_method')).toBe('S256');
     github.challenge = asked.get('code_challenge') ?? '';
-    const back = `${WORKER}/callback?code=c1&state=${encodeURIComponent(asked.get('state') ?? '')}`;
+    const back = `${github.worker}/callback?code=c1&state=${encodeURIComponent(asked.get('state') ?? '')}`;
     await follow(route, back);
   });
-  await page.route(`${WORKER}/**`, async (route: Route) => {
-    const asked = route.request();
-    try {
-      const { pathname } = new URL(asked.url());
-      github.workerSaw.push(`${asked.method()} ${pathname}`);
-      const headers = await headersOf(page, asked);
-      if (pathname === '/me' && /__Host-hands-on-/.test(headers.cookie ?? '')) github.cookieOnMe = true;
-      const request = new Request(asked.url(), {
-        method: asked.method(),
-        headers,
-        body: asked.postData() ?? null,
-      });
-      const env: Env = {
-        CLIENT_ID,
-        CLIENT_SECRET: 'secret',
-        APP_ID: '1',
-        APP_KEY,
-        COOKIE_KEY: Buffer.alloc(32, 3).toString('base64'),
-        PAGES: pageStore,
-      };
-      const answer = await handle(request, env, forWorker(github));
-      console.log(`worker: ${asked.method()} ${asked.url()} -> ${answer.status} ${answer.headers.get('location') ?? ''}`);
-      const location = answer.headers.get('location');
-      if (answer.status === 302 && location) await follow(route, location);
-      else
-        await route.fulfill({
-          status: answer.status,
-          headers: Object.fromEntries(answer.headers),
-          body: Buffer.from(await answer.arrayBuffer()),
-        });
-    } catch (error) {
-      // A failure here is named in the test's output, never a hung request.
-      console.log(`worker: ${asked.method()} ${asked.url()} threw ${(error as Error).stack ?? String(error)}`);
-      await route.fulfill({ status: 500, body: String(error) });
-    }
-  });
+  // The Worker is a real server, so its calls go out; everything else outside this machine is stood in or refused.
+  await page.route(`${github.worker}/**`, (route) => route.continue());
   // The page never calls GitHub itself: the Worker makes every call with the key it keeps (shyden-labs/hands-on#227).
   await page.route('https://api.github.com/**', async (route) => {
     github.pageCalls++;
@@ -258,7 +247,7 @@ const signIn = (player: Page) => player.locator('header').getByRole('button', { 
 const signOut = (player: Page) => player.locator('header').getByRole('button', { name: 'Sign out' });
 // The edit icon sits on the picture itself (shyden-labs/hands-on#187).
 const change = (player: Page) => player.locator('.faceWrap').getByRole('button', { name: 'Change picture' });
-const editor = (player: Page) => player.getByRole('dialog', { name: 'Adjust your picture' });
+const editor = (player: Page) => player.getByRole('dialog', { name: 'Your picture and badge' });
 const discard = (player: Page) => player.getByRole('alertdialog', { name: 'Discard changes?' });
 /** Picks a picture with the dialog's own upload control, as a person does. */
 async function upload(player: Page) {
@@ -388,6 +377,69 @@ test('the picture dialog keeps focus inside and closes only on purpose', async (
   await editor(player).getByRole('button', { name: 'Save picture' }).click();
   await expect(said, 'a failed save says why').toContainText('The picture was not saved');
   await expect(editor(player), 'a failed save keeps the dialog and its changes').toBeVisible();
+});
+
+// The badge is chosen where the picture is (Shyden, 2026-12-14: "when they click the little edit icon (to change their
+// picture) they should also be able to equip any badges they have unlocked here (and also unequip)", shyden-labs/hands-on#224).
+test('the edit button also wears a badge or takes it off, each saved on its own', async ({ player }) => {
+  const github = await standIn(player);
+  await signIn(player).click();
+  await expect(change(player)).toBeVisible();
+  const unlocked = await player.locator('#case .emblem.on b').allTextContents();
+  const [first = ''] = unlocked;
+  expect(await player.locator('#case .emblem:not(.on)').count(), 'some badges are still locked').toBeGreaterThan(0);
+  const choices = editor(player).getByRole('group', { name: 'Badge' });
+  const choice = (name: string) => choices.getByRole('button', { name, exact: true });
+  const worn = player.locator('.faceWrap #worn');
+  const said = editor(player).locator('#wearSaid');
+
+  await change(player).click();
+  await expect(choices.getByRole('button'), 'No badge, then every unlocked badge and no locked one').toHaveText(['No badge', ...unlocked]);
+  await expect(choice('No badge')).toHaveAttribute('aria-pressed', 'true');
+  await choice(first).click();
+  await expect(said).toHaveText(`Now wearing ${first}.`);
+  await expect(choice(first)).toHaveAttribute('aria-pressed', 'true');
+  await expect(choice('No badge')).toHaveAttribute('aria-pressed', 'false');
+  expect(github.saved, 'the badge is saved, and no picture').toEqual(['badge.txt']);
+  await player.keyboard.press('Escape');
+  await expect(editor(player), 'a badge is already saved, so closing asks nothing').toBeHidden();
+  await expect(worn).toHaveAttribute('alt', `Wearing the ${first} badge`);
+
+  await player.reload();
+  await expect(worn, 'still worn after a reload').toHaveAttribute('alt', `Wearing the ${first} badge`);
+  await change(player).click();
+  await expect(choice(first)).toHaveAttribute('aria-pressed', 'true');
+
+  for (const width of [375, 1440])
+    for (const colorScheme of ['light', 'dark'] as const)
+      await test.step(`${width} px, ${colorScheme}`, async () => {
+        await player.setViewportSize({ width, height: 800 });
+        await player.emulateMedia({ colorScheme });
+        for (const name of ['No badge', first]) {
+          expect.soft(await contrast(choice(name)), `${name}, its words`).toBeGreaterThanOrEqual(4.5);
+          expect.soft(await contrast(choice(name), true), `${name}, its edge`).toBeGreaterThanOrEqual(3);
+          expect.soft((await choice(name).boundingBox())?.height ?? 0, `${name}, big enough to press`).toBeGreaterThanOrEqual(44);
+        }
+        const sideways = await editor(player).evaluate((dialog) => dialog.scrollWidth - dialog.clientWidth);
+        expect.soft(sideways, 'nothing runs off the side').toBeLessThanOrEqual(0);
+      });
+
+  await choice('No badge').focus();
+  await player.keyboard.press('Enter');
+  await expect(said).toHaveText('Badge taken off.');
+  await expect(choice('No badge'), 'the keyboard stays where it was').toBeFocused();
+  await expect(choice('No badge')).toHaveAttribute('aria-pressed', 'true');
+  await player.keyboard.press('Escape');
+  await player.reload();
+  await expect(change(player)).toBeVisible();
+  await expect(worn, 'still off after a reload').toBeHidden();
+
+  github.refuseSaves = true;
+  await change(player).click();
+  await choice(first).click();
+  await expect(said, 'a failed save says why').toContainText('That was not saved');
+  await expect(choice(first), 'and is not shown as worn').toHaveAttribute('aria-pressed', 'false');
+  await expect(worn).toBeHidden();
 });
 
 // Another account is told so, without being named (Shyden, 2026-12-14, "Don't name it"), and offered the owner's.
