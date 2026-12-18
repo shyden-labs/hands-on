@@ -1467,6 +1467,54 @@
       #crop .pick {
         margin-bottom: 14px;
       }
+      #wearTitle {
+        margin-top: 22px;
+        padding-top: 18px;
+        border-top: 1px solid var(--line);
+        font-size: 19px;
+      }
+      .wearHint,
+      #wearSaid {
+        color: var(--soft);
+        font-size: 15px;
+      }
+      #wearSaid {
+        min-height: 1.5em;
+        margin-top: 8px;
+      }
+      .wearList {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+        gap: 8px;
+        margin-top: 12px;
+      }
+      .wearList button {
+        display: grid;
+        align-content: center;
+        justify-items: center;
+        gap: 4px;
+        min-height: 44px;
+        padding: 8px 6px;
+        border: 1px solid var(--soft);
+        border-radius: 14px;
+        background: none;
+        color: var(--ink);
+        font: inherit;
+        font-size: 13px;
+        line-height: 1.25;
+        overflow-wrap: anywhere;
+        cursor: pointer;
+      }
+      .wearList img {
+        width: 48px;
+        height: 48px;
+      }
+      .wearList button[aria-pressed='true'] {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: var(--on);
+        font-weight: 650;
+      }
       #discard p {
         margin-bottom: 18px;
       }
@@ -2134,7 +2182,7 @@
           <div class="faceWrap">
             <div class="face" id="face">__PHOTO__</div>
             <img id="worn" alt="" hidden />
-            <button type="button" class="faceEdit" id="open" aria-label="Change picture" hidden>
+            <button type="button" class="faceEdit" id="open" aria-label="Change picture or badge" hidden>
               <svg
                 viewBox="0 0 24 24"
                 fill="none"
@@ -2316,7 +2364,7 @@
       </section>
     </main>
     <dialog id="crop" aria-labelledby="cropTitle" closedby="none">
-      <h2 id="cropTitle">Adjust your picture</h2>
+      <h2 id="cropTitle">Your picture and badge</h2>
       <label class="pick">Upload a picture<input type="file" id="file" accept="image/*" /></label>
       <div class="stage2">
         <canvas id="cut" width="512" height="512" tabindex="0" aria-label="Picture. Drag to move it, or use the arrow keys."></canvas>
@@ -2335,6 +2383,10 @@
       <div class="tools ends">
         <button type="button" data-do="cancel">Cancel</button><button type="button" class="go" id="keep">Save picture</button>
       </div>
+      <h3 id="wearTitle">Badge</h3>
+      <p class="wearHint">Pick one to wear. It saves at once.</p>
+      <div class="wearList" id="wearList" role="group" aria-labelledby="wearTitle"></div>
+      <output id="wearSaid" class="said"></output>
     </dialog>
     <dialog id="discard" role="alertdialog" aria-labelledby="discardTitle" aria-describedby="discardWhy" closedby="none">
       <h2 id="discardTitle">Discard changes?</h2>
@@ -3271,24 +3323,43 @@
               `</div>`,
             ].join(''),
           ).join('');
+          // The same choice beside the picture (shyden-labs/hands-on#224): none, or any badge unlocked.
+          $('wearList').innerHTML = [{ id: '', name: 'No badge' }, ...D.badges.filter((b) => b.on)]
+            .map((b) =>
+              [
+                `<button type="button" data-wear="${esc(b.id)}" aria-pressed="${b.id === (w?.id ?? '')}">`,
+                b.svg ? `<img alt="" src="${art(b)}">` : '',
+                esc(b.name),
+                `</button>`,
+              ].join(''),
+            )
+            .join('');
         };
         badges();
-        $('case').onclick = async (e) => {
-          const b = e.target.closest('[data-wear]');
-          if (!b || !wear) return;
-          const was = worn,
-            id = b.dataset.wear;
-          worn = id === worn ? '' : id;
-          badges();
-          [...$('case').querySelectorAll('[data-wear]')].find((x) => x.dataset.wear === id)?.focus();
-          try {
-            await wear(worn);
-            $('badgeSaid').textContent = worn ? `Now wearing ${badgeOf(worn).name}.` : 'Badge taken off.';
-          } catch (err) {
-            worn = was;
+        /** Wears a badge, or none for '', and saves it; the list it was pressed in keeps the focus and says how it went. */
+        const choose = async (id, pressed, list, said) => {
+          const was = worn;
+          const show = (on) => {
+            worn = on;
             badges();
-            $('badgeSaid').textContent = 'That was not saved: ' + (err?.message || 'please try again.');
+            [...list.querySelectorAll('[data-wear]')].find((x) => x.dataset.wear === pressed)?.focus();
+          };
+          show(id);
+          try {
+            await wear(id);
+            said.textContent = id ? `Now wearing ${badgeOf(id).name}.` : 'Badge taken off.';
+          } catch (err) {
+            show(was);
+            said.textContent = 'That was not saved: ' + (err?.message || 'please try again.');
           }
+        };
+        $('case').onclick = (e) => {
+          const b = e.target.closest('[data-wear]');
+          if (b && wear) choose(b.dataset.wear === worn ? '' : b.dataset.wear, b.dataset.wear, $('case'), $('badgeSaid'));
+        };
+        $('wearList').onclick = (e) => {
+          const b = e.target.closest('[data-wear]');
+          if (b && wear && b.dataset.wear !== worn) choose(b.dataset.wear, b.dataset.wear, $('wearList'), $('wearSaid'));
         };
         // Recent work shows the newest 10, and each press of Show more 20 older ones, back to the first answer
         // (shyden-labs/hands-on#64). Every answer stays in the page's data.
@@ -3630,7 +3701,7 @@
             if (img) load(img, img);
             opened = looks();
             usable(!!v);
-            $('cropSaid').textContent = '';
+            $('cropSaid').textContent = $('wearSaid').textContent = '';
             $('crop').showModal();
           };
           /** Cancel and Escape: close at once with nothing changed, otherwise ask first. */

@@ -17,7 +17,7 @@
 # HANDS_ON_ONLY=finish: after step 5, show only the ending (the automatic checks use it).
 # GITHUB_TOKEN: used, when set, to read git's newest release from GitHub's API.
 
-$NodeVersion = '26.15.0'
+$NodeVersion = '26.15.1'
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
