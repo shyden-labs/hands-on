@@ -80,10 +80,8 @@ describe('browser.yml splits the checks into shards and merges their reports', (
   it('merges every shard report once all shards end, then lists the tests and runs the one-suite check on the merge', () => {
     expect(merge?.needs).toBe('browser');
     expect(merge?.if).toBe('${{ !cancelled() }}');
-    expect(merge?.permissions).toEqual({ contents: 'read' });
-    const download = merge?.steps.find((step) => step.uses?.startsWith('actions/download-artifact@'));
-    expect(download?.with).toEqual({ pattern: 'blob-report-*', path: 'all-blob-reports', 'merge-multiple': true });
     const order = [
+      'Download the shard reports',
       'Merge the shard reports',
       'List the tests each desktop browser should run',
       'One-suite checks over the desktop browsers',
@@ -95,6 +93,21 @@ describe('browser.yml splits the checks into shards and merges their reports', (
       'node_modules/.bin/playwright merge-reports --config tests/e2e/merge.config.ts all-blob-reports',
     );
     expect(named(shard, 'One-suite checks over the desktop browsers')).toBeUndefined();
+  });
+
+  // actions/download-artifact@v8.0.2, its newest release, prints Node's DEP0005 Buffer() warning (upstream
+  // actions/download-artifact#484), and a warning is a build failure (shyden-labs/hands-on#258). The runner's GitHub CLI
+  // downloads the reports instead; the Playwright container has no GitHub CLI and merging needs no browser, so the
+  // job runs on the runner itself.
+  it('downloads the shard reports with the GitHub CLI on the runner, not with actions/download-artifact', () => {
+    expect(merge?.steps.some((step) => step.uses?.startsWith('actions/download-artifact@'))).toBe(false);
+    expect((merge as Job & { container?: unknown }).container).toBeUndefined();
+    expect(merge?.permissions).toEqual({ actions: 'read', contents: 'read' });
+    const download = named(merge, 'Download the shard reports') as Step & { env?: Record<string, string> };
+    expect(download.env).toEqual({ GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}', RUN_ID: '${{ github.run_id }}' });
+    expect(download.run).toContain('gh run download "$RUN_ID" --pattern \'blob-report-*\' --dir all-blob-reports');
+    // gh puts each artifact in a folder of its own; merge-reports reads only the folder it is given.
+    expect(download.run).toContain('mv all-blob-reports/blob-report-*/*.zip all-blob-reports/');
   });
 
   it('has every action it uses in the lockfile', () => {
