@@ -1,7 +1,7 @@
 /// <reference lib="dom" />
 // Recent work shows the 10 newest answers, and "Show more" adds 20 older ones each press, back to the first
 // (shyden-labs/hands-on#64). Each test runs in light and in dark mode (the config's two projects).
-import { answer, contrast, expect, test, WIDTHS } from './player.ts';
+import { answer, contrast, expect, nextControl, test, WIDTHS } from './player.ts';
 
 /** A history of this many answers, oldest first, titled by their place in it. */
 const history = (count: number) => Array.from({ length: count }, (_, i) => answer('demo', `Answer ${i + 1}`));
@@ -37,7 +37,7 @@ test.describe('a long history', () => {
         await expect(player.locator('#log li').nth(10)).toBeFocused();
 
         // The next Tab reaches the button again, and Enter presses it.
-        await player.keyboard.press('Tab');
+        await nextControl(player);
         await expect(more).toBeFocused();
         await player.keyboard.press('Enter');
         await expect(answers).toHaveText(newest(45, 1));

@@ -9,7 +9,7 @@ import type { Server } from 'node:https';
 import { fileURLToPath } from 'node:url';
 import type { Page, Route } from '@playwright/test';
 import { handle, type Env } from '../../workers/sign-in/sign-in.ts';
-import { contrast, expect, test } from './player.ts';
+import { contrast, expect, nextControl, test } from './player.ts';
 import { realWorker } from './real-worker.ts';
 
 const PAGES = 'https://pages.test/';
@@ -322,7 +322,7 @@ test('the picture dialog keeps focus inside and closes only on purpose', async (
   await expect(editor(player)).toBeVisible();
   for (let press = 0; press < 15; press++) {
     await expect(editor(player).locator(':focus'), `focus stays inside after ${press} Tabs`).toHaveCount(1);
-    await player.keyboard.press('Tab');
+    await nextControl(player);
   }
   await player.mouse.click(4, 4);
   await expect(editor(player), 'a click outside never closes it').toBeVisible();
@@ -484,9 +484,13 @@ test('a reload asks GitHub again: still signed in while GitHub takes the token, 
   await checked;
   await expect(player.locator('#whoName')).toHaveText('shyden-labs');
   await expect(signIn(player)).toBeHidden();
+  // Every file of this load is read before GitHub starts saying no, so the no meets the next load. Waited for from here,
+  // while they are still held: the load before may have had its last one on the way.
+  const read = player.waitForResponse((answer) => answer.url().endsWith('name=seen.json'));
   release();
   github.filesHeld = null;
   await expect(change(player)).toBeVisible();
+  await read;
 
   github.accepts = false;
   await player.reload();
