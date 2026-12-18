@@ -30,15 +30,10 @@ export default defineConfig({
     if (name === undefined) throw new Error('playwright-devices gave a desktop browser with no name');
     return (['light', 'dark'] as const).map((colorScheme) => ({
       name: `${name}-${colorScheme}`,
-      // Headless Chromium refuses navigator.clipboard.writeText without clipboard-write, which a person's Chrome allows
-      // on a click; of Playwright's engines (1.65) only Chromium knows that permission (shyden-labs/hands-on#251).
-      // Chrome, Edge and Chromium ask before a page on the internet may call this machine, where the sign-in checks run
-      // their Worker (Chrome's "local network access"; shyden-labs/hands-on#227). Nobody's page calls their own machine.
-      use: {
-        ...use,
-        colorScheme,
-        ...(CHROMIUM.has(name) ? { permissions: [...(name === 'chromium' ? ['clipboard-write'] : []), 'local-network-access'] } : {}),
-      },
+      // A person's Chrome allows navigator.clipboard.writeText on a click, and asks before a page on the internet may call
+      // this machine ("local network access"), where the sign-in checks run their Worker. Once a check grants one
+      // permission, Playwright refuses every other, so both are named (shyden-labs/hands-on#251, shyden-labs/hands-on#227).
+      use: { ...use, colorScheme, ...(CHROMIUM.has(name) ? { permissions: ['clipboard-write', 'local-network-access'] } : {}) },
     }));
   }),
 });

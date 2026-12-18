@@ -451,12 +451,13 @@ test('a reload asks GitHub again: still signed in while GitHub takes the token, 
   // made a signed-in load take 10 s on DEV (shyden-labs/hands-on#230, moved to shyden-labs/hands-on#227).
   let release = () => {};
   github.filesHeld = new Promise((done) => (release = done));
-  // Every file of this load is read before GitHub starts saying no, so the no meets the next load.
-  const read = player.waitForResponse((answer) => answer.url().endsWith('name=seen.json'));
   await player.reload();
   await expect(signOut(player), 'signed in shows while the files still load').toBeVisible();
   await expect(player.locator('#whoName')).toHaveText('shyden-labs');
   await expect(signIn(player)).toBeHidden();
+  // Every file of this load is read before GitHub starts saying no, so the no meets the next load. Waited for from here,
+  // while they are still held: the load before may have had its last one on the way.
+  const read = player.waitForResponse((answer) => answer.url().endsWith('name=seen.json'));
   release();
   github.filesHeld = null;
   await expect(change(player)).toBeVisible();
