@@ -16,7 +16,7 @@
 # HANDS_ON_TTY: where the answers are typed (the terminal); the automatic checks give a file of answers.
 set -eu
 
-NODE_VERSION=26.15.0
+NODE_VERSION=26.15.1
 TEMPLATE=shyden-labs/hands-on
 # The release this script is attached to, stamped by scripts/stamp-version.sh when the release is made; empty when it
 # is run from the repository (shyden-labs/hands-on#156).
