@@ -347,6 +347,8 @@ describe('askEarly', () => {
 
   it('gives a Worker it cannot reach to the page as a refusal', async () => {
     const { answer } = early({ ask: () => Promise.reject(new TypeError('Failed to fetch')) });
+    // The page reads it only once it has loaded; until then the browser must not report it as unhandled.
+    await new Promise((later) => setTimeout(later, 0));
     await expect(answer).rejects.toThrow('Failed to fetch');
   });
 });
