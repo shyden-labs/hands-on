@@ -5,7 +5,15 @@ import { join } from 'node:path';
  * Each CI shard writes only a blob report; the merge job turns every shard's blob into the JSON report and the assertion
  * counts the one-suite check reads, as Playwright's sharding guide does (playwright.dev/docs/test-sharding). Off CI the
  * checks still write both themselves (shyden-labs/hands-on#251). Loading a config is not a process or a connection.
+ *
+ * Playwright and the shared browser list stand in as mocks, as every unit test's dependencies do: loading the real
+ * @playwright/test took 290-790 ms under load and alone pushed the first test past the 1 s limit
+ * (shyden-labs/hands-on#277). The reporters checked here are this project's own, so the mocks change no assertion.
  */
+vi.mock('@playwright/test', () => ({ defineConfig: <T>(config: T): T => config }));
+vi.mock('@shyden-labs/playwright-devices/desktop', () => ({
+  desktopProjects: (names: string[]) => names.map((name) => ({ name, use: {} })),
+}));
 const REPORT = join(import.meta.dirname, '..', '..', 'test-results', 'desktop-report.json');
 const COUNTS = [
   '@shyden-labs/playwright-devices/assertion-counter',
