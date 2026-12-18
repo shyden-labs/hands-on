@@ -109,8 +109,9 @@ interface Group {
  * won in turn, and every other medal as a group of its own. Looking only at each group's next step, and only once its
  * tally has changed, keeps working out the medals quick.
  */
-function lockedGroups(): Map<keyof Tally, Group[]> {
-  const byTally = new Map<keyof Tally, Group[]>();
+function lockedGroups(): { tally: keyof Tally; key: string | undefined; groups: Group[] }[] {
+  // A medal naming a key of its tally is grouped with that key alone, so only that key's count is watched for it.
+  const byTally = new Map<string, { tally: keyof Tally; key: string | undefined; groups: Group[] }>();
   let last: Group | undefined;
   for (const medal of ACHIEVEMENTS) {
     if (medal.rising && last?.steps[0]?.rising && last.steps[0].card === medal.card) {
@@ -118,9 +119,12 @@ function lockedGroups(): Map<keyof Tally, Group[]> {
       continue;
     }
     last = { steps: [medal], next: 0 };
-    byTally.set(medal.tally, [...(byTally.get(medal.tally) ?? []), last]);
+    const id = medal.key === undefined ? medal.tally : `${medal.tally}:${medal.key}`;
+    const watched = byTally.get(id) ?? { tally: medal.tally, key: medal.key, groups: [] };
+    watched.groups.push(last);
+    byTally.set(id, watched);
   }
-  return byTally;
+  return [...byTally.values()];
 }
 /** The tallies that count how often each of their keys was seen. */
 type RecordTally = 'language' | 'topic' | 'perMonth' | 'perDay';
@@ -224,9 +228,8 @@ export function progress(log: Entry[], held: Held = {}) {
   const on = new Map<string, string>();
   // Only what has not been won yet is looked at again: on a rising card, only its lowest step still locked.
   // With each tally, its mark when its medals were last looked at.
-  let locked = [...lockedGroups()].map(([tally, groups]): { tally: keyof Tally; groups: Group[]; mark: unknown } => ({
-    tally,
-    groups,
+  let locked = lockedGroups().map((watched): { tally: keyof Tally; key: string | undefined; groups: Group[]; mark: unknown } => ({
+    ...watched,
     mark: UNSEEN,
   }));
   let secret = HIDDEN;
@@ -559,15 +562,16 @@ export function progress(log: Entry[], held: Held = {}) {
     if (m.found.size > before) secret = secret.filter(({ when }) => !m.found.has(when));
   };
   /**
-   * The medals now won, among those whose tally has changed since they were last looked at. They come grouped by tally,
-   * in the order each tally first appears in the list. For every answer of a 36,243-answer log this was compared and
+   * The medals now won, among those whose tally has changed since they were last looked at (for a medal naming a key,
+   * that key's count: shyden-labs/hands-on#228). They come grouped by tally and key, in the order each first appears in
+   * the list. For every answer of a 36,243-answer log this was compared and
    * found to be the list's order, as before (shyden-labs/hands-on#61).
    */
   const look = (): Medal[] => {
     const won: Medal[] = [];
     let done = false;
     for (const still of locked) {
-      const mark = markOf(still.tally);
+      const mark = still.key === undefined ? markOf(still.tally) : ((m[still.tally] as Record<string, number>)[still.key] ?? 0);
       if (mark === still.mark) continue;
       still.mark = mark;
       const before = won.length;
