@@ -316,6 +316,7 @@ test('the picture dialog keeps focus inside and closes only on purpose', async (
 test('the edit button also wears a badge or takes it off, each saved on its own', async ({ player }) => {
   const github = await standIn(player);
   await signIn(player).click();
+  await expect(change(player)).toBeVisible();
   const unlocked = await player.locator('#case .emblem.on b').allTextContents();
   const [first = ''] = unlocked;
   expect(await player.locator('#case .emblem:not(.on)').count(), 'some badges are still locked').toBeGreaterThan(0);
