@@ -203,8 +203,8 @@ describe('the template runs one Node and one runner, pinned exactly', () => {
   // but its tarball ships no binding.gyp, only a prebuilt universal fsevents.node that loads without it (shyden-labs/repo-template#70).
   // esbuild's postinstall only checks, and speeds up, the binary its optional platform package already ships;
   // the bundler runs without it (measured: `npx esbuild --version` printed 0.28.2 with the script skipped).
-  it('allowScripts denies esbuild and fsevents and approves nothing', () => {
-    expect(manifest().allowScripts).toEqual({ esbuild: false, fsevents: false });
+  it('allowScripts denies fsevents and approves nothing', () => {
+    expect(manifest().allowScripts).toEqual({ fsevents: false });
   });
 
   // An allow-scripts line in .npmrc approves packages past allowScripts, so the file is pinned whole.
@@ -220,10 +220,7 @@ describe('the template runs one Node and one runner, pinned exactly', () => {
     const withScripts = Object.entries(packages)
       .filter(([, entry]) => entry.hasInstallScript === true)
       .map(([path]) => path.slice(path.lastIndexOf('node_modules/') + 'node_modules/'.length));
-    expect([withScripts.sort(), Object.keys({ ...manifest().allowScripts }).sort()]).toEqual([
-      ['esbuild', 'fsevents'],
-      ['esbuild', 'fsevents'],
-    ]);
+    expect([withScripts.sort(), Object.keys({ ...manifest().allowScripts }).sort()]).toEqual([['fsevents'], ['fsevents']]);
   });
 });
 
