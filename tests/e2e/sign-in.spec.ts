@@ -374,13 +374,19 @@ test('a sign-in covers every tab of the browser, and Sign out ends it in every t
     await route.fallback();
   });
 
+  // The other tab reloads itself when the sign-in changes; it is reloaded again only once that load has finished.
+  const signedInThere = other.waitForEvent('load');
   await signIn(player).click();
   await expect(signOut(player)).toBeVisible();
+  await signedInThere;
+  await expect(signOut(other), 'signing in in one tab signs in the other at once').toBeVisible();
   await other.reload();
   await expect(signOut(other), 'the other tab, refreshed, is signed in too').toBeVisible();
   await expect(change(other)).toBeVisible();
 
+  const signedOutThere = other.waitForEvent('load');
   await signOut(player).click();
+  await signedOutThere;
   await expect(signIn(other), 'signing out in one tab signs out the other at once').toBeVisible();
   await expect(change(other)).toBeHidden();
   await other.reload();
