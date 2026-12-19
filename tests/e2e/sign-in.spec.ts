@@ -327,6 +327,15 @@ test('the edit button also wears a badge or takes it off, each saved on its own'
 
   await change(player).click();
   await expect(choices.getByRole('button'), 'No badge, then every unlocked badge and no locked one').toHaveText(['No badge', ...unlocked]);
+  // Grouped like the medals, each under a heading, with no heading for a section with nothing unlocked (shyden-labs/hands-on#43).
+  const headings = choices.getByRole('heading', { level: 4 });
+  await expect(headings.first()).toHaveText('Progress');
+  for (const heading of await headings.all())
+    await expect(choices.getByRole('group', { name: await heading.innerText() }).getByRole('button')).not.toHaveCount(0);
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await player.emulateMedia({ colorScheme });
+    expect.soft(await contrast(headings.first()), `a section heading in ${colorScheme} mode`).toBeGreaterThanOrEqual(4.5);
+  }
   await expect(choice('No badge')).toHaveAttribute('aria-pressed', 'true');
   await choice(first).click();
   await expect(said).toHaveText(`Now wearing ${first}.`);
