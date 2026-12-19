@@ -40,7 +40,7 @@ const FILES = [`${HOME}/.claude/CLAUDE.md`, `${HOME}/.claude/settings.json`];
 describe('the files a change to the AI writes', () => {
   it.each([
     ['claude-code', [`${HOME}/.claude/CLAUDE.md`, `${HOME}/.claude/settings.json`]],
-    ['codex', [`${HOME}/.codex/AGENTS.md`]],
+    ['codex', [`${HOME}/.codex/AGENTS.md`, `${HOME}/.codex/hooks.json`, `${HOME}/.codex/config.toml`]],
     ['gemini-cli', [`${HOME}/.gemini/GEMINI.md`]],
     ['antigravity', [`${HOME}/.gemini/GEMINI.md`]],
     ['copilot', [`${HOME}/.copilot/instructions/hands-on.instructions.md`]],
@@ -51,7 +51,11 @@ describe('the files a change to the AI writes', () => {
   });
 
   it("follows Codex's own home", () => {
-    expect(aiFiles('codex', { home: HOME, env: { CODEX_HOME: '/opt/codex' } })).toEqual(['/opt/codex/AGENTS.md']);
+    expect(aiFiles('codex', { home: HOME, env: { CODEX_HOME: '/opt/codex' } })).toEqual([
+      '/opt/codex/AGENTS.md',
+      '/opt/codex/hooks.json',
+      '/opt/codex/config.toml',
+    ]);
   });
 });
 

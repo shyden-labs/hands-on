@@ -165,6 +165,13 @@ describe('npm run settings', () => {
     expect(said).toContain("Claude Code's own alerts are off: Hands-On alerts you when your choices allow it.");
   });
 
+  it('changing the coding AI to Codex installs its hooks too (shyden-labs/hands-on#31)', async () => {
+    const { done, disk, said } = copy(['4', '2', '', 'y'], PLAYER, { ...CHOSEN, ai: 'claude-code' });
+    expect(await done).toBe(true);
+    expect(disk['/home/ada/.codex/hooks.json']).toContain('hooks/codex.mjs');
+    expect(said.join('\n')).toContain('type /hooks');
+  });
+
   // Shyden, 2026-12-13: warn, wait, get a yes, back up, and say what was backed up (shyden-labs/hands-on#165).
   it('changing the coding AI warns and waits first, and on a no changes neither the AI nor the choice', async () => {
     const { done, disk, said, asked, paused, json } = copy(['4', '1', '', 'n']);

@@ -168,8 +168,13 @@ describe('setting up a copy', () => {
     const ready = said.findIndex((line) => line.includes('Ready, Ada'));
     expect(ready, 'it says it is ready').toBeGreaterThan(-1);
     expect(said[ready + 1]).toBe('Change your name, coding AI, hands-on mode, notifications and more at any time: npm run settings');
-    // Then, last, what the change to the AI backed up: Codex's file was new here (shyden-labs/hands-on#165).
-    expect(said.slice(ready + 2)).toEqual(['New, so nothing to back up (to undo, delete it):', '  ~/.codex/AGENTS.md']);
+    // Then, last, what the change to the AI backed up: Codex's files were new here (shyden-labs/hands-on#165).
+    expect(said.slice(ready + 2)).toEqual([
+      'New, so nothing to back up (to undo, delete it):',
+      '  ~/.codex/AGENTS.md',
+      '  ~/.codex/hooks.json',
+      '  ~/.codex/config.toml',
+    ]);
   });
   it.each(['https://github.com/shyden-labs/hands-on.git', 'git@github.com:shyden-labs/hands-on.git'])(
     'changes nothing in the original, %s',
@@ -298,6 +303,14 @@ describe('setting up a copy', () => {
     expect(said).toContain('Done: Installing the Hands-On hooks');
     expect(said.join('\n')).toContain("Claude Code's own alerts are off: Hands-On alerts you when your choices allow it.");
   });
+  it('installs the Hands-On hooks into Codex for every project, and says how to trust them (shyden-labs/hands-on#31)', async () => {
+    const { disk, said, done } = copy({ answers: ['Ada', '2'] });
+    expect(await done).toBe(true);
+    const saved = JSON.parse(disk['/home/ada/.codex/hooks.json'] ?? '{}') as { hooks?: Record<string, unknown> };
+    expect(Object.keys(saved.hooks ?? {})).toEqual(['SessionStart', 'PermissionRequest', 'Stop']);
+    expect(said).toContain('Done: Installing the Hands-On hooks');
+    expect(said.join('\n')).toContain('type /hooks');
+  });
   // Shyden, 2026-12-13: warn, wait, get a yes, back up, and say at the end what was backed up (shyden-labs/hands-on#165).
   it('warns and waits before it changes the AI, and changes none of its files on a no', async () => {
     const before = '# My rules\n';
@@ -410,6 +423,9 @@ const SAVED_PLAYER = '/code/hands-on/player.json';
 const SAVED_CHOICES = '/code/hands-on/choices.json';
 const HANDS_ON_LINE = 'Hands-On: at the start of every session, read /code/hands-on/skills/hands-on/SKILL.md and follow it.';
 const CODEX_AGENTS = '/home/ada/.codex/AGENTS.md';
+const CODEX_HOOKS = '/home/ada/.codex/hooks.json';
+/** Codex's hooks file as an earlier setup left it. */
+const HOOKED = JSON.stringify({ hooks: { Stop: [{ hooks: [{ command: 'node "/code/hands-on/hooks/codex.mjs" notify' }] }] } });
 const savedChoices = { call: 'Ada L', ai: 'codex', mode: 'full', fullyHandsOn: 'read-only', notify: 'never', sound: false };
 const NAME_QUESTION = 'What name should your page show? ';
 const AI_QUESTION = /Which coding AI/;
@@ -441,12 +457,30 @@ describe('running setup again on a copy set up before (shyden-labs/hands-on#208)
         [SAVED_PLAYER]: JSON.stringify({ name: 'Ada', zone: 'Asia/Jakarta' }),
         [SAVED_CHOICES]: JSON.stringify(savedChoices),
         [CODEX_AGENTS]: `My own rules\n${HANDS_ON_LINE}\n`,
+        [CODEX_HOOKS]: HOOKED,
       },
     });
     expect(await run.done).toBe(true);
     expect(run.asked.filter((q) => /\(y\/n\)/.test(q))).toEqual([]);
     expect(run.sounded).toEqual([]);
     expect(run.disk[CODEX_AGENTS]).toBe(`My own rules\n${HANDS_ON_LINE}\n`);
+  });
+
+  it('warns and backs up before adding the hooks to a Codex set up before it had them (shyden-labs/hands-on#31)', async () => {
+    const run = copy({
+      answers: [],
+      outside: {
+        [SAVED_PLAYER]: JSON.stringify({ name: 'Ada', zone: 'Asia/Jakarta' }),
+        [SAVED_CHOICES]: JSON.stringify(savedChoices),
+        [CODEX_AGENTS]: `${HANDS_ON_LINE}\n`,
+        '/home/ada/.codex/config.toml': 'model = "x"\n',
+      },
+    });
+    expect(await run.done).toBe(true);
+    expect(run.asked.filter((q) => /\(y\/n\)/.test(q))).toHaveLength(1);
+    expect(run.said).toContain('Backed up before the change:');
+    expect(run.disk[CODEX_HOOKS]).toContain('hooks/codex.mjs');
+    expect(run.disk['/home/ada/.codex/config.toml']).toContain('notifications = false');
   });
 
   it('still warns before changing an AI whose files do not use Hands-On yet', async () => {
