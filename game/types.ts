@@ -1,3 +1,6 @@
+/** How hands-on a session is: the AI does it all, the player writes the key pieces, or the player does everything. */
+export type Mode = 'auto' | 'partial' | 'full';
+
 /** One result in the log. `at` is the player's local time, YYYY-MM-DDTHH:MM. */
 export interface Entry {
   at: string;
@@ -14,6 +17,8 @@ export interface Entry {
   alternative?: 'mine' | 'claude';
   /** A retry after the answer was shown. */
   given?: boolean;
+  /** The hands-on mode of the session that recorded it; none on results from before modes were kept (shyden-labs/hands-on#41). */
+  mode?: Mode;
   /** A piece from the first rules, when one right answer was enough to move up. */
   up?: boolean;
 }
@@ -71,6 +76,9 @@ export interface Tally {
   topCombos: number;
   /** Days with more right answers than any day before them (shyden-labs/hands-on#41). */
   bests: number;
+  /** Days with something right in a partially, and in a fully, hands-on session (shyden-labs/hands-on#41). */
+  partialDays: number;
+  fullDays: number;
   /** The most projects with a right answer in one day, and in one week from Monday to Sunday (shyden-labs/hands-on#40). */
   projDay: number;
   projWeek: number;

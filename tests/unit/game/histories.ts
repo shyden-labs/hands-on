@@ -114,6 +114,13 @@ function playStyle(): Entry[] {
   return log;
 }
 
+/** 500 days, each played once in each hands-on mode (shyden-labs/hands-on#41). */
+function modes(): Entry[] {
+  const log: Entry[] = [];
+  for (let d = 0; d < 500; d++) for (const mode of ['partial', 'full'] as const) log.push(code({ at: `${date(d)}T10:00`, mode }));
+  return log;
+}
+
 type Share = (medal: Medal) => boolean;
 const tallies =
   (...names: (keyof Tally)[]): Share =>
@@ -198,6 +205,7 @@ export const HISTORIES: Record<string, { build: () => Entry[]; share: Share }> =
     build: volume,
     share: either(tallies('wins', 'blanks', 'keptClaude', 'language', 'lines', 'topic'), ids('hidden-23', 'hidden-24', 'mastery-reclaim')),
   },
+  modes: { build: modes, share: tallies('partialDays', 'fullDays') },
   playStyle: {
     build: playStyle,
     share: tallies('topCombos', 'bests', 'projDay', 'projWeek', 'multiDays', 'switches'),

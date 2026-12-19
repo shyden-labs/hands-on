@@ -176,6 +176,8 @@ export function progress(log: Entry[], held: Held = {}) {
     keptMine: 0,
     keptClaude: 0,
     topCombos: 0,
+    partialDays: 0,
+    fullDays: 0,
     bests: 0,
     projDay: 0,
     projWeek: 0,
@@ -266,6 +268,8 @@ export function progress(log: Entry[], held: Held = {}) {
   let lastAlt = '';
   let first = '';
   let entryDay = '';
+  let partialDay = '';
+  let fullDay = '';
   let moved = new Set<number>();
   // Today's earliest and latest hour with a right answer, kept as they come rather than found again for every answer.
   let earliestToday = Infinity;
@@ -560,6 +564,18 @@ export function progress(log: Entry[], held: Held = {}) {
     return e.ok ? Math.round(base * level * (1 + bonus / 100)) : 0;
   };
 
+  /** Counts a day once for each hands-on mode something was right in. The log is in order, so the last day is enough. */
+  const countMode = ({ mode }: Entry, day: string) => {
+    if (mode === 'partial' && partialDay !== day) {
+      partialDay = day;
+      m.partialDays++;
+    }
+    if (mode === 'full' && fullDay !== day) {
+      fullDay = day;
+      m.fullDays++;
+    }
+  };
+
   /** Notes the hidden medals these facts find. */
   const find = (facts: Facts) => {
     const before = m.found.size;
@@ -675,6 +691,7 @@ export function progress(log: Entry[], held: Held = {}) {
     const streakDay = coded && e.ok && win(e, day, facts);
     if (coded && !e.ok) miss(day);
     if (e.kind === 'action' && e.ok) m.actions++;
+    if (e.ok) countMode(e, day);
     if (coded && level !== before) moved.add(Math.sign(level - before));
     facts['to'] = level;
     facts['best'] = m.bestLevel;
