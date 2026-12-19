@@ -20,3 +20,8 @@ blob-report/
 
 # cf build output and local state (shyden-labs/hands-on#240)
 .cloudflare/
+
+# A working session's own notes, backups and one-off checks, kept on the laptop (shyden-labs/hands-on#291)
+.superpowers/
+/backups/
+/checks/

@@ -1,9 +1,19 @@
 import { Renewal, type RenewalState, type Renewals } from '../workers/sign-in/renewal.ts';
 import type { Env } from '../workers/sign-in/sign-in.ts';
 
+interface Made {
+  object: Renewal;
+  storage: RenewalState['storage'];
+  kept: Map<string, unknown>;
+  alarm: number | null;
+  asked: string[];
+  /** Cloudflare may drop an idle object from memory; its storage stays. */
+  restart: () => void;
+}
+
 /** Durable Objects, stood in: one object per name, each with its own storage and alarm. */
 export function durableObjects(env: () => Env, ask: typeof fetch) {
-  const objects = new Map<string, { object: Renewal; kept: Map<string, unknown>; alarm: number | null; asked: string[] }>();
+  const objects = new Map<string, Made>();
   const named = (name: string) => {
     const there = objects.get(name);
     if (there) return there;
@@ -23,7 +33,17 @@ export function durableObjects(env: () => Env, ask: typeof fetch) {
         return Promise.resolve();
       },
     };
-    const made = { object: new Renewal({ storage }, env(), ask), kept, alarm: null as number | null, asked: [] as string[] };
+    const fresh = () => new Renewal({ storage }, env(), ask);
+    const made: Made = {
+      object: fresh(),
+      storage,
+      kept,
+      alarm: null,
+      asked: [],
+      restart: () => {
+        made.object = fresh();
+      },
+    };
     objects.set(name, made);
     return made;
   };
