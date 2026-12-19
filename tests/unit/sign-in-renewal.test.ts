@@ -18,9 +18,10 @@ const COOKIE_KEY = Buffer.alloc(32, 5).toString('base64');
 const APP_KEY = generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ type: 'pkcs8', format: 'pem' });
 
 /** GitHub, stood in: each refresh token works once, as the real one's do. */
-function gitHub(over: { swap?: () => Promise<Response> | Response | undefined } = {}) {
+function gitHub(over: { swap?: () => Promise<Response | undefined> | Response | undefined } = {}) {
   const spent = new Set<string>();
   let swaps = 0;
+  const revoked: string[] = [];
   const ask = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const request = new Request(input, init);
     const { pathname } = new URL(request.url);
@@ -34,31 +35,41 @@ function gitHub(over: { swap?: () => Promise<Response> | Response | undefined } 
       const more = { expires_in: 28_800, refresh_token_expires_in: 15_897_600 };
       return Response.json({ access_token: `ghu_new${swaps}`, refresh_token: `ghr_new${swaps}`, ...more });
     }
+    if (request.method === 'DELETE') {
+      revoked.push(((await request.json()) as { access_token: string }).access_token);
+      return new Response(null, { status: 204 });
+    }
     if (pathname.endsWith('/installation')) return Response.json({ id: 7 });
     if (pathname.endsWith('/access_tokens')) return Response.json({ token: 'ghs_app' }, { status: 201 });
     if (pathname.endsWith('/pages')) return Response.json({ html_url: `${PAGE}/` });
     if (pathname === '/user') return Response.json({ login: 'ShydenMcM', avatar_url: 'https://avatars.test/1' });
     return Response.json({ permissions: { admin: true } });
   };
-  return { ask, swaps: () => swaps };
+  return { ask, swaps: () => swaps, revoked };
 }
 
 function worker(over: Parameters<typeof gitHub>[0] & { object?: () => Promise<Response> } = {}) {
   const github = gitHub(over);
   const { objects, namespace } = durableObjects(() => env, github.ask);
-  const PAGES = { get: () => Promise.resolve(null), put: () => Promise.resolve(), delete: () => Promise.resolve() };
+  const forgotten: string[] = [];
+  const PAGES = {
+    get: () => Promise.resolve(null),
+    put: () => Promise.resolve(),
+    delete: (key: string) => Promise.resolve(void forgotten.push(key)),
+  };
   const { object } = over;
   const RENEWALS = object ? { ...namespace, get: () => ({ fetch: object }) } : namespace;
   const env: Env = { CLIENT_ID: 'Iv1.app', CLIENT_SECRET: 's', APP_ID: '42', APP_KEY, COOKIE_KEY, PAGES, RENEWALS };
   const later: Promise<unknown>[] = [];
-  const me = (cookie: string) =>
+  const call = (path: string, method: string) => (cookie: string) =>
     handle(
-      new Request(`https://sign-in.test/me?repo=${REPO}`, { headers: { origin: PAGE, 'x-hands-on': '1', cookie } }),
+      new Request(`https://sign-in.test${path}?repo=${REPO}`, { method, headers: { origin: PAGE, 'x-hands-on': '1', cookie } }),
       env,
       github.ask,
       (work) => void later.push(work),
     );
-  return { me, objects, later, swaps: github.swaps };
+  const [me, signOut] = [call('/me', 'GET'), call('/revoke', 'POST')];
+  return { me, signOut, objects, later, forgotten, swaps: github.swaps, revoked: github.revoked };
 }
 
 /** The cookie of an owner whose key has 30 seconds left, so the next call renews it. */
@@ -174,6 +185,69 @@ describe('a renewal whose answer is lost', () => {
     const answer = await me(await nearlyDone());
     expect(answer.status).toBe(401);
     expect(answer.headers.get('set-cookie')).toContain('Max-Age=0');
+  });
+
+  it('is revoked and forgotten when the owner signs out with the spent cookie', async () => {
+    const { me, signOut, objects, revoked, forgotten } = worker();
+    const cookie = await nearlyDone();
+    await me(cookie);
+    expect((await signOut(cookie)).status).toBe(204);
+    expect(revoked).toEqual(['ghu_old', 'ghu_new1']);
+    expect(forgotten, 'who each key belongs to is forgotten too').toHaveLength(2);
+    expect([...objects.values()][0]?.kept.size).toBe(0);
+    expect((await me(cookie)).status, 'the spent cookie is signed out').toBe(401);
+  });
+
+  it('is revoked when the owner signs out while it is under way', async () => {
+    let answer = () => {};
+    const held = new Promise<undefined>((resolve) => {
+      answer = () => {
+        resolve(undefined);
+      };
+    });
+    const { me, signOut, objects, swaps, revoked } = worker({ swap: () => held });
+    const cookie = await nearlyDone();
+    const renewing = me(cookie);
+    await vi.waitFor(() => {
+      expect(swaps()).toBe(1);
+    });
+    const leaving = signOut(cookie);
+    await vi.waitFor(() => {
+      expect([...objects.values()][0]?.asked, 'sign-out waits at the object').toEqual(['POST', 'DELETE']);
+    });
+    answer();
+    await Promise.all([renewing, leaving]);
+    expect(revoked).toContain('ghu_new1');
+  });
+
+  it('does not stop the owner signing out when it fails under way', async () => {
+    let fail = () => {};
+    const held = new Promise<undefined>((_, reject) => {
+      fail = () => {
+        reject(new TypeError('fetch failed'));
+      };
+    });
+    const { me, signOut, objects, swaps } = worker({ swap: () => held });
+    const cookie = await nearlyDone();
+    const renewing = me(cookie);
+    await vi.waitFor(() => {
+      expect(swaps()).toBe(1);
+    });
+    const leaving = signOut(cookie);
+    await vi.waitFor(() => {
+      expect([...objects.values()][0]?.asked, 'sign-out waits at the object').toEqual(['POST', 'DELETE']);
+    });
+    fail();
+    expect((await renewing).status).toBe(502);
+    expect((await leaving).status).toBe(204);
+  });
+
+  it('does not stop the owner signing out when the Durable Object cannot be reached', async () => {
+    const { signOut, revoked } = worker({ object: () => Promise.reject(new Error('overloaded')) });
+    const answer = await signOut(await nearlyDone());
+    expect(answer.status).toBe(204);
+    expect(answer.headers.get('set-cookie')).toContain('Max-Age=0');
+    expect(revoked).toEqual(['ghu_old']);
   });
 
   it('refuses a call whose cookie this Worker did not seal', async () => {

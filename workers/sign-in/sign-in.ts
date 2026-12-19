@@ -5,7 +5,7 @@
 // go back sealed in a locked cookie only this Worker can read (shyden-labs/hands-on#227, RFC 10017's Backend for Frontend).
 import { importPKCS8, SignJWT } from 'jose';
 import { clearCookie, hashOf, open, readCookie, setCookie, type Keys } from './cookie.ts';
-import { renewed, type Renewals } from './renewal.ts';
+import { renewed, takenBack, type Renewals } from './renewal.ts';
 import { complete, sealedFrom, swap, type Sealed, type Swapped } from './swap.ts';
 
 export { Renewal } from './renewal.ts';
@@ -218,14 +218,23 @@ const token = fromThePage(async (asked, origin, { code, verifier }) => {
   return Response.json({ error: 'not_owner' }, { status: 403, headers: cors(origin) });
 });
 
+/** GitHub revokes the key, and KV forgets whose it is: a cookie copied before signing out must not be shown as signed in
+ * from KV (shyden-labs/hands-on#227). */
+async function forget(asked: Asked, { access }: Keys): Promise<void> {
+  await asked.env.PAGES.delete(await accountEntry(asked.repo, access)).catch(() => undefined);
+  await revoke(asked, access).catch(() => undefined);
+}
+
 /** Signing out: GitHub forgets the cookie's key, and the cookie goes, whatever GitHub answers. */
 const signOut = fromThePage(async (asked, origin) => {
   const sealed = readCookie(asked.request, asked.repo);
   const keys = sealed ? await open(sealed, asked.repo, asked.env.COOKIE_KEY) : null;
-  if (keys) {
-    // A cookie copied before signing out must not be shown as signed in from KV (shyden-labs/hands-on#227).
-    await asked.env.PAGES.delete(await accountEntry(asked.repo, keys.access)).catch(() => undefined);
-    await revoke(asked, keys.access).catch(() => undefined);
+  if (sealed && keys) {
+    await forget(asked, keys);
+    // A renewal whose answer was lost is signed out too, not left good for this spent cookie (shyden-labs/hands-on#283).
+    const kept = await takenBack(asked.env.RENEWALS, { repo: asked.repo, sealed, refresh: keys.refresh }).catch(() => null);
+    const keptKeys = kept ? await open(kept.sealed, asked.repo, asked.env.COOKIE_KEY) : null;
+    if (keptKeys) await forget(asked, keptKeys);
   }
   return new Response(null, { status: 204, headers: { ...cors(origin), 'set-cookie': clearCookie(asked.repo) } });
 });

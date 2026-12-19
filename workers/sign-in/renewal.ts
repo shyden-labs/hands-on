@@ -35,10 +35,20 @@ interface Kept extends Sealed {
   until: number;
 }
 
+type Asking = Spent & { refresh: string };
 /** Asks the one object for this spent token: the same token always reaches the same object. */
-export async function renewed(renewals: Renewals, { repo, sealed, refresh }: Spent & { refresh: string }): Promise<Response> {
+async function objectFor(renewals: Renewals, method: 'POST' | 'DELETE', { repo, sealed, refresh }: Asking): Promise<Response> {
   const object = renewals.get(renewals.idFromName(await hashOf(refresh)));
-  return object.fetch('https://renewal/', { method: 'POST', body: JSON.stringify({ repo, sealed }) });
+  return object.fetch('https://renewal/', { method, body: JSON.stringify({ repo, sealed }) });
+}
+
+/** The renewed cookie for a spent one. */
+export const renewed = (renewals: Renewals, asking: Asking): Promise<Response> => objectFor(renewals, 'POST', asking);
+
+/** Signing out: the renewal kept for this cookie, if any, kept no longer, so its key can be revoked too. */
+export async function takenBack(renewals: Renewals, asking: Asking): Promise<Sealed | null> {
+  const answer = await objectFor(renewals, 'DELETE', asking);
+  return answer.ok ? ((await answer.json()) as Sealed) : null;
 }
 
 /** One spent refresh token's renewal: a Durable Object. It holds the new cookie only sealed, as the browser does. */
@@ -56,6 +66,7 @@ export class Renewal {
 
   /** The new cookie (200), refused by GitHub (401), or GitHub could not say (502). */
   async fetch(request: Request): Promise<Response> {
+    if (request.method === 'DELETE') return this.#takeBack();
     const spent = (await request.json()) as Spent;
     this.#underWay ??= this.#renew(spent).finally(() => {
       this.#underWay = null;
@@ -70,6 +81,14 @@ export class Renewal {
 
   alarm(): Promise<void> {
     return this.#storage.deleteAll();
+  }
+
+  /** What was kept (200), kept no longer, or nothing (404); a renewal under way is waited for, so it cannot be missed. */
+  async #takeBack(): Promise<Response> {
+    await this.#underWay;
+    const kept = (await this.#storage.get('kept')) as Kept | undefined;
+    await this.#storage.deleteAll();
+    return kept ? Response.json(kept) : new Response(null, { status: 404 });
   }
 
   async #renew({ repo, sealed }: Spent): Promise<Sealed | 'refused'> {

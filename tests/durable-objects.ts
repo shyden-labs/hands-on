@@ -3,7 +3,7 @@ import type { Env } from '../workers/sign-in/sign-in.ts';
 
 /** Durable Objects, stood in: one object per name, each with its own storage and alarm. */
 export function durableObjects(env: () => Env, ask: typeof fetch) {
-  const objects = new Map<string, { object: Renewal; kept: Map<string, unknown>; alarm: number | null }>();
+  const objects = new Map<string, { object: Renewal; kept: Map<string, unknown>; alarm: number | null; asked: string[] }>();
   const named = (name: string) => {
     const there = objects.get(name);
     if (there) return there;
@@ -23,7 +23,7 @@ export function durableObjects(env: () => Env, ask: typeof fetch) {
         return Promise.resolve();
       },
     };
-    const made = { object: new Renewal({ storage }, env(), ask), kept, alarm: null as number | null };
+    const made = { object: new Renewal({ storage }, env(), ask), kept, alarm: null as number | null, asked: [] as string[] };
     objects.set(name, made);
     return made;
   };
@@ -31,7 +31,13 @@ export function durableObjects(env: () => Env, ask: typeof fetch) {
     objects,
     namespace: {
       idFromName: (name: string) => name,
-      get: (id: unknown) => ({ fetch: (url: string, init: RequestInit) => named(String(id)).object.fetch(new Request(url, init)) }),
+      get: (id: unknown) => ({
+        fetch: (url: string, init: RequestInit) => {
+          const { object, asked } = named(String(id));
+          asked.push(init.method ?? 'GET');
+          return object.fetch(new Request(url, init));
+        },
+      }),
     },
   };
 }
