@@ -89,6 +89,7 @@ describe("turning off Codex's own alerts in config.toml", () => {
   it.each([
     ['a list over several lines', '[tui]\nnotifications = [\n  "agent-turn-complete",\n]\n'],
     ['another list over several lines, which can hide the setting', '[tui]\nx = [\n  [1],\n]\nnotifications = true\n'],
+    ['a value it does not know', '[tui]\nnotifications = "loud"\n'],
     ['text over several lines', '[tui]\nx = """\n[a]\n"""\nnotifications = true\n'],
     ['an inline table', 'tui = { notifications = true }\n'],
     ['a dotted setting', 'tui.notifications = true\n'],
@@ -111,7 +112,7 @@ describe('what the alert says', () => {
 describe('the desktop alert, which Codex has no way to show for a hook', () => {
   it('is a macOS notification, with its sound', () => {
     expect(desktopAlert({ show: true, sound: true }, 'Hi', 'darwin')).toEqual({
-      command: 'osascript',
+      command: '/usr/bin/osascript',
       args: ['-e', 'display notification "Hi" with title "Hands-On" sound name "Glass"'],
     });
   });
@@ -127,10 +128,14 @@ describe('the desktop alert, which Codex has no way to show for a hook', () => {
   });
   it('is a balloon on Windows, with the beep only when the sound is on', () => {
     const loud = desktopAlert({ show: true, sound: true }, 'Hi', 'win32');
-    expect(loud?.command).toBe('powershell');
     expect(loud?.args.at(-1)).toContain("ShowBalloonTip(5000, 'Hands-On', 'Hi'");
     expect(loud?.args.at(-1)).toContain('SystemSounds');
     expect(desktopAlert({ show: true, sound: false }, 'Hi', 'win32')?.args.at(-1)).not.toContain('SystemSounds');
+  });
+  it("runs Windows's own PowerShell by its full path, as a hook starts in a folder that may hold another one", () => {
+    const command = (env: Record<string, string>) => desktopAlert({ show: true, sound: true }, 'Hi', 'win32', env)?.command;
+    expect(command({ SystemRoot: String.raw`D:\Win` })).toBe(String.raw`D:\Win\System32\WindowsPowerShell\v1.0\powershell.exe`);
+    expect(command({})).toBe(String.raw`C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe`);
   });
   it('is nothing when the choices allow none', () => {
     expect(desktopAlert({ show: false, sound: false }, 'Hi', 'darwin')).toBeUndefined();

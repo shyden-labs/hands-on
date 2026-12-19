@@ -11,8 +11,8 @@ import { machine } from './machine.mjs';
 
 if (process.argv[2] === 'session-start') process.stdout.write(`${sessionStart(machine)}\n`);
 else if (process.argv[2] === 'notify') {
-  const alert = desktopAlert(alertFor(machine), codexMessage(readFileSync(0, 'utf8')), process.platform);
-  if (alert) execFileSync(alert.command, alert.args, { stdio: 'ignore' });
+  const alert = desktopAlert(alertFor(machine), codexMessage(readFileSync(0, 'utf8')), process.platform, process.env);
+  if (alert) execFileSync(alert.command, alert.args, { stdio: 'ignore', cwd: machine.root });
 } else {
   process.stderr.write(`Unknown hook: ${process.argv[2] ?? '(none)'}. Use session-start or notify.\n`);
   process.exitCode = 1;

@@ -6,18 +6,16 @@ import { delimiter, join } from 'node:path';
 import { expect, it } from 'vitest';
 
 /**
- * A copy holding the hook script and the player's choices, a home for the mode, and the system's two notifiers replaced
- * by one that writes down what it was asked to show: a test must not raise real alerts, and CI has no desktop.
+ * A copy holding the hook script and the player's choices, a home for the mode, and Linux's notifier replaced by
+ * one that writes down what it was asked to show, as CI has no desktop.
  */
 function player(choices: Record<string, unknown>) {
   const root = mkdtempSync(join(tmpdir(), 'codex-root-'));
   const home = mkdtempSync(join(tmpdir(), 'codex-home-'));
   const bin = mkdtempSync(join(tmpdir(), 'codex-bin-'));
   const shown = join(bin, 'shown');
-  for (const name of ['osascript', 'notify-send']) {
-    writeFileSync(join(bin, name), `#!/bin/sh\nprintf '%s\\n' "$@" >> '${shown}'\n`);
-    chmodSync(join(bin, name), 0o755);
-  }
+  writeFileSync(join(bin, 'notify-send'), `#!/bin/sh\nprintf '%s\\n' "$@" >> '${shown}'\n`);
+  chmodSync(join(bin, 'notify-send'), 0o755);
   cpSync('hooks', join(root, 'hooks'), { recursive: true });
   cpSync('game', join(root, 'game'), { recursive: true });
   copyFileSync('package.json', join(root, 'package.json'));
