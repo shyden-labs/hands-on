@@ -27,6 +27,12 @@ function fromBase64url(text: string): Uint8Array<ArrayBuffer> {
   return bytesOf(binary);
 }
 
+/** A key's SHA-256, in hex: what storage is named by, so it never holds the key. */
+export async function hashOf(key: string): Promise<string> {
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(key)));
+  return Array.from(hash, (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
 /** The Worker secret COOKIE_KEY: 32 random bytes, base64. */
 const keyFrom = (secret: string) => crypto.subtle.importKey('raw', bytesOf(atob(secret)), 'AES-GCM', false, ['encrypt', 'decrypt']);
 

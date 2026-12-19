@@ -1,22 +1,28 @@
 // The sign-in Worker (shyden-labs/hands-on#185; spec docs/superpowers/specs/2026-12-13-sign-in-with-github-design.md).
 // One shared Hands-On GitHub App signs a copy's owner in on the copy's own page: this Worker holds the app's secret,
 // swaps GitHub's code (with the page's PKCE verifier) for a user token, and sends a browser back only to the address
-// GitHub gives for that copy's Pages site. It keeps nothing: no storage, and no code or token is logged. The owner's keys
+// GitHub gives for that copy's Pages site. No code or token is logged, and none is stored unsealed. The owner's keys
 // go back sealed in a locked cookie only this Worker can read (shyden-labs/hands-on#227, RFC 10017's Backend for Frontend).
 import { importPKCS8, SignJWT } from 'jose';
-import { clearCookie, open, readCookie, seal, setCookie, type Keys } from './cookie.ts';
+import { clearCookie, hashOf, open, readCookie, setCookie, type Keys } from './cookie.ts';
+import { renewed, takenBack, type Renewals } from './renewal.ts';
+import { complete, sealedFrom, swap, type Sealed, type Swapped } from './swap.ts';
+
+export { Renewal } from './renewal.ts';
 
 export interface Env {
   /** The GitHub App's client id and id: public, in cloudflare.config.ts. */
   CLIENT_ID: string;
   APP_ID: string;
-  /** The app's client secret and its private key (PKCS#8 PEM): Wrangler secrets, typed by Shyden. */
+  /** The app's client secret and its private key (PKCS#8 PEM): secrets set with cf, typed by Shyden. */
   CLIENT_SECRET: string;
   APP_KEY: string;
-  /** 32 random bytes, base64, that seal the owner's keys in their cookie: a Wrangler secret. */
+  /** 32 random bytes, base64, that seal the owner's keys in their cookie: a secret set with cf. */
   COOKIE_KEY: string;
   /** Workers KV, shared by every instance: each copy's page address, kept a day (shyden-labs/hands-on#230). */
   PAGES: PageStore;
+  /** One Durable Object per spent refresh token: it renews a key once and keeps the answer for a moment (shyden-labs/hands-on#283). */
+  RENEWALS: Renewals;
 }
 
 /** The part of a Workers KV namespace this Worker uses. */
@@ -191,46 +197,6 @@ const fromThePage =
     return then(asked, origin, (await asked.request.json().catch(() => ({}))) as Record<string, unknown>);
   };
 
-/** What GitHub answers a swap of a code, or of a refresh token, for the owner's keys. */
-interface Swapped {
-  access_token?: string;
-  error?: string;
-  refresh_token?: string;
-  expires_in?: number;
-  refresh_token_expires_in?: number;
-}
-
-/** Keys that expire and renew: both apps turn expiry on (docs/sign-in-app.md), so anything less is refused. */
-type Complete = Required<Omit<Swapped, 'error'>>;
-const complete = (swapped: Swapped): swapped is Complete =>
-  typeof swapped.access_token === 'string' &&
-  typeof swapped.refresh_token === 'string' &&
-  typeof swapped.expires_in === 'number' &&
-  typeof swapped.refresh_token_expires_in === 'number';
-
-/** Asks GitHub for the owner's keys, adding the app's secret. Called on its own, never as asked.ask(): Cloudflare's
- * fetch refuses another `this` (shyden-labs/hands-on#185). */
-function swap({ env, ask }: Asked, grant: Record<string, string>): Promise<Response> {
-  return ask('https://github.com/login/oauth/access_token', {
-    method: 'POST',
-    headers: { accept: 'application/json', 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ client_id: env.CLIENT_ID, client_secret: env.CLIENT_SECRET, ...grant }),
-  });
-}
-
-/** The keys GitHub gave, sealed into the cookie that holds them until the refresh token runs out. */
-async function cookieFor(asked: Asked, swapped: Complete): Promise<{ keys: Keys; cookie: string }> {
-  const now = Date.now();
-  const keys: Keys = {
-    access: swapped.access_token,
-    accessExpires: now + swapped.expires_in * 1000,
-    refresh: swapped.refresh_token,
-    refreshExpires: now + swapped.refresh_token_expires_in * 1000,
-  };
-  const sealed = await seal(keys, asked.repo, asked.env.COOKIE_KEY);
-  return { keys, cookie: setCookie(asked.repo, sealed, swapped.refresh_token_expires_in) };
-}
-
 /** Swaps the code and verifier for a token, given only to a user who can write to the copy. */
 const token = fromThePage(async (asked, origin, { code, verifier }) => {
   if (typeof code !== 'string' || typeof verifier !== 'string')
@@ -245,21 +211,30 @@ const token = fromThePage(async (asked, origin, { code, verifier }) => {
   const copy = await github(asked, `/repos/${asked.repo}`, user);
   const { permissions } = (copy.ok ? await copy.json() : {}) as { permissions?: { admin?: boolean } };
   if (permissions?.admin) {
-    const { cookie } = await cookieFor(asked, swapped);
-    return Response.json({ signedIn: true }, { headers: { ...cors(origin), 'set-cookie': cookie } });
+    const { sealed, maxAge } = await sealedFrom(swapped, asked.repo, asked.env);
+    return Response.json({ signedIn: true }, { headers: { ...cors(origin), 'set-cookie': setCookie(asked.repo, sealed, maxAge) } });
   }
   await revoke(asked, user);
   return Response.json({ error: 'not_owner' }, { status: 403, headers: cors(origin) });
 });
 
+/** GitHub revokes the key, and KV forgets whose it is: a cookie copied before signing out must not be shown as signed in
+ * from KV (shyden-labs/hands-on#227). */
+async function forget(asked: Asked, { access }: Keys): Promise<void> {
+  await asked.env.PAGES.delete(await accountEntry(asked.repo, access)).catch(() => undefined);
+  await revoke(asked, access).catch(() => undefined);
+}
+
 /** Signing out: GitHub forgets the cookie's key, and the cookie goes, whatever GitHub answers. */
 const signOut = fromThePage(async (asked, origin) => {
   const sealed = readCookie(asked.request, asked.repo);
   const keys = sealed ? await open(sealed, asked.repo, asked.env.COOKIE_KEY) : null;
-  if (keys) {
-    // A cookie copied before signing out must not be shown as signed in from KV (shyden-labs/hands-on#227).
-    await asked.env.PAGES.delete(await accountEntry(asked.repo, keys.access)).catch(() => undefined);
-    await revoke(asked, keys.access).catch(() => undefined);
+  if (sealed && keys) {
+    await forget(asked, keys);
+    // A renewal whose answer was lost is signed out too, not left good for this spent cookie (shyden-labs/hands-on#283).
+    const kept = await takenBack(asked.env.RENEWALS, { repo: asked.repo, sealed, refresh: keys.refresh }).catch(() => null);
+    const keptKeys = kept ? await open(kept.sealed, asked.repo, asked.env.COOKIE_KEY) : null;
+    if (keptKeys) await forget(asked, keptKeys);
   }
   return new Response(null, { status: 204, headers: { ...cors(origin), 'set-cookie': clearCookie(asked.repo) } });
 });
@@ -281,14 +256,19 @@ const RENEW_BEFORE = 60_000;
 async function keysFor(asked: Asked): Promise<{ keys: Keys; cookie?: string } | 'signed_out'> {
   const sealed = readCookie(asked.request, asked.repo);
   const keys = sealed ? await open(sealed, asked.repo, asked.env.COOKIE_KEY) : null;
-  if (!keys) return 'signed_out';
+  if (!sealed || !keys) return 'signed_out';
   const now = Date.now();
   if (keys.accessExpires - now >= RENEW_BEFORE) return { keys };
   if (keys.refreshExpires <= now) return 'signed_out';
-  const answer = await reach(() => swap(asked, { grant_type: 'refresh_token', refresh_token: keys.refresh }));
+  // Finished even when the page that asked has gone, so its next load finds the renewal (shyden-labs/hands-on#283).
+  const renewing = renewed(asked.env.RENEWALS, { repo: asked.repo, sealed, refresh: keys.refresh });
+  asked.later(renewing.catch(() => undefined));
+  const answer = await reach(() => renewing);
+  if (answer.status === 401) return 'signed_out';
   if (!answer.ok) throw new Unreachable();
-  const swapped = (await answer.json().catch(() => ({}))) as Swapped;
-  return complete(swapped) ? cookieFor(asked, swapped) : 'signed_out';
+  const fresh = (await answer.json()) as Sealed;
+  const renewedKeys = await open(fresh.sealed, asked.repo, asked.env.COOKIE_KEY);
+  return renewedKeys ? { keys: renewedKeys, cookie: setCookie(asked.repo, fresh.sealed, fresh.maxAge) } : 'signed_out';
 }
 
 const failed = (origin: string, error: string, status: number, more: Record<string, string> = {}) =>
@@ -326,8 +306,7 @@ const KEEP_ACCOUNT_FOR = 28_800;
 
 /** Where KV keeps a key's answer on one copy: by a SHA-256 of the key, so KV never holds a key. */
 async function accountEntry(repo: string, key: string): Promise<string> {
-  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key)));
-  return `me:${repo}:${Array.from(hash, (byte) => byte.toString(16).padStart(2, '0')).join('')}`;
+  return `me:${repo}:${await hashOf(key)}`;
 }
 
 /** The answer KV keeps for a key, or null when it has none, holds something else, or cannot be read. */
@@ -464,6 +443,10 @@ function timing() {
         time('github', new URL(new Request(input).url).pathname.replace(/\/\d+(?=\/|$)/g, '/:id'), () => ask(input, init)),
     env: (env: Env): Env => ({
       ...env,
+      RENEWALS: {
+        idFromName: (name) => env.RENEWALS.idFromName(name),
+        get: (id) => ({ fetch: (url, init) => time('renewal', 'key', () => env.RENEWALS.get(id).fetch(url, init)) }),
+      },
       PAGES: {
         get: (key) => time('kv', 'get', () => env.PAGES.get(key)),
         put: (key, value, options) => env.PAGES.put(key, value, options),

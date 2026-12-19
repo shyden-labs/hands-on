@@ -8,7 +8,8 @@ import { readFileSync } from 'node:fs';
 import type { Server } from 'node:https';
 import { fileURLToPath } from 'node:url';
 import type { Page, Route } from '@playwright/test';
-import { handle, type Env } from '../../workers/sign-in/sign-in.ts';
+import { handle } from '../../workers/sign-in/sign-in.ts';
+import { withRenewals } from '../durable-objects.ts';
 import { contrast, expect, nextControl, test } from './player.ts';
 import { realWorker } from './real-worker.ts';
 
@@ -184,14 +185,9 @@ async function standIn(player: Page, over: Partial<GitHub> = {}): Promise<GitHub
       return Promise.resolve();
     },
   };
-  const env: Env = {
-    CLIENT_ID,
-    CLIENT_SECRET: 'secret',
-    APP_ID: '1',
-    APP_KEY,
-    COOKIE_KEY: Buffer.alloc(32, 3).toString('base64'),
-    PAGES: pageStore,
-  };
+  const COOKIE_KEY = Buffer.alloc(32, 3).toString('base64');
+  const settings = { CLIENT_ID, CLIENT_SECRET: 'secret', APP_ID: '1', APP_KEY, COOKIE_KEY, PAGES: pageStore };
+  const env = withRenewals(settings, forWorker(github));
   const { url, server } = await realWorker((asked) => {
     const { pathname, searchParams } = new URL(asked.url);
     const checked = searchParams.get('check') === '1' ? ', checked' : '';
@@ -643,6 +639,32 @@ test('a key near its end is renewed once, and both tabs stay signed in', async (
   expect(github.reused, 'no refresh token was spent twice').toBe(0);
   expect(github.pageCalls).toBe(0);
   await other.close();
+});
+
+// Each refresh token works once, so a reload that cuts off the answer carrying a renewed key leaves the browser with a
+// spent one; the Worker gives that renewal again for 30 seconds (shyden-labs/hands-on#283).
+test('a page load cut off while the key is renewed leaves the owner signed in', async ({ player }) => {
+  // Every key lasts 30 s, under the Worker's 60 s margin, so every call renews it first.
+  const github = await standIn(player, { expiresIn: 30 });
+  const settled = player.waitForResponse((answer) => answer.url().endsWith('name=seen.json'));
+  await goSignIn(player);
+  await settled;
+  const [asks, renewed] = [github.whoAsks, github.renewed];
+  let answer = () => {};
+  github.whoHeld = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  await player.reload();
+  await expect.poll(() => github.whoAsks, 'the key is renewed and the answer is on hold').toBe(asks + 1);
+  expect(github.renewed).toBeGreaterThan(renewed);
+  github.whoHeld = null;
+  const next = player.waitForResponse((reply) => new URL(reply.url()).pathname === '/me' && reply.request().method() === 'GET');
+  await player.reload();
+  answer();
+  expect((await next).status(), 'the next load is still signed in').toBe(200);
+  await expect(change(player)).toBeVisible();
+  await expect(signOut(player)).toBeVisible();
+  expect(github.reused, 'no refresh token was spent twice').toBe(0);
 });
 
 // GitHub not reached is not GitHub saying no: the sign-in is kept, though no controls show until it is checked.
