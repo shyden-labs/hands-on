@@ -5,7 +5,8 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import process from 'node:process';
-import { codexMessage, desktopAlert } from '../game/codex.ts';
+import { codexMessage } from '../game/codex.ts';
+import { desktopAlert } from '../game/desktop-alert.ts';
 import { alertFor, sessionStart } from '../game/hooks.ts';
 import { machine } from './machine.mjs';
 

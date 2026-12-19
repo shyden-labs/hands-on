@@ -311,6 +311,14 @@ describe('setting up a copy', () => {
     expect(said).toContain('Done: Installing the Hands-On hooks');
     expect(said.join('\n')).toContain('type /hooks');
   });
+  it('installs the Hands-On hooks into Cursor for every project, and says which alerts to turn off (shyden-labs/hands-on#32)', async () => {
+    const { disk, said, done } = copy({ answers: ['Ada', '3'] });
+    expect(await done).toBe(true);
+    const saved = JSON.parse(disk['/home/ada/.cursor/hooks.json'] ?? '{}') as { hooks?: Record<string, unknown> };
+    expect(Object.keys(saved.hooks ?? {})).toEqual(['sessionStart', 'stop']);
+    expect(said).toContain('Done: Installing the Hands-On hooks');
+    expect(said.join('\n')).toContain("Turn off Cursor's own notifications");
+  });
   // Shyden, 2026-12-13: warn, wait, get a yes, back up, and say at the end what was backed up (shyden-labs/hands-on#165).
   it('warns and waits before it changes the AI, and changes none of its files on a no', async () => {
     const before = '# My rules\n';
