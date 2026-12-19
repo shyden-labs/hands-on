@@ -1,6 +1,7 @@
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
 import { LANGUAGES } from '../../../game/list.ts';
 import { SIGN_IN } from '../../../game/sign-in.ts';
@@ -10,7 +11,7 @@ import { code, times } from './answers.ts';
 
 const NOW = new Date(2026, 11, 14, 10, 30);
 const PAGE =
-  '<title>__NAME__</title><h1>__NAME__</h1>__ABOUT__<main>__PHOTO__</main><script type="application/json">__DATA__</script><script>/* __STREAK__ */</script><pre>__SKILL__</pre>';
+  '<title>__NAME__</title><h1>__NAME__</h1>__ABOUT__<main>__PHOTO__</main><script type="application/json">__DATA__</script><script>/* __STREAK__ */</script><pre>__SKILL__</pre><script>/* __EARLY__ */</script>';
 
 /** A player's folder: their results, and any other file they keep there. */
 function player(log: Entry[] | undefined, files: Record<string, string> = {}) {
@@ -66,6 +67,27 @@ describe('a page that can be edited', () => {
     expect(shown(p.read('index.html'))).toMatchObject({ signIn });
     for (const helper of ['startSignIn', 'finishSignIn', 'signOut', 'signedInAs', 'throughWorker', 'forgetOldKey'])
       expect(p.read('index.html')).toContain(`function ${helper}(`);
+  });
+  // Who is signed in is asked from the page's head, before anything else has arrived (shyden-labs/hands-on#230).
+  it('asks its own sign-in Worker about its own copy from the head, with the cookie and nothing kept', async () => {
+    const p = player([]);
+    const signIn = { worker: 'https://sign-in.test', clientId: 'Iv1.test' };
+    record({ root: p.root, args: [], now: NOW, logs: join(p.root, 'none'), search: () => '', repo: 'me/hands-on', signIn });
+    const head = /<script>(const askedEarly[\s\S]*?)<\/script>/.exec(p.read('index.html'))?.[1] ?? '';
+    const asked: [string, RequestInit][] = [];
+    const locked: string[] = [];
+    await runInNewContext(`${head}; askedEarly`, {
+      URL,
+      Headers,
+      location: { href: 'https://me.github.io/hands-on/' },
+      localStorage: { getItem: (name: string) => (name === 'hands-on-signed-in:me/hands-on' ? '1' : null) },
+      navigator: { locks: { request: (name: string, run: () => unknown) => (locked.push(name), run()) } },
+      fetch: (url: string, init: RequestInit) => (asked.push([url, init]), Promise.resolve(new Response('{}'))),
+    });
+    expect(asked.map(([url]) => url)).toEqual(['https://sign-in.test/me?repo=me/hands-on']);
+    expect(asked[0]?.[1]).toMatchObject({ credentials: 'include', cache: 'no-store' });
+    expect(new Headers(asked[0]?.[1].headers).get('X-Hands-On')).toBe('1');
+    expect(locked, "waits its turn on the page's own lock").toEqual(['hands-on-worker:me/hands-on']);
   });
   it('signs in with the shared Hands-On app by default', () => {
     const p = player([]);

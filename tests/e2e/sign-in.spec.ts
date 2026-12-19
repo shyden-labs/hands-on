@@ -48,13 +48,15 @@ interface GitHub {
   /** How many renewals GitHub made, and how many came with a refresh token already used. */
   renewed: number;
   reused: number;
-  /** Each call the Worker was asked, as "METHOD /path", and whether /me came with the copy's cookie. */
+  /** Each call the Worker was asked, as "METHOD /path" ("GET /me, checked" when GitHub must be asked), and whether /me came with the copy's cookie. */
   workerSaw: string[];
   cookieOnMe: boolean;
   /** Calls the page made to api.github.com itself: there must be none, as the Worker makes them all. */
   pageCalls: number;
   /** While set, reading the owner's files waits for it: the page must not wait for them to show who is signed in. */
   filesHeld: Promise<void> | null;
+  /** While set, GitHub's answer to who is signed in waits for it: a reload shows the kept sign-in first (shyden-labs/hands-on#230). */
+  whoHeld: Promise<void> | null;
 }
 
 /** A key and a one-use refresh token, as GitHub gives them (GitHub: "Generating a user access token for a GitHub App"). */
@@ -103,7 +105,10 @@ const forWorker = (github: GitHub) => async (input: RequestInfo | URL, init?: Re
   }
   // The rest are the owner's own calls, which the Worker makes with the owner's key.
   if (!github.reachable) throw new TypeError('fetch failed');
-  if (request.method === 'GET' && pathname === '/user') github.whoAsks++;
+  if (request.method === 'GET' && pathname === '/user') {
+    github.whoAsks++;
+    await github.whoHeld;
+  }
   if (!github.accepts) return json({ message: 'Bad credentials' }, 401);
   if (pathname === '/user') return json({ login: github.login, avatar_url: 'https://avatars.test/u/1' });
   // The Worker gives the sign-in only to the copy's owner, asked again on every load.
@@ -163,13 +168,35 @@ async function standIn(player: Page, over: Partial<GitHub> = {}): Promise<GitHub
     cookieOnMe: false,
     pageCalls: 0,
     filesHeld: null,
+    whoHeld: null,
     ...over,
   };
-  const env: Env = { CLIENT_ID, CLIENT_SECRET: 'secret', APP_ID: '1', APP_KEY, COOKIE_KEY: Buffer.alloc(32, 3).toString('base64') };
+  // The Worker's KV store, stood in: one per test, so no copy's page address leaks between tests (shyden-labs/hands-on#230).
+  const stored = new Map<string, string>();
+  const pageStore = {
+    get: (key: string) => Promise.resolve(stored.get(key) ?? null),
+    put: (key: string, value: string) => {
+      stored.set(key, value);
+      return Promise.resolve();
+    },
+    delete: (key: string) => {
+      stored.delete(key);
+      return Promise.resolve();
+    },
+  };
+  const env: Env = {
+    CLIENT_ID,
+    CLIENT_SECRET: 'secret',
+    APP_ID: '1',
+    APP_KEY,
+    COOKIE_KEY: Buffer.alloc(32, 3).toString('base64'),
+    PAGES: pageStore,
+  };
   const { url, server } = await realWorker((asked) => {
-    const { pathname } = new URL(asked.url);
+    const { pathname, searchParams } = new URL(asked.url);
+    const checked = searchParams.get('check') === '1' ? ', checked' : '';
     // A browser asks first whether it may call (a CORS preflight); only the calls themselves are counted.
-    if (asked.method !== 'OPTIONS') github.workerSaw.push(`${asked.method} ${pathname}`);
+    if (asked.method !== 'OPTIONS') github.workerSaw.push(`${asked.method} ${pathname}${checked}`);
     if (pathname === '/me' && /__Host-hands-on-/.test(asked.headers.get('cookie') ?? '')) github.cookieOnMe = true;
     return handle(asked, env, forWorker(github));
   });
@@ -441,18 +468,26 @@ test('a reload asks GitHub again: still signed in while GitHub takes the token, 
   await expect(signOut(player)).toBeVisible();
   // Requests the test answers itself are not in the page's performance timeline, so GitHub's stand-in counts them.
   const before = github.whoAsks;
+  // Each reload shows the kept sign-in, then checks it with GitHub.
+  const check = () => player.waitForResponse((answer) => answer.url().endsWith('&check=1'));
 
+  const first = check();
   await player.reload();
   await expect.poll(() => github.whoAsks, 'the reload asked GitHub who is signed in').toBeGreaterThan(before);
   await expect(signOut(player)).toBeVisible();
   await expect(change(player)).toBeVisible();
+  // Read before the next reload, so the next wait cannot meet this load's answer.
+  await first;
 
   // Who is signed in shows once /me answers, before the picture, badge and last look have loaded: waiting for them
   // made a signed-in load take 10 s on DEV (shyden-labs/hands-on#230, moved to shyden-labs/hands-on#227).
   let release = () => {};
   github.filesHeld = new Promise((done) => (release = done));
+  // This load's own check with GitHub is answered before GitHub starts saying no, so the no meets the next load.
+  const checked = check();
   await player.reload();
   await expect(signOut(player), 'signed in shows while the files still load').toBeVisible();
+  await checked;
   await expect(player.locator('#whoName')).toHaveText('shyden-labs');
   await expect(signIn(player)).toBeHidden();
   // Every file of this load is read before GitHub starts saying no, so the no meets the next load. Waited for from here,
@@ -469,6 +504,45 @@ test('a reload asks GitHub again: still signed in while GitHub takes the token, 
   await expect(change(player)).toBeHidden();
   await expect(wearButtons(player)).toHaveCount(0);
   await expect(player.locator('#whoIs'), 'no "Signed in as" once GitHub says no').toBeHidden();
+  await expect(player.locator('#signSaid')).toHaveText('Your GitHub sign-in has ended. Sign in again to make changes.');
+});
+
+// A reload shows the kept sign-in at once, then asks GitHub, and signs out the moment GitHub says no: fast, and a
+// refresh still means refresh (Shyden, 2026-12-17, stale-while-revalidate, RFC 5861; shyden-labs/hands-on#230).
+test('a reload shows the kept sign-in before GitHub answers, then signs out at once when GitHub says no', async ({ player }) => {
+  const github = await standIn(player);
+  await signIn(player).click();
+  await expect(signOut(player)).toBeVisible();
+
+  let release = () => {};
+  github.whoHeld = new Promise((done) => (release = done));
+  const before = github.whoAsks;
+  // The fonts' stylesheet is held back, as on a slow connection, and the page's own scripts wait for it. Who is signed in
+  // is asked all the same: "within a second" is timed from when the page starts loading (Shyden, 2026-12-17, web.dev's
+  // RAIL; shyden-labs/hands-on#230).
+  let sendFonts = () => {};
+  const fontsHeld = new Promise<void>((done) => (sendFonts = done));
+  await player.route('https://fonts.googleapis.com/**', async (route) => {
+    await fontsHeld;
+    await route.fulfill({ contentType: 'text/css', body: '' });
+  });
+  // The check with GitHub that follows is not counted: WebKit runs the page's module script without waiting for the
+  // stylesheet, so it has already sent it by now.
+  const asksNow = () => github.workerSaw.filter((seen) => seen === 'GET /me').length;
+  const asksBefore = asksNow();
+  await player.reload({ waitUntil: 'commit' });
+  await expect.poll(asksNow, 'who is signed in is asked while the page is still arriving').toBe(asksBefore + 1);
+  sendFonts();
+  await expect(signOut(player), 'signed in shows while GitHub has not answered').toBeVisible();
+  await expect(player.locator('#whoName')).toHaveText('shyden-labs');
+  await expect.poll(() => github.whoAsks, 'the reload still asked GitHub who is signed in').toBeGreaterThan(before);
+
+  github.accepts = false;
+  release();
+  github.whoHeld = null;
+  await expect(signIn(player), 'GitHub said no: signed out without another reload').toBeVisible();
+  await expect(change(player)).toBeHidden();
+  await expect(wearButtons(player)).toHaveCount(0);
   await expect(player.locator('#signSaid')).toHaveText('Your GitHub sign-in has ended. Sign in again to make changes.');
 });
 
@@ -584,7 +658,7 @@ test('a page with no repository works in a sandboxed frame, offering no sign-in'
   // Any uncaught error in the frame is written on its page, where the test reads it.
   const record = `<script>addEventListener('error', (e) => (document.documentElement.dataset.errors = (document.documentElement.dataset.errors ?? '') + e.message + ' | '));</script>`;
   const built = readFileSync(fileURLToPath(player.url()), 'utf8')
-    .replace('"repo":"shyden-labs/hands-on"', '"repo":""')
+    .replaceAll('"repo":"shyden-labs/hands-on"', '"repo":""')
     .replace('<head>', `<head>${record}`);
   expect(built, 'the page was built with its repository').toContain('"repo":""');
   await player.route(`${PAGES}**`, (route) =>

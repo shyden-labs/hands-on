@@ -10,7 +10,26 @@ import worker, { forgetPages, handle, type Env } from '../../workers/sign-in/sig
 
 const KEY = generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ type: 'pkcs8', format: 'pem' });
 const COOKIE_KEY = Buffer.alloc(32, 5).toString('base64');
-const ENV: Env = { CLIENT_ID: 'Iv1.app', CLIENT_SECRET: 'the-secret', APP_ID: '42', APP_KEY: KEY, COOKIE_KEY };
+/** Workers KV, stood in: what it holds, each entry gone once its expirationTtl has passed, and every write with its options. */
+const stored = new Map<string, string>();
+const expires = new Map<string, number>();
+const puts: { key: string; value: string; options: unknown }[] = [];
+const deletes: string[] = [];
+const PAGES = {
+  get: (key: string) => Promise.resolve((expires.get(key) ?? Infinity) > Date.now() ? (stored.get(key) ?? null) : null),
+  put: (key: string, value: string, options: { expirationTtl: number }) => {
+    puts.push({ key, value, options });
+    stored.set(key, value);
+    expires.set(key, Date.now() + options.expirationTtl * 1000);
+    return Promise.resolve();
+  },
+  delete: (key: string) => {
+    deletes.push(key);
+    stored.delete(key);
+    return Promise.resolve();
+  },
+};
+const ENV: Env = { CLIENT_ID: 'Iv1.app', CLIENT_SECRET: 'the-secret', APP_ID: '42', APP_KEY: KEY, COOKIE_KEY, PAGES };
 const PAGE = 'https://progress.shyden.co.uk';
 const REPO = 'shyden-labs/hands-on';
 
@@ -69,9 +88,13 @@ async function cookieIn(answer: Response): Promise<Keys | null> {
 }
 const callback = (state: string) => at(`/callback?code=c1&state=${encodeURIComponent(state)}`);
 
-// Each test starts with no page address kept (shyden-labs/hands-on#230).
+// Each test starts with no page address kept, in memory or in KV (shyden-labs/hands-on#230).
 beforeEach(() => {
   forgetPages();
+  stored.clear();
+  expires.clear();
+  puts.length = 0;
+  deletes.length = 0;
 });
 
 describe('/callback', () => {
@@ -347,7 +370,7 @@ describe('/me', () => {
     });
     const answer = await handle(call('GET', `/me?repo=${REPO}`, await signedIn()), ENV, ask);
     expect(answer.status).toBe(200);
-    expect(await answer.json()).toEqual({ login: 'ShydenMcM', avatar_url: 'https://avatars.test/u/1', admin: true });
+    expect(await answer.json()).toEqual({ login: 'ShydenMcM', avatar_url: 'https://avatars.test/u/1', admin: true, kept: false });
     expect(answer.headers.get('access-control-allow-credentials')).toBe('true');
     for (const url of ['https://api.github.com/user', `https://api.github.com/repos/${REPO}`])
       expect(seen.find((s) => s.url === url)?.headers.get('authorization')).toBe('Bearer ghu_user');
@@ -619,7 +642,24 @@ describe('preflight and the rest', () => {
   });
 
   it('answers as a Worker, through its default export', async () => {
-    expect((await worker.fetch(at('/'), ENV)).status).toBe(404);
+    const waitUntil = vi.fn();
+    expect((await worker.fetch(at('/'), ENV, { waitUntil })).status).toBe(404);
+  });
+
+  // The check after a KV answer must outlive the answer, which only Cloudflare's waitUntil allows (shyden-labs/hands-on#230).
+  it("hands the check after a KV answer to Cloudflare's waitUntil", async () => {
+    stored.set(`page:${REPO}`, `${PAGE}/`);
+    const waitUntil = vi.fn();
+    const preflight = at(`/token?repo=${REPO}`, {
+      method: 'OPTIONS',
+      headers: { origin: PAGE, 'access-control-request-method': 'POST' },
+    });
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('fetch failed'));
+    expect((await worker.fetch(preflight, ENV, { waitUntil })).status).toBe(204);
+    expect(waitUntil).toHaveBeenCalledTimes(1);
+    await waitUntil.mock.calls[0]?.[0];
+    expect(deletes).toEqual([]);
+    vi.restoreAllMocks();
   });
 
   it('knows no other address', async () => {
@@ -655,16 +695,30 @@ describe('the page address, kept a while', () => {
     expect(asked(seen)).toBe(1);
   });
 
-  it('asks again once five minutes have passed, and not before', async () => {
+  it('waits on GitHub again only once a day has passed, the memory lasting five minutes and KV a day', async () => {
     vi.useFakeTimers({ now: new Date('2026-12-14T06:00:00Z'), toFake: ['Date'] });
     const { ask, seen } = gitHub();
-    await handle(preflight(), ENV, ask);
+    const reads = vi.spyOn(PAGES, 'get');
+    const later: Promise<unknown>[] = [];
+    const background = (work: Promise<unknown>) => void later.push(work);
+    await handle(preflight(), ENV, ask, background);
     vi.setSystemTime(new Date('2026-12-14T06:04:59Z'));
-    await handle(preflight(), ENV, ask);
+    await handle(preflight(), ENV, ask, background);
+    expect(reads).toHaveBeenCalledTimes(1);
     expect(asked(seen)).toBe(1);
+    // Past five minutes the address comes from KV, and GitHub is asked only after the answer, to check it.
     vi.setSystemTime(new Date('2026-12-14T06:05:01Z'));
-    expect((await handle(preflight(), ENV, ask)).status).toBe(204);
+    expect((await handle(preflight(), ENV, ask, background)).status).toBe(204);
+    expect(reads).toHaveBeenCalledTimes(2);
+    expect(later).toHaveLength(1);
+    await Promise.all(later.splice(0));
     expect(asked(seen)).toBe(2);
+    // Past a day KV has nothing, so the answer waits on GitHub.
+    vi.setSystemTime(new Date('2026-12-15T06:05:02Z'));
+    expect((await handle(preflight(), ENV, ask, background)).status).toBe(204);
+    expect(later).toHaveLength(0);
+    expect(asked(seen)).toBe(3);
+    reads.mockRestore();
   });
 
   it('never keeps a page GitHub would not give', async () => {
@@ -678,6 +732,311 @@ describe('the page address, kept a while', () => {
     const { ask } = gitHub();
     expect((await handle(preflight(), ENV, ask)).status).toBe(204);
     expect((await handle(preflight('someone/else'), ENV, ask)).status).toBe(403);
+  });
+});
+
+// A fresh Worker instance remembers nothing, so the first load after ~20 idle minutes still asked GitHub three times
+// first: Sign out showed after 4.5 s (measured 2026-12-16, shyden-labs/hands-on#230). Every instance shares Workers KV
+// (Shyden's choice, 2026-12-16), so the address GitHub gave is kept there for a day (his choice too: a page address
+// almost never changes, and five minutes was gone after any idle spell).
+describe('the page address, shared by every Worker instance', () => {
+  const preflight = (repo = REPO) =>
+    at(`/token?repo=${repo}`, { method: 'OPTIONS', headers: { origin: PAGE, 'access-control-request-method': 'POST' } });
+  const toGitHub = (seen: Seen[]) => seen.filter((s) => s.url.startsWith('https://api.github.com/')).length;
+
+  /** Work the Worker leaves running after it answers (Cloudflare's waitUntil), stood in. */
+  const later: Promise<unknown>[] = [];
+  const background = (work: Promise<unknown>) => void later.push(work);
+  const finished = async () => {
+    await Promise.all(later.splice(0));
+  };
+
+  it('answers from KV on a fresh instance after an idle spell, without waiting for GitHub', async () => {
+    stored.set(`page:${REPO}`, `${PAGE}/`);
+    const never = () => new Promise<Response>(() => undefined);
+    expect((await handle(preflight(), ENV, never, background)).status).toBe(204);
+    expect(later).toHaveLength(1);
+    later.length = 0;
+  });
+
+  // Stale-while-revalidate (RFC 5861): an address from KV is checked with GitHub after the answer, so a page that moved
+  // (its old custom domain perhaps taken by someone else) is trusted for one call at most, not for the rest of the day.
+  it('checks an address from KV with GitHub afterwards, writing nothing when it still holds', async () => {
+    stored.set(`page:${REPO}`, `${PAGE}/`);
+    const { ask, seen } = gitHub();
+    expect((await handle(preflight(), ENV, ask, background)).status).toBe(204);
+    await finished();
+    expect(toGitHub(seen)).toBe(3);
+    expect(puts).toEqual([]);
+    expect(deletes).toEqual([]);
+  });
+
+  it('forgets an address from KV that GitHub no longer gives, in KV and in memory', async () => {
+    stored.set(`page:${REPO}`, `${PAGE}/`);
+    const { ask } = gitHub({ [`GET https://api.github.com/repos/${REPO}/pages`]: () => new Response(null, { status: 404 }) });
+    await handle(preflight(), ENV, ask, background);
+    await finished();
+    expect(deletes).toEqual([`page:${REPO}`]);
+    expect((await handle(preflight(), ENV, ask, background)).status).toBe(403);
+  });
+
+  it('replaces an address from KV when GitHub gives another, in KV and in memory', async () => {
+    stored.set(`page:${REPO}`, 'https://old.example/');
+    const { ask } = gitHub();
+    const fromOld = at(`/token?repo=${REPO}`, {
+      method: 'OPTIONS',
+      headers: { origin: 'https://old.example', 'access-control-request-method': 'POST' },
+    });
+    expect((await handle(fromOld, ENV, ask, background)).status).toBe(204);
+    await finished();
+    expect(puts).toEqual([{ key: `page:${REPO}`, value: `${PAGE}/`, options: { expirationTtl: 86_400 } }]);
+    expect((await handle(fromOld, ENV, ask, background)).status).toBe(403);
+    expect((await handle(preflight(), ENV, ask, background)).status).toBe(204);
+  });
+
+  it('keeps the address from KV when GitHub cannot be reached for the check', async () => {
+    stored.set(`page:${REPO}`, `${PAGE}/`);
+    const down = () => Promise.reject(new TypeError('fetch failed'));
+    await handle(preflight(), ENV, down, background);
+    await finished();
+    expect(deletes).toEqual([]);
+    expect((await handle(preflight(), ENV, down, background)).status).toBe(204);
+  });
+
+  it('puts the address GitHub gave in KV for a day', async () => {
+    const { ask } = gitHub();
+    expect((await handle(preflight(), ENV, ask)).status).toBe(204);
+    expect(puts).toEqual([{ key: `page:${REPO}`, value: `${PAGE}/`, options: { expirationTtl: 86_400 } }]);
+  });
+
+  it('writes to KV only when KV did not have it', async () => {
+    stored.set(`page:${REPO}`, `${PAGE}/`);
+    const { ask } = gitHub();
+    await handle(preflight(), ENV, ask);
+    forgetPages();
+    await handle(preflight(), ENV, ask);
+    expect(puts).toEqual([]);
+  });
+
+  it('never puts a page GitHub would not give', async () => {
+    const { ask } = gitHub({ [`GET https://api.github.com/repos/${REPO}/pages`]: () => new Response(null, { status: 404 }) });
+    expect((await handle(preflight(), ENV, ask)).status).toBe(403);
+    expect(puts).toEqual([]);
+  });
+
+  it("keeps each copy's address apart in KV", async () => {
+    stored.set(`page:${REPO}`, `${PAGE}/`);
+    const { ask } = gitHub();
+    expect((await handle(preflight('someone/else'), ENV, ask)).status).toBe(403);
+  });
+
+  it('asks GitHub when KV cannot be read, and still answers', async () => {
+    const { ask, seen } = gitHub();
+    const broken = {
+      ...ENV,
+      PAGES: {
+        get: () => Promise.reject(new Error('KV down')),
+        put: () => Promise.reject(new Error('KV down')),
+        delete: () => Promise.reject(new Error('KV down')),
+      },
+    };
+    expect((await handle(preflight(), broken, ask)).status).toBe(204);
+    expect(toGitHub(seen)).toBe(3);
+  });
+
+  it('ignores anything in KV that is not a web address', async () => {
+    stored.set(`page:${REPO}`, 'not an address');
+    const { ask } = gitHub();
+    expect((await handle(preflight(), ENV, ask)).status).toBe(204);
+  });
+});
+
+// A load after an idle spell still took 3.4 s on /me with the page address in KV (measured 2026-12-16,
+// shyden-labs/hands-on#230): each answer says where its time went (W3C Server Timing), read in DevTools' Timing tab.
+// A reload shows the kept sign-in at once and the page then asks the Worker to check it with GitHub (Shyden, 2026-12-17:
+// stale-while-revalidate, RFC 5861, keeping "refresh means refresh"; shyden-labs/hands-on#230). After a night idle /me
+// took 1.3 s, nearly all GitHub (measured 2026-12-17).
+describe('the kept sign-in, then the check', () => {
+  const asOwner = { login: 'ShydenMcM', avatar_url: 'https://avatars.test/u/1' };
+  const ownerGitHub = (over: Record<string, () => Response> = {}) =>
+    gitHub({ 'GET https://api.github.com/user': () => Response.json(asOwner), ...over });
+  const keyHash = async (key = 'ghu_user') =>
+    Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key))).toString('hex');
+  const entry = async (key = 'ghu_user') => `me:${REPO}:${await keyHash(key)}`;
+  const askedAsOwner = (seen: Seen[]) => seen.filter((s) => s.headers.get('authorization') === 'Bearer ghu_user').length;
+  const meCall = async (check = false) => call('GET', `/me?repo=${REPO}${check ? '&check=1' : ''}`, await signedIn());
+  beforeEach(() => void stored.set(`page:${REPO}`, `${PAGE}/`));
+
+  it('with nothing kept, asks GitHub, answers as checked, and keeps who it is for 8 hours by a hash of the key', async () => {
+    const { ask, seen } = ownerGitHub();
+    const answer = await handle(await meCall(), ENV, ask);
+    expect(await answer.json()).toEqual({ ...asOwner, admin: true, kept: false });
+    expect(askedAsOwner(seen)).toBe(2);
+    expect(puts.filter((put) => put.key.startsWith('me:'))).toEqual([
+      { key: await entry(), value: JSON.stringify(asOwner), options: { expirationTtl: 28_800 } },
+    ]);
+    expect(JSON.stringify(puts)).not.toContain('ghu_user');
+  });
+
+  it('with an answer kept for this key, answers with it at once, marked kept, asking GitHub nothing', async () => {
+    stored.set(await entry(), JSON.stringify(asOwner));
+    const { ask, seen } = ownerGitHub();
+    const answer = await handle(await meCall(), ENV, ask);
+    expect(answer.status).toBe(200);
+    expect(await answer.json()).toEqual({ ...asOwner, admin: true, kept: true });
+    expect(askedAsOwner(seen)).toBe(0);
+  });
+
+  it('never gives one key the answer kept for another', async () => {
+    stored.set(await entry('ghu_someone'), JSON.stringify(asOwner));
+    const { ask, seen } = ownerGitHub();
+    expect(await (await handle(await meCall(), ENV, ask)).json()).toMatchObject({ kept: false });
+    expect(askedAsOwner(seen)).toBe(2);
+  });
+
+  it('asks GitHub when what is kept is not an answer', async () => {
+    stored.set(await entry(), '{"login":1}');
+    const { ask, seen } = ownerGitHub();
+    expect(await (await handle(await meCall(), ENV, ask)).json()).toMatchObject({ kept: false });
+    expect(askedAsOwner(seen)).toBe(2);
+  });
+
+  it('the check always asks GitHub, and writes nothing when the owner is unchanged', async () => {
+    stored.set(await entry(), JSON.stringify(asOwner));
+    const { ask, seen } = ownerGitHub();
+    const answer = await handle(await meCall(true), ENV, ask);
+    expect(await answer.json()).toEqual({ ...asOwner, admin: true, kept: false });
+    expect(askedAsOwner(seen)).toBe(2);
+    expect(puts.filter((put) => put.key.startsWith('me:'))).toEqual([]);
+  });
+
+  it('the check forgets the kept answer and signs out when GitHub refuses the key', async () => {
+    stored.set(await entry(), JSON.stringify(asOwner));
+    const { ask } = ownerGitHub({
+      'GET https://api.github.com/user': () => Response.json({ message: 'Bad credentials' }, { status: 401 }),
+    });
+    const answer = await handle(await meCall(true), ENV, ask);
+    expect(answer.status).toBe(401);
+    expect(deletes).toContain(await entry());
+  });
+
+  it('the check forgets the kept answer and signs out once the account no longer owns the copy', async () => {
+    stored.set(await entry(), JSON.stringify(asOwner));
+    const { ask } = ownerGitHub({ [`GET https://api.github.com/repos/${REPO}`]: () => Response.json({ permissions: { admin: false } }) });
+    expect((await handle(await meCall(true), ENV, ask)).status).toBe(401);
+    expect(deletes).toContain(await entry());
+    expect((await handle(await meCall(), ENV, ask)).status, 'nothing kept answers after that').toBe(401);
+  });
+
+  it('the check keeps the answer and says unreachable when GitHub cannot be reached', async () => {
+    stored.set(await entry(), JSON.stringify(asOwner));
+    const down = (input: RequestInfo | URL, init?: RequestInit) =>
+      new Request(input, init).url.startsWith('https://api.github.com/user')
+        ? Promise.reject(new TypeError('fetch failed'))
+        : ownerGitHub().ask(input, init);
+    const answer = await handle(await meCall(true), ENV, down);
+    expect(answer.status).toBe(502);
+    expect(deletes).toEqual([]);
+  });
+
+  it('asks GitHub when what is kept is not even JSON', async () => {
+    stored.set(await entry(), 'not json');
+    const { ask, seen } = ownerGitHub();
+    expect(await (await handle(await meCall(), ENV, ask)).json()).toMatchObject({ kept: false });
+    expect(askedAsOwner(seen)).toBe(2);
+  });
+
+  it('the check still signs out when KV cannot forget the kept answer', async () => {
+    stored.set(await entry(), JSON.stringify(asOwner));
+    const env: Env = { ...ENV, PAGES: { ...PAGES, delete: () => Promise.reject(new Error('KV down')) } };
+    const { ask } = ownerGitHub({
+      'GET https://api.github.com/user': () => Response.json({ message: 'Bad credentials' }, { status: 401 }),
+    });
+    expect((await handle(await meCall(true), env, ask)).status).toBe(401);
+  });
+
+  it('answers as before when KV cannot be read or written', async () => {
+    const broken = () => Promise.reject(new Error('KV down'));
+    const env: Env = {
+      ...ENV,
+      PAGES: { ...PAGES, get: (key: string) => (key.startsWith('me:') ? broken() : PAGES.get(key)), put: broken, delete: broken },
+    };
+    const { ask } = ownerGitHub();
+    expect(await (await handle(await meCall(), env, ask)).json()).toEqual({ ...asOwner, admin: true, kept: false });
+    expect(
+      (
+        await handle(
+          await meCall(true),
+          env,
+          ownerGitHub({ 'GET https://api.github.com/user': () => Response.json({}, { status: 401 }) }).ask,
+        )
+      ).status,
+    ).toBe(401);
+  });
+
+  // A cookie copied before signing out must stop working at once (shyden-labs/hands-on#227).
+  it('signing out forgets the kept answer, so a cookie copied before it is signed out at once', async () => {
+    stored.set(await entry(), JSON.stringify(asOwner));
+    const refused = ownerGitHub({
+      'GET https://api.github.com/user': () => Response.json({ message: 'Bad credentials' }, { status: 401 }),
+    });
+    const copied = await signedIn();
+    expect((await handle(post(`/revoke?repo=${REPO}`, {}, PAGE, copied), ENV, refused.ask)).status).toBe(204);
+    expect(deletes).toContain(await entry());
+    expect((await handle(call('GET', `/me?repo=${REPO}`, copied), ENV, refused.ask)).status).toBe(401);
+  });
+
+  it('still signs out when KV cannot forget the answer', async () => {
+    const env: Env = { ...ENV, PAGES: { ...PAGES, delete: () => Promise.reject(new Error('KV down')) } };
+    const { ask, seen } = ownerGitHub();
+    expect((await handle(post(`/revoke?repo=${REPO}`, {}, PAGE, await signedIn()), env, ask)).status).toBe(204);
+    expect(seen.some((s) => s.method === 'DELETE')).toBe(true);
+  });
+});
+
+describe('where the time went', () => {
+  const entries = (answer: Response) => (answer.headers.get('server-timing') ?? '').split(', ').filter(Boolean);
+
+  it('names each KV read and GitHub call with its duration', async () => {
+    const { ask } = gitHub();
+    const answer = await handle(call('GET', `/me?repo=${REPO}`, await signedIn()), ENV, ask);
+    expect(answer.status).toBe(200);
+    const named = entries(answer).map((entry) => entry.replace(/;dur=\d+$/, ''));
+    expect(named).toEqual(
+      expect.arrayContaining([
+        'kv;desc="get"',
+        'github;desc="/repos/shyden-labs/hands-on/installation"',
+        'github;desc="/user"',
+        'github;desc="/repos/shyden-labs/hands-on"',
+      ]),
+    );
+    for (const entry of entries(answer)) expect(entry).toMatch(/;dur=\d+$/);
+  });
+
+  it('lets the page read it too', async () => {
+    const { ask } = gitHub();
+    const answer = await handle(call('GET', `/me?repo=${REPO}`, await signedIn()), ENV, ask);
+    expect(answer.headers.get('timing-allow-origin')).toBe(PAGE);
+  });
+
+  // Only the copy's own page sees it, and no id GitHub keeps (security review, 2026-12-16).
+  it('tells no one but the page', async () => {
+    const { ask } = gitHub();
+    expect((await handle(at(`/installed?repo=${REPO}`), ENV, ask)).headers.get('server-timing')).toBeNull();
+    expect((await handle(callback(`s1.${REPO}`), ENV, ask)).headers.get('server-timing')).toBeNull();
+    const elsewhere = await handle(call('GET', `/me?repo=${REPO}`, { ...(await signedIn()), origin: 'https://evil.test' }), ENV, ask);
+    expect(elsewhere.headers.get('server-timing')).toBeNull();
+  });
+
+  it('names no number GitHub keeps', async () => {
+    const { ask } = gitHub();
+    const answer = await handle(post(`/token?repo=${REPO}`, { code: 'c1', verifier: 'v1' }), ENV, ask);
+    expect(answer.headers.get('server-timing')).toContain('github;desc="/app/installations/:id/access_tokens"');
+    expect(answer.headers.get('server-timing')).not.toMatch(/installations\/7/);
+  });
+
+  it('gives no time to an answer that asked nothing', async () => {
+    expect((await handle(at('/'), ENV, gitHub().ask)).headers.get('server-timing')).toBeNull();
   });
 });
 

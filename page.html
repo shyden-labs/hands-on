@@ -8,6 +8,10 @@
       content="A personal coding progress profile with a picture, a short bio, a coder level, a difficulty from 1 to 50, XP and a daily streak with a heat map, badges to wear and over 1,000 bronze, silver, gold, platinum and hidden medals to unlock. A climbing constellation shows the current difficulty, with a guide to what every step means and a list of recent pieces of code. Night-sky look with mint and violet light. Also known as a gamer profile, skill tree or achievement wall."
     />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <!-- Before the stylesheet, which scripts after it wait for: who is signed in is asked while the page still arrives. -->
+    <script>
+      /* __EARLY__ */
+    </script>
     <link
       rel="stylesheet"
       href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400..800&family=Instrument+Sans:wght@400..700&display=swap"
@@ -3611,7 +3615,8 @@
           // Every load asks the Worker whether the cookie's sign-in is still the owner's; until it says yes, no controls
           // show (shyden-labs/hands-on#185: a reload never trusts what the tab remembers).
           const was = shareStore().getItem(marker) !== null;
-          const me = was ? await signedInAs(leaving) : 'signed_out';
+          // The head has asked already, unless there was nothing to ask then (a sign-in only now finished).
+          const me = was ? await signedInAs({ ...leaving, ask: askedEarly ? () => askedEarly : worker }) : 'signed_out';
           if (was && me === 'signed_out') {
             shareStore().removeItem(marker);
             signSaid('Your GitHub sign-in has ended. Sign in again to make changes.');
@@ -3636,11 +3641,28 @@
           wear = (id) => store.save('badge.txt', btoa(id)).catch(refused);
           badges();
           $('edit').hidden = false;
+          // A kept sign-in shows at once and is checked with GitHub straight after, so a refresh still asks GitHub
+          // (stale-while-revalidate, RFC 5861; shyden-labs/hands-on#230).
+          const checked = me.kept ? signedInAs({ ...leaving, check: true }) : Promise.resolve(me);
+          if (me.kept)
+            checked.then((verdict) => {
+              if (verdict === 'signed_out') return asSignedOut('Your GitHub sign-in has ended. Sign in again to make changes.');
+              if (verdict !== 'unreachable') return;
+              // GitHub not reached is not GitHub saying no: the sign-in is kept, but no controls show until it is checked.
+              signedIn(false);
+              wear = null;
+              badges();
+              $('edit').hidden = true;
+              $('open').hidden = true;
+              $('whoIs').hidden = true;
+              signSaid('GitHub could not be reached to check your sign-in. Refresh to try again.');
+            });
           $('open').hidden = false;
           // Who is signed in shows as soon as the Worker says, and the picture, badge and last look load after it: waiting
           // for them made a signed-in load take 10 s on DEV (shyden-labs/hands-on#230, done in shyden-labs/hands-on#227).
-          asOwner().catch((e) => {
-            if (e?.refused) return asSignedOut('GitHub signed you out. Sign in again to save.');
+          asOwner().catch(async (e) => {
+            // A kept sign-in's check says why first: a file GitHub refuses while it runs is the same refusal.
+            if (e?.refused && (await checked) !== 'signed_out') return asSignedOut('GitHub signed you out. Sign in again to save.');
           });
           const say = (t) => ($('said').textContent = t);
           // The picture editor: everything is drawn from v, and the picture always covers the whole square.

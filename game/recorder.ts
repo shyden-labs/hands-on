@@ -11,7 +11,7 @@ import { ACHIEVEMENTS, LANGUAGES, TOPICS } from './list.ts';
 import { ART, artOf } from './medals.ts';
 import { pick } from './pick.ts';
 import { reportLink } from './report.ts';
-import { finishSignIn, forgetOldKey, SIGN_IN, signedInAs, signOut, startSignIn, throughWorker } from './sign-in.ts';
+import { askEarly, finishSignIn, forgetOldKey, SIGN_IN, signedInAs, signOut, startSignIn, throughWorker } from './sign-in.ts';
 import { pageStore } from './store.ts';
 import type { Entry, Grade, Mode, Scored } from './types.ts';
 
@@ -144,6 +144,7 @@ export function record(to: {
   const said: string[] = [];
   if (wearing) said.push(wearBadge(at('badge.txt'), choice, badges));
 
+  const signIn = to.signIn ?? SIGN_IN;
   const data = JSON.stringify({
     ...p,
     achievements: p.achievements.map((a) =>
@@ -168,16 +169,25 @@ export function record(to: {
     // The Hands-On version it runs, shown beside the bug link and sent with a report (shyden-labs/hands-on#154).
     version: to.version ?? '',
     // The sign-in Worker and app its owner signs in with (shyden-labs/hands-on#185).
-    signIn: to.signIn ?? SIGN_IN,
+    signIn,
   }).replaceAll('<', String.raw`\u003c`);
   const picture = existsSync(at('photo.jpg')) ? `data:image/jpeg;base64,${readFileSync(at('photo.jpg')).toString('base64')}` : undefined;
   const photo = picture
     ? `<img alt="${safe(name)}" src="${picture}">`
     : `<svg viewBox="0 0 100 100" role="img" aria-label="${safe(name)}"><text x="50" y="66" text-anchor="middle">${safe(name.slice(0, 1))}</text></svg>`;
+  // Run in the page's head (shyden-labs/hands-on#230). It asks the way the rest of the page does, so both wait their turn
+  // on the same lock.
+  const early = `const askedEarly = (() => {
+        ${[throughWorker, askEarly].map(String).join('\n')}
+        const { worker, repo } = ${JSON.stringify({ worker: signIn.worker, repo: to.repo ?? '' }).replaceAll('<', String.raw`\u003c`)};
+        const ask = (url, o) => throughWorker(repo, (at, so) => fetch(at, { ...so, cache: 'no-store' }), navigator.locks)(url, o);
+        return askEarly({ worker, repo, href: location.href, share: () => localStorage, ask });
+      })();`;
   const page = read('page.html')
     .replaceAll('__NAME__', () => safe(name))
     .replace('__ABOUT__', () => (line ? `<p class="lead">${safe(line)}</p>` : ''))
     .replace('__DATA__', () => data)
+    .replace('/* __EARLY__ */', () => early)
     .replace('/* __STREAK__ */', () =>
       [
         streakOf,

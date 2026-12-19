@@ -39,6 +39,20 @@ npx wrangler secret put APP_KEY --env dev < key-pkcs8.pem
 
 Then delete both `.pem` files.
 
+## 2a. Give the Worker its page-address store
+
+Every Worker instance shares each copy's page address through Workers KV (shyden-labs/hands-on#230). KV also keeps
+who each sign-in key belongs to, by a SHA-256 of the key (never the key), for the key's 8-hour life: a reload shows it
+at once, then the page asks the Worker to check it with GitHub and signs out straight away if GitHub says no; signing
+out forgets it. Once per environment, naming that environment's account:
+
+```sh
+CLOUDFLARE_ACCOUNT_ID=<the environment's account id> npx wrangler kv namespace create PAGES --config workers/sign-in/wrangler.jsonc --env dev
+```
+
+Put the `id` it prints in that environment's `kv_namespaces` in `workers/sign-in/wrangler.jsonc` (DEV's is
+`7c2e0604e02f4dc9ba1dee64a2014343`, made 2026-12-16).
+
 ## 3. Give the deploys their Cloudflare tokens
 
 In https://github.com/shyden-labs/hands-on/settings/environments: in `dev` (every branch allowed) and in `prod`
