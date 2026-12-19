@@ -88,6 +88,8 @@ describe("turning off Codex's own alerts in config.toml", () => {
   });
   it.each([
     ['a list over several lines', '[tui]\nnotifications = [\n  "agent-turn-complete",\n]\n'],
+    ['another list over several lines, which can hide the setting', '[tui]\nx = [\n  [1],\n]\nnotifications = true\n'],
+    ['text over several lines', '[tui]\nx = """\n[a]\n"""\nnotifications = true\n'],
     ['an inline table', 'tui = { notifications = true }\n'],
     ['a dotted setting', 'tui.notifications = true\n'],
     ['a quoted name', '["tui"]\nnotifications = true\n'],

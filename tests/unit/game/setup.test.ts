@@ -356,7 +356,7 @@ describe('setting up a copy', () => {
   });
 
   it('installs no hooks for an AI they are not made for yet', async () => {
-    const { disk, said, done } = copy();
+    const { disk, said, done } = copy({ answers: ['Ada', '4'] });
     expect(await done).toBe(true);
     expect(disk['/home/ada/.claude/settings.json']).toBeUndefined();
     expect(said).not.toContain('Done: Installing the Hands-On hooks');
