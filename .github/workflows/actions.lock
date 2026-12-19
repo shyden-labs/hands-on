@@ -8,7 +8,7 @@ workflows:
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-node@v7.2.0'
         - 'actions/upload-artifact@v7.0.2'
-        - 'shyden-labs/repo-template@v0.4.2'
+        - 'shyden-labs/repo-template@v0.4.3'
     '.github/workflows/daily.yml': []
     '.github/workflows/dependabot-automerge.yml':
         - 'dependabot/fetch-metadata@v3.1.0'
@@ -32,7 +32,7 @@ workflows:
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-node@v7.2.0'
         - 'actions/upload-artifact@v7.0.2'
-        - 'shyden-labs/repo-template@v0.4.2'
+        - 'shyden-labs/repo-template@v0.4.3'
 dependencies:
     'actions/cache@v6.1.0':
         ref: 'v6.1.0'
@@ -76,8 +76,8 @@ dependencies:
         commit: 'sha1-25dd0e34f4fe68f24cc83900b1fe3fe149efef98'
         owner_id: 27347476
         repo_id: 371068214
-    'shyden-labs/repo-template@v0.4.2':
-        ref: 'v0.4.2'
-        commit: 'sha1-b3d8e18d0eae3eca92ee9cd85f91d7c8020c6990'
+    'shyden-labs/repo-template@v0.4.3':
+        ref: 'v0.4.3'
+        commit: 'sha1-892bd9e2015e871368263fc0d5718189d58faafe'
         owner_id: 283576039
         repo_id: 1363075762
