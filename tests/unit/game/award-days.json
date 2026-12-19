@@ -1718,9 +1718,12 @@
       "turn-dec": "2027-12-21",
       "palindrome-3": "2027-01-01",
       "turn-all": "2027-12-21",
-      "palindrome-5": "2027-01-10"
+      "palindrome-5": "2027-01-10",
+      "keptgoing-10": "2029-01-10",
+      "topic-tests-90": "2029-01-14",
+      "anniversary-2": "2029-01-05"
     },
-    "hidden": "a29d50b2ebec405292d46e59c6fc7e3ccd0a3df9d7c9aa8bdda9cda01aca973c"
+    "hidden": "dc093e58db873345337ff9446ff4a50fc5e9778a245a9bfefd1759d423138dbc"
   },
   "calendar": {
     "shown": {
@@ -1863,10 +1866,10 @@
       "collector-150": "2028-02-13",
       "collector-200": "2028-02-19",
       "collector-250": "2028-02-29",
-      "collector-300": "2028-03-24",
+      "collector-300": "2028-03-22",
       "collector-400": "2028-06-08",
       "collector-500": "2028-11-30",
-      "collector-600": "2030-02-28",
+      "collector-600": "2030-02-23",
       "badges-1": "2027-01-01",
       "badges-3": "2028-02-05",
       "badges-5": "2028-02-05",
@@ -2398,7 +2401,7 @@
       "badges-30": "2028-02-18",
       "badges-32": "2028-02-19"
     },
-    "hidden": "55b07b17ace30b08bf82c4d97e3d04fb486266848cbb0df70efe4f063fcadaf7"
+    "hidden": "ac802f029d70715e45640ed21b3beef3470538022fda1278b9eb5fcc056dc37c"
   },
   "volume": {
     "shown": {
@@ -2572,7 +2575,7 @@
       "collector-1000": "2027-01-10",
       "collector-1050": "2027-01-12",
       "collector-1100": "2027-01-15",
-      "collector-1150": "2027-01-16",
+      "collector-1150": "2027-01-15",
       "collector-1200": "2027-01-17",
       "collector-1300": "2027-01-24",
       "collector-1400": "2027-02-01",
@@ -4230,7 +4233,7 @@
       "badges-30": "2027-01-01",
       "badges-32": "2027-01-01"
     },
-    "hidden": "3469d765bcb4b2f5f931ffe2f22f9c1e7de1209b61c5ced8569dbc3f98358f29"
+    "hidden": "8fca202c78f6ab92d0679a7b53e04e7dcfbb654ac2eaa3593beb8057a24e6978"
   },
   "playStyle": {
     "shown": {
@@ -4384,11 +4387,11 @@
       "collector-100": "2027-01-07",
       "collector-150": "2027-01-11",
       "collector-200": "2027-01-14",
-      "collector-250": "2027-01-20",
+      "collector-250": "2027-01-19",
       "collector-300": "2027-01-31",
       "collector-400": "2027-02-01",
-      "collector-500": "2027-02-19",
-      "collector-600": "2027-03-04",
+      "collector-500": "2027-02-18",
+      "collector-600": "2027-03-03",
       "badges-1": "2027-01-01",
       "badges-3": "2027-01-04",
       "badges-5": "2027-01-04",
@@ -4904,7 +4907,7 @@
       "date-12-09": "2027-12-09",
       "friday-13": "2027-08-13",
       "date-02-29": "2028-02-29",
-      "collector-700": "2027-12-01",
+      "collector-700": "2027-11-13",
       "marathon-1": "2027-01-31",
       "marathon-2": "2027-02-01",
       "marathon-3": "2027-02-02",
@@ -4952,7 +4955,7 @@
       "badges-30": "2027-01-14",
       "badges-32": "2027-01-14"
     },
-    "hidden": "df97b483da8035b82c968a5095b55705558dfb54b3b146540bedf91ab16202b4"
+    "hidden": "f88dbc0334a8dafcbaac300944b8469ab85674a22ccab347a4ab79cf159597d7"
   },
   "misses": {
     "shown": {
