@@ -57,6 +57,10 @@ CLOUDFLARE_ACCOUNT_ID=<the environment's account id> cf kv namespaces create --t
 Put the `id` it prints in that mode's `PAGES: bindings.kv({ id })` in `workers/sign-in/cloudflare.config.ts` (DEV's is
 `7c2e0604e02f4dc9ba1dee64a2014343`, made 2026-12-16).
 
+Each key is renewed in a Durable Object (`Renewal` in `workers/sign-in/renewal.ts`), which keeps the new cookie, sealed, for
+30 seconds in case the answer is lost (shyden-labs/hands-on#283). There is nothing to create: `cf deploy` makes it from the
+mode's `exports` and its `RENEWALS` binding in `workers/sign-in/cloudflare.config.ts`, which every mode needs.
+
 ## 2b. Deploy
 
 From `workers/sign-in`, where `cf` finds the Worker's own `package.json`, `vite.config.ts` and `cloudflare.config.ts`

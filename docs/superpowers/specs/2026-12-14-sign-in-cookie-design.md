@@ -31,7 +31,9 @@ tabs, keep it after quitting (Mac Safari with every tab closed included), and do
 ## Non-goals
 
 - A custom domain per copy (ruled out by Shyden).
-- Server storage (KV, D1): Shyden chose the encrypted cookie, 2026-12-14.
+- Server storage (KV, D1) as the sign-in's home: Shyden chose the encrypted cookie, 2026-12-14. One exception, ruled
+  2026-12-19 ("follow industry standard, update my ruling if it conflicts"): a renewed cookie is kept, sealed, for 30 seconds
+  (Renewal, below).
 - Any GitHub call the page does not make today.
 
 ## Anti-goals
@@ -90,6 +92,14 @@ sends the resealed cookie back. GitHub replaces the refresh token each time, so 
 therefore makes every Worker call under one Web Lock (`navigator.locks.request('hands-on-worker:<repo>', ...)`), so calls queue
 across tabs and only one renews (waiting on a held resource, never a retry). A refused refresh (`bad_refresh_token`) clears the
 cookie and answers 401 `signed_out`.
+
+GitHub takes each refresh token once and gives no second chance, so an answer cut off by a reload would lose the renewed
+key and sign the owner out (shyden-labs/hands-on#283). Each renewal therefore runs in a Durable Object named by the
+SHA-256 of the spent refresh token, which keeps the new cookie, still sealed, for a **30 second grace period** and gives it
+again to a call that still holds the spent one. Calls at the same moment share one renewal. An alarm deletes it, and a late
+alarm cannot extend it. Signing out with the spent cookie takes the kept renewal back and revokes its key too. Sources: Okta, "Refresh access tokens and rotate refresh tokens" (a grace period for tokens that
+"might not reach the client app", 30 s by default, 60 at most); RFC 9700 4.14 has none; Cloudflare, "How KV works" (an
+immediate read after a write is "not guaranteed") and "What are Durable Objects?" (storage is "strongly consistent").
 
 ### The page (`game/sign-in.ts`, `game/store.ts`, `page.html`)
 

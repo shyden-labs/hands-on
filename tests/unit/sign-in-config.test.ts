@@ -35,7 +35,9 @@ describe('the sign-in Worker for cf', async () => {
           CLIENT_ID: { type: 'text', value: 'Iv23liPiMF5Xwn2YEkfk' },
           APP_ID: { type: 'text', value: '6202930' },
           PAGES: { type: 'kv', id: '7c2e0604e02f4dc9ba1dee64a2014343' },
+          RENEWALS: { type: 'durable-object', worker: 'hands-on-sign-in-dev', exportName: 'Renewal' },
         },
+        exports: { Renewal: { type: 'durable-object', storage: 'sqlite' } },
       },
     });
   });
