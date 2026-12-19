@@ -311,6 +311,14 @@ describe('setting up a copy', () => {
     expect(said).toContain('Done: Installing the Hands-On hooks');
     expect(said.join('\n')).toContain('type /hooks');
   });
+  it('installs the Hands-On hooks into GitHub Copilot for every project, and says which alerts to turn off (shyden-labs/hands-on#34)', async () => {
+    const { disk, said, done } = copy({ answers: ['Ada', '6'] });
+    expect(await done).toBe(true);
+    const saved = JSON.parse(disk['/home/ada/.copilot/hooks/hands-on.json'] ?? '{}') as { hooks?: Record<string, unknown> };
+    expect(Object.keys(saved.hooks ?? {})).toEqual(['SessionStart', 'notification', 'Stop']);
+    expect(said).toContain('Done: Installing the Hands-On hooks');
+    expect(said.join('\n')).toContain("Turn off Copilot's own notifications");
+  });
   it('installs the Hands-On hooks into Gemini CLI for every project, and says its own alerts are off (shyden-labs/hands-on#33)', async () => {
     const { disk, said, done } = copy({ answers: ['Ada', '4'] });
     expect(await done).toBe(true);
