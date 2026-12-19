@@ -464,8 +464,14 @@ const SCENES = {
   },
   road: ({ a, b }: Paint) =>
     `${glow(100, 84, 62, a, 0.9)}${ball(100, 80, 24, '#fffbe0', a)}<path d="M20 104H180V190H20Z" fill="${b}"/><path d="M20 104H180V190H20Z" fill="#070a1a99"/><path d="M94 104H106L150 190H50Z" fill="#1b2338"/><path d="M100 108V116M100 122V134M100 142V160M100 168V190" stroke="#fff" stroke-width="4"/><path d="M94 104L50 190M106 104L150 190" stroke="${a}" stroke-width="3"/>`,
-  pulse: ({ a, b }: Paint) =>
-    `${turn(28, `<path d="M100 100L82 20H118ZM100 100L82 180H118Z" fill="${a}" opacity=".55"/>`)}${times(3, (i) => `<circle cx="100" cy="100" r="${34 + i * 15}" fill="none" stroke="${b}" stroke-width="3" opacity="${n1(0.9 - i * 0.25)}"/>`)}${glow(100, 100, 44, '#fff', 0.9)}${ball(100, 100, 20, '#fff', a)}`,
+  pulse: ({ a, b }: Paint) => {
+    const beams = turn(28, `<path d="M100 100L82 20H118ZM100 100L82 180H118Z" fill="${a}" opacity=".55"/>`);
+    const rings = times(
+      3,
+      (i) => `<circle cx="100" cy="100" r="${34 + i * 15}" fill="none" stroke="${b}" stroke-width="3" opacity="${n1(0.9 - i * 0.25)}"/>`,
+    );
+    return `${beams}${rings}${glow(100, 100, 44, '#fff', 0.9)}${ball(100, 100, 20, '#fff', a)}`;
+  },
   gem: ({ a, b }: Paint) =>
     `${glow(100, 102, 70, a, 0.9)}<path d="M66 66H134L158 94L100 158L42 94Z" fill="${b}"/><path d="M66 66H134L120 94H80Z" fill="#fff" opacity=".75"/><path d="M80 94H120L100 158Z" fill="${a}"/><path d="M66 66L80 94H42ZM134 66L120 94H158Z" fill="${a}" opacity=".7"/><path d="M42 94H158M66 66L80 94L100 158L120 94L134 66" fill="none" stroke="#fff" stroke-width="2"/>${star(142, 60, 14)}${star(58, 130, 8)}`,
   camp: ({ a, b }: Paint) =>
@@ -481,27 +487,37 @@ const SCENES = {
       [96, 146],
     ];
     const path = dots.map(([x, y]) => `${x} ${y}`).join('L');
-    return `<path d="M${path}" fill="none" stroke="${a}" stroke-width="3" opacity=".8"/>${dots.map(([x, y], i) => glow(x, y, 16, a, 0.9) + star(x, y, i % 2 ? 13 : 9)).join('')}`;
+    const stars = dots.map(([x, y], i) => glow(x, y, 16, a, 0.9) + star(x, y, i % 2 ? 13 : 9)).join('');
+    return `<path d="M${path}" fill="none" stroke="${a}" stroke-width="3" opacity=".8"/>${stars}`;
   },
   rally: ({ a, b }: Paint) => {
     const bat = (c: string) =>
       `<rect x="94" y="118" width="12" height="38" rx="5" fill="#e6c79a"/><ellipse cx="100" cy="92" rx="26" ry="30" fill="${c}"/><path d="M78 112H122" stroke="#fff" stroke-width="4"/>`;
     return `${glow(100, 90, 66, b, 0.6)}${turn(-38, bat(a), 100, 150)}${turn(38, bat(b), 100, 150)}${glow(100, 52, 22, '#fff')}${ball(100, 52, 10, '#fff', '#d3dcec')}`;
   },
-  helm: ({ a, b }: Paint) =>
-    `${glow(100, 100, 72, a, 0.6)}${times(8, (i) => turn(i * 45, `<rect x="96" y="32" width="8" height="54" rx="4" fill="${a}"/><circle cx="100" cy="34" r="7" fill="#fff"/>`))}<circle cx="100" cy="100" r="44" fill="none" stroke="${b}" stroke-width="13"/><circle cx="100" cy="100" r="44" fill="none" stroke="#ffffff66" stroke-width="2"/>${ball(100, 100, 15, '#fff', a)}`,
-  sundial: ({ a, b }: Paint) =>
-    `${glow(140, 54, 44, a, 1)}${ball(144, 50, 14, '#fffbe0', a)}<ellipse cx="100" cy="122" rx="62" ry="34" fill="#4d5a86"/><ellipse cx="100" cy="116" rx="62" ry="34" fill="#cdd7f2"/><ellipse cx="100" cy="116" rx="50" ry="26" fill="none" stroke="${b}" stroke-width="3"/>${times(
-      12,
-      (i) => {
-        const at = (k: number) => `${n1(100 + k * Math.cos((i * Math.PI) / 6))} ${n1(116 + (k * Math.sin((i * Math.PI) / 6)) / 1.9)}`;
-        return `<path d="M${at(44)}L${at(54)}" stroke="#2c3764" stroke-width="3"/>`;
-      },
-    )}<path d="M100 116L58 128L96 122Z" fill="#2c376488"/><path d="M92 118L100 62L112 116Z" fill="${b}"/><path d="M100 62L112 116L104 118Z" fill="${a}"/>`,
-  gift: ({ a, b }: Paint) =>
-    `${glow(100, 78, 66, a, 0.9)}${times(7, (i) => turn(i * 24 - 72, `<path d="M98 92L94 34H106L102 92Z" fill="${a}" opacity=".5"/>`, 100, 100))}${star(100, 60, 22)}${star(68, 70, 9, a)}${star(134, 68, 10, a)}<rect x="58" y="104" width="84" height="50" rx="5" fill="${b}"/><rect x="52" y="94" width="96" height="16" rx="4" fill="${a}"/><rect x="92" y="94" width="16" height="60" fill="#fff" opacity=".85"/>`,
-  prism: ({ a, b }: Paint) =>
-    `<path d="M22 118L84 96" stroke="#fff" stroke-width="6"/>${['#ff5d5d', '#ff9d2e', '#ffd84a', '#3fcf8e', '#58b6f0', '#b08bff'].map((c, i) => `<path d="M114 ${94 + i * 2}L184 ${76 + i * 13}V${89 + i * 13}L114 ${96 + i * 2}Z" fill="${c}"/>`).join('')}${glow(100, 100, 50, a, 0.5)}<path d="M100 54L142 132H58Z" fill="${b}" opacity=".55"/><path d="M100 54L142 132H58Z" fill="none" stroke="#fff" stroke-width="4" stroke-linejoin="round"/><path d="M100 54L112 132" stroke="#ffffff88" stroke-width="2"/>`,
+  helm: ({ a, b }: Paint) => {
+    const spokes = times(8, (i) =>
+      turn(i * 45, `<rect x="96" y="32" width="8" height="54" rx="4" fill="${a}"/><circle cx="100" cy="34" r="7" fill="#fff"/>`),
+    );
+    return `${glow(100, 100, 72, a, 0.6)}${spokes}<circle cx="100" cy="100" r="44" fill="none" stroke="${b}" stroke-width="13"/><circle cx="100" cy="100" r="44" fill="none" stroke="#ffffff66" stroke-width="2"/>${ball(100, 100, 15, '#fff', a)}`;
+  },
+  sundial: ({ a, b }: Paint) => {
+    const marks = times(12, (i) => {
+      const at = (k: number) => `${n1(100 + k * Math.cos((i * Math.PI) / 6))} ${n1(116 + (k * Math.sin((i * Math.PI) / 6)) / 1.9)}`;
+      return `<path d="M${at(44)}L${at(54)}" stroke="#2c3764" stroke-width="3"/>`;
+    });
+    return `${glow(140, 54, 44, a, 1)}${ball(144, 50, 14, '#fffbe0', a)}<ellipse cx="100" cy="122" rx="62" ry="34" fill="#4d5a86"/><ellipse cx="100" cy="116" rx="62" ry="34" fill="#cdd7f2"/><ellipse cx="100" cy="116" rx="50" ry="26" fill="none" stroke="${b}" stroke-width="3"/>${marks}<path d="M100 116L58 128L96 122Z" fill="#2c376488"/><path d="M92 118L100 62L112 116Z" fill="${b}"/><path d="M100 62L112 116L104 118Z" fill="${a}"/>`;
+  },
+  gift: ({ a, b }: Paint) => {
+    const rays = times(7, (i) => turn(i * 24 - 72, `<path d="M98 92L94 34H106L102 92Z" fill="${a}" opacity=".5"/>`, 100, 100));
+    return `${glow(100, 78, 66, a, 0.9)}${rays}${star(100, 60, 22)}${star(68, 70, 9, a)}${star(134, 68, 10, a)}<rect x="58" y="104" width="84" height="50" rx="5" fill="${b}"/><rect x="52" y="94" width="96" height="16" rx="4" fill="${a}"/><rect x="92" y="94" width="16" height="60" fill="#fff" opacity=".85"/>`;
+  },
+  prism: ({ a, b }: Paint) => {
+    const bands = ['#ff5d5d', '#ff9d2e', '#ffd84a', '#3fcf8e', '#58b6f0', '#b08bff']
+      .map((c, i) => `<path d="M114 ${94 + i * 2}L184 ${76 + i * 13}V${89 + i * 13}L114 ${96 + i * 2}Z" fill="${c}"/>`)
+      .join('');
+    return `<path d="M22 118L84 96" stroke="#fff" stroke-width="6"/>${bands}${glow(100, 100, 50, a, 0.5)}<path d="M100 54L142 132H58Z" fill="${b}" opacity=".55"/><path d="M100 54L142 132H58Z" fill="none" stroke="#fff" stroke-width="4" stroke-linejoin="round"/><path d="M100 54L112 132" stroke="#ffffff88" stroke-width="2"/>`;
+  },
 };
 
 const badge = (

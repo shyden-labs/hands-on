@@ -35,7 +35,7 @@ describe('the badge', () => {
     expect(b.svg).not.toMatch(/NaN|undefined|null/);
     // Every gradient and clip a picture points at is in it, and each opened group is closed.
     for (const [, ref = ''] of b.svg.matchAll(/url\(#(\w+)\)/g)) expect(b.svg, ref).toContain(`id="${ref}"`);
-    expect(b.svg.split('<g').length).toBe(b.svg.split('</g>').length);
+    expect(b.svg.split('<g')).toHaveLength(b.svg.split('</g>').length);
     expect(b.says).toMatch(/^[A-Z].*[.!]$/);
     expect([0, 1, 2, 3]).toContain(b.rank);
     expect(medalOf(b.needs), b.needs).toBeDefined();
