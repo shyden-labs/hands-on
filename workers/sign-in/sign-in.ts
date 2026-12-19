@@ -5,6 +5,7 @@
 // go back sealed in a locked cookie only this Worker can read (shyden-labs/hands-on#227, RFC 10017's Backend for Frontend).
 import { importPKCS8, SignJWT } from 'jose';
 import { clearCookie, open, readCookie, seal, setCookie, type Keys } from './cookie.ts';
+import type { Renewals } from './renewal.ts';
 
 export interface Env {
   /** The GitHub App's client id and id: public, in cloudflare.config.ts. */
@@ -17,6 +18,8 @@ export interface Env {
   COOKIE_KEY: string;
   /** Workers KV, shared by every instance: each copy's page address, kept a day (shyden-labs/hands-on#230). */
   PAGES: PageStore;
+  /** One Durable Object per spent refresh token: it renews a key once and keeps the answer for a moment (shyden-labs/hands-on#283). */
+  RENEWALS: Renewals;
 }
 
 /** The part of a Workers KV namespace this Worker uses. */
