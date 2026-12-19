@@ -134,11 +134,11 @@ export function record(to: {
   const p = progress(log, held);
   const streak = streakOf(p.days, dayNumber(stamp), DAY_TARGET, held);
   const badges = BADGES.map((badge) => {
-    const { name, on, what, have, goal } = pick(
+    const { name, on, what, have, goal, tab } = pick(
       p.achievements.filter((a) => a.id === badge.needs),
       0,
     );
-    return { ...badge, on, what, have, goal, medal: name };
+    return { ...badge, on, what, have, goal, tab, medal: name };
   });
 
   const said: string[] = [];
