@@ -21,6 +21,8 @@ const steps = (card: string) => ACHIEVEMENTS.filter((a) => a.card === card);
 for (const [card, title] of [
   ['combo', 'Top combo'],
   ['bests', 'Personal bests'],
+  ['partialdays', 'Partially hands-on'],
+  ['fulldays', 'Fully hands-on'],
 ] as const)
   describe(`the ${title} card`, () => {
     const medals = steps(card);
@@ -67,3 +69,28 @@ describe('breaking a personal best', () => {
     expect(won([...times(1, DAY1), ...times(2, DAY2), ...times(3, DAY3)], 'bests-2')).toBe(true);
   });
 });
+
+for (const [mode, card] of [
+  ['partial', 'partialdays'],
+  ['full', 'fulldays'],
+] as const)
+  describe(`playing in ${mode} hands-on mode`, () => {
+    it('counts each day with a right answer recorded in that mode, once', () => {
+      expect(won([code({ ...DAY1, mode })], `${card}-1`)).toBe(true);
+      expect(won(times(9, { ...DAY1, mode }), `${card}-2`)).toBe(false);
+      expect(won([code({ ...DAY1, mode }), code({ ...DAY2, mode })], `${card}-2`)).toBe(true);
+    });
+    it('counts a step run by hand, which is how a fully hands-on session is mostly played', () => {
+      expect(won([code({ ...DAY1, mode, kind: 'action' })], `${card}-1`)).toBe(true);
+    });
+    it('leaves out a wrong answer, another mode, and a result from before modes were recorded', () => {
+      expect(won([miss({ ...DAY1, mode })], `${card}-1`)).toBe(false);
+      expect(won([code({ ...DAY1, mode: mode === 'full' ? 'partial' : 'full' }), code({ ...DAY1, mode: 'auto' })], `${card}-1`)).toBe(
+        false,
+      );
+      expect(won([code(DAY1)], `${card}-1`)).toBe(false);
+    });
+    it('counts a day played in both modes for each', () => {
+      expect(won([code({ ...DAY1, mode: 'partial' }), code({ ...DAY1, mode: 'full' })], `${card}-1`)).toBe(true);
+    });
+  });

@@ -5,6 +5,7 @@ import { BADGES } from './badges.ts';
 import { playerCard, safe } from './card.ts';
 import { addResult, dayDetail } from './day.ts';
 import { DAY_TARGET, dayNumber, heldUntilChecked, LEVELS, progress, streakOf, TOP } from './engine.ts';
+import { isMode } from './hooks.ts';
 import { localTime, markChecked, suspendedDays } from './limits.ts';
 import { ACHIEVEMENTS, LANGUAGES, TOPICS } from './list.ts';
 import { ART, artOf } from './medals.ts';
@@ -12,12 +13,12 @@ import { pick } from './pick.ts';
 import { reportLink } from './report.ts';
 import { finishSignIn, forgetOldKey, SIGN_IN, signedInAs, signOut, startSignIn, throughWorker } from './sign-in.ts';
 import { pageStore } from './store.ts';
-import type { Entry, Grade, Scored } from './types.ts';
+import type { Entry, Grade, Mode, Scored } from './types.ts';
 
 const isOneOf = (list: readonly unknown[], value: unknown) => list.includes(value);
 
 /** The result to record, or an error saying what is wrong with it. */
-function parseResult(json: string, at: string, languages: readonly string[]): Entry {
+function parseResult(json: string, at: string, languages: readonly string[], mode?: Mode): Entry {
   const given: unknown = JSON.parse(json);
   const e = { ...(given as Record<string, unknown> | null) };
   const topics = e['topics'] ?? [];
@@ -34,7 +35,8 @@ function parseResult(json: string, at: string, languages: readonly string[]): En
     need(Number.isInteger(e['lines']) && Number.isInteger(e['blanks']), 'lines and blanks are whole numbers');
   }
   need(isOneOf([undefined, 'mine', 'claude'], e['alternative']), 'alternative is mine or claude');
-  return { at, ...e } as Entry;
+  need(e['mode'] === undefined || isMode(e['mode']), 'mode is auto, partial or full');
+  return { at, ...(mode && { mode }), ...e } as Entry;
 }
 
 type Change = Pick<Scored, 'before' | 'after' | 'coderBefore' | 'coderAfter' | 'streakDay' | 'medals'>;
@@ -99,6 +101,8 @@ export function record(to: {
   logs: string;
   search: (path: string) => string;
   repo?: string;
+  /** The hands-on mode of the session recording it, kept with the result (shyden-labs/hands-on#41). */
+  mode?: Mode;
   /** The Hands-On version the page is built from, such as v0.5.0; none outside a release. */
   version?: string;
   /** The sign-in Worker and the GitHub App's client id the page signs in with (shyden-labs/hands-on#185). */
@@ -116,7 +120,7 @@ export function record(to: {
   // The game's languages (shyden-labs/hands-on#40): the saved list of the player's projects, else the built-in one.
   // Recording never scans: the player refreshes the list on request (npm run languages).
   const languages = (JSON.parse(read('languages.json') || 'null') as string[] | null) ?? LANGUAGES;
-  const added = adding ? parseResult(arg, stamp, languages) : undefined;
+  const added = adding ? parseResult(arg, stamp, languages, to.mode) : undefined;
   if (added) {
     log.push(added);
     saveLog(at('log.json'), log);
