@@ -298,3 +298,25 @@ describe("the languages come from the player's saved list (shyden-labs/hands-on#
     expect(JSON.parse(p.read('languages.json'))).toEqual(saved);
   });
 });
+
+describe("a result's hands-on mode (shyden-labs/hands-on#41)", () => {
+  const recorded = (mode: 'auto' | 'partial' | 'full' | undefined, result: string) => {
+    const p = player([]);
+    record({ root: p.root, args: [result], now: NOW, logs: join(p.root, 'none'), search: () => '', ...(mode && { mode }) });
+    return (JSON.parse(p.read('log.json')) as Entry[])[0]?.mode;
+  };
+  it('is the mode of the session that records it', () => {
+    expect(recorded('full', answer())).toBe('full');
+    expect(recorded('partial', answer())).toBe('partial');
+  });
+  it('is left out when no mode is known', () => {
+    expect(recorded(undefined, answer())).toBeUndefined();
+  });
+  it('can be named by the result itself, such as for work done on another day', () => {
+    expect(recorded('full', answer({ mode: 'partial' }))).toBe('partial');
+  });
+  it('is refused when it is no mode', () => {
+    const p = player([]);
+    expect(() => p.run(JSON.stringify({ ...(JSON.parse(answer()) as object), mode: 'half' }))).toThrow('mode is auto, partial or full');
+  });
+});

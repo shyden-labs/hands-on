@@ -684,6 +684,11 @@ Object.assign(ART, {
     box(26, 54, 12, 24, 3, S) + box(44, 44, 12, 34, 3, S) + box(62, 28, 12, 50, 3, N) + line('M22 42H80', R, 3) + starAt(68, 20, 7, Y),
   ],
 } satisfies Record<string, Picture>);
+// Hands-on modes (shyden-labs/hands-on#41): a bat and ball for taking turns, and a steering wheel for doing it all.
+Object.assign(ART, {
+  partialdays: ['#ffd9d0', '#7a2416', line('M34 70L22 82', N, 8) + dot(46, 50, 22, R) + dot(76, 28, 8, W)],
+  fulldays: ['#d6e4ff', '#12306b', dot(50, 52, 28, N) + dot(50, 52, 20, W) + line('M30 52H70M50 52V72', N, 6) + dot(50, 52, 7, Y)],
+} satisfies Record<string, Picture>);
 /** A day of the week by its letter, all or part of the week by how many days, and every day so many times by that number. */
 function dayWord(tail: string): string {
   if (tail === 'all') return '7';

@@ -48,7 +48,7 @@ interface GitHub {
   /** How many renewals GitHub made, and how many came with a refresh token already used. */
   renewed: number;
   reused: number;
-  /** Each call the Worker was asked, as "METHOD /path", and whether /me came with the copy's cookie. */
+  /** Each call the Worker was asked, as "METHOD /path" ("GET /me, checked" when GitHub must be asked), and whether /me came with the copy's cookie. */
   workerSaw: string[];
   cookieOnMe: boolean;
   /** Calls the page made to api.github.com itself: there must be none, as the Worker makes them all. */
@@ -193,9 +193,10 @@ async function standIn(player: Page, over: Partial<GitHub> = {}): Promise<GitHub
     PAGES: pageStore,
   };
   const { url, server } = await realWorker((asked) => {
-    const { pathname } = new URL(asked.url);
+    const { pathname, searchParams } = new URL(asked.url);
+    const checked = searchParams.get('check') === '1' ? ', checked' : '';
     // A browser asks first whether it may call (a CORS preflight); only the calls themselves are counted.
-    if (asked.method !== 'OPTIONS') github.workerSaw.push(`${asked.method} ${pathname}`);
+    if (asked.method !== 'OPTIONS') github.workerSaw.push(`${asked.method} ${pathname}${checked}`);
     if (pathname === '/me' && /__Host-hands-on-/.test(asked.headers.get('cookie') ?? '')) github.cookieOnMe = true;
     return handle(asked, env, forWorker(github));
   });
@@ -525,6 +526,8 @@ test('a reload shows the kept sign-in before GitHub answers, then signs out at o
     await fontsHeld;
     await route.fulfill({ contentType: 'text/css', body: '' });
   });
+  // The check with GitHub that follows is not counted: WebKit runs the page's module script without waiting for the
+  // stylesheet, so it has already sent it by now.
   const asksNow = () => github.workerSaw.filter((seen) => seen === 'GET /me').length;
   const asksBefore = asksNow();
   await player.reload({ waitUntil: 'commit' });

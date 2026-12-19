@@ -1,9 +1,13 @@
 // The hooks that make an AI coding tool keep to Hands-On, starting with Claude Code (shyden-labs/hands-on#30).
 // Each takes the machine as plain functions, so the script that runs them (hooks/claude-code.mjs) stays thin.
 
+import type { Mode } from './types.ts';
+
 /** Where the session's mode is saved for the other hooks, under the player's home: `auto`, `partial` or `full`. */
 export const MODE_FILE = '.hands-on/mode';
-const MODES = new Set(['auto', 'partial', 'full']);
+const MODES = new Set<string>(['auto', 'partial', 'full'] satisfies Mode[]);
+/** Where a Claude Code session's own mode is, under the player's home, for a player who runs several at once. */
+const SESSION_MODES = '.claude/run/hands-on';
 
 /** The player's machine, as the hooks see it. `read` gives '' for a file that is not there. */
 export interface Machine {
@@ -12,6 +16,20 @@ export interface Machine {
   read: (path: string) => string;
   save: (path: string, text: string) => void;
   remove: (path: string) => void;
+}
+
+/** Whether a word names a mode. */
+export function isMode(word: unknown): word is Mode {
+  return typeof word === 'string' && MODES.has(word);
+}
+
+/**
+ * The mode of the session recording a result (shyden-labs/hands-on#41): the session's own, else the last one saved, else
+ * fully auto, as the skill says. `session` is Claude Code's id for it, or '' in any other tool.
+ */
+export function modeNow({ home, session, read }: Pick<Machine, 'home' | 'read'> & { session: string }): Mode {
+  const own = /^[\w-]+$/.test(session) ? read(`${home}/${SESSION_MODES}/${session}`).trim() : '';
+  return [own, read(`${home}/${MODE_FILE}`).trim()].find(isMode) ?? 'auto';
 }
 
 interface Choices {
