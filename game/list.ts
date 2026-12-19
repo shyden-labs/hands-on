@@ -527,6 +527,10 @@ const GOALS = {
   multiday: EACH_STEP,
   partialdays: EACH_STEP,
   fulldays: EACH_STEP,
+  marathon: EACH_STEP,
+  metronome: [2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 16, 18, 20, 21, 25, 28, 30, 35, 40, 50, 60, 75, 90, 100],
+  tiny: EACH_STEP,
+  onelang: [2, 3, 4, 5, 6, 8, 10, 12, 14, 16, 18, 20, 24, 28, 32],
   switches: [1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50],
   keptgoing: [2, 3, 5, 7, 10, 14, 21, 30, 45, 60, 75, 90, 100, 120, 150, 180, 200, 250, 300, 365, 400, 500, 600, 730, 1000],
   solid: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 16, 18, 20, 25, 30, 35, 40, 45, 50, 60, 70, 85, 100],
@@ -924,6 +928,88 @@ ladder(
   (n) => `Get something right in a fully hands-on session on ${plural(n, 'day')}`,
   'At the Wheel',
 );
+// Surprises: things a player may not know counted (shyden-labs/hands-on#42).
+ladder(
+  'Craft',
+  'Surprises',
+  'marathon',
+  'Marathon days',
+  'marathons',
+  (n) => `Get right answers 12 hours or more apart on ${plural(n, 'day')}`,
+  'Marathon',
+);
+ladder(
+  'Craft',
+  'Surprises',
+  'metronome',
+  'Same number every day',
+  'metronome',
+  (n) => `Get the same number right ${n} days in a row, counted once they are over`,
+  'Metronome',
+);
+ladder(
+  'Craft',
+  'Surprises',
+  'tiny',
+  'Small but hard',
+  'tiny',
+  (n) => `Get ${plural(n, 'one-line piece')} right at difficulty 26 or higher`,
+  'Pocket',
+);
+ladder(
+  'Craft',
+  'Surprises',
+  'onelang',
+  'Skills in one language',
+  'oneLanguage',
+  (n) => `Get ${n} different skills right in one language`,
+  'All-Rounder',
+);
+/** The round XP totals with a medal, smallest first. */
+export const ROUND = [100, 1000, 10_000, 100_000];
+const roundOf = (size: number, name: string): Own =>
+  once(
+    `round-${size}`,
+    name,
+    `Land on an XP total that is an exact multiple of ${size.toLocaleString('en-GB')}`,
+    size < 1000 ? String(size) : `${size / 1000}k`,
+    'roundest',
+    (m) => m.roundest >= size,
+  );
+const mirrorOf = (goal: number, name: string): Own => ({
+  id: `palindrome-${goal}`,
+  name,
+  goal,
+  what: `Land on ${plural(goal, 'XP total')} of 3 digits or more reading the same both ways, such as 505`,
+  tally: 'palindromes',
+  read: (m) => m.palindromes,
+});
+// The sun's turning points, by month so they hold in either hemisphere, on either date each can fall on.
+const TURNS: [id: string, name: string, when: string, label: string, dates: string[]][] = [
+  ['mar', 'Equal Night', 'at the March equinox, 20 or 21 March', 'Mar', ['03-20', '03-21']],
+  ['jun', 'Sun Stands Still', 'at the June solstice, 20 or 21 June', 'Jun', ['06-20', '06-21']],
+  ['sep', 'In the Balance', 'at the September equinox, 22 or 23 September', 'Sep', ['09-22', '09-23']],
+  ['dec', 'Turning Point', 'at the December solstice, 21 or 22 December', 'Dec', ['12-21', '12-22']],
+];
+const onTurn = (m: Tally, dates: string[]) => dates.some((d) => m.dates.has(d));
+card('Craft', 'Surprises', 'surprise', 'Surprises', [
+  once('mode-auto', 'Autopilot', 'Get something right in a fully auto session', 'Auto', 'modes', (m) => m.modes.has('auto')),
+  roundOf(100, 'Tidy Sum'),
+  mirrorOf(1, 'Same Both Ways'),
+  ...TURNS.map(([id, name, when, label, dates]) =>
+    once(`turn-${id}`, name, `Get one right ${when}`, label, 'dates', (m) => onTurn(m, dates)),
+  ),
+  once('lucky-sevens', 'Lucky Sevens', 'Get one right at 07:07 on the 7th of a month', '7', 'luckySevens', (m) => m.luckySevens),
+  roundOf(1000, 'Nice and Even'),
+  mirrorOf(3, 'Never Odd or Even'),
+  once('mode-all', 'All Three Ways', 'Get something right in each of the three hands-on modes', '3', 'modes', (m) => m.modes.size === 3),
+  once('turn-all', 'Around the Sun', 'Get one right at both equinoxes and both solstices', '4', 'dates', (m) =>
+    TURNS.every(([, , , , dates]) => onTurn(m, dates)),
+  ),
+  roundOf(10_000, 'Clean Odometer'),
+  mirrorOf(5, 'Mirror Mirror'),
+  roundOf(100_000, 'Six Figures Flat'),
+]);
 ladder('Craft', 'Projects', 'projects', 'Projects', 'projects', (n) => `Write code in ${plural(n, 'project')}`, 'Project');
 ladder(
   'Craft',
