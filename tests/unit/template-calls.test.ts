@@ -11,7 +11,6 @@ import { parse } from 'yaml';
 const ENTRIES = ['.github/workflows/pull-request.yml', '.github/workflows/daily.yml'];
 // dependabot-automerge.yml stays Hands-On's own: it turns auto-merge on only once the base branch requires checks, so a
 // new copy merges nothing before its setup protects main (shyden-labs/hands-on#89); the template's has no such guard yet.
-// visual.yml stays too: the template's names an older Playwright image than this project's @playwright/test.
 const CALLED = ['checks', 'sonarcloud', 'workflow-lint', 'token-expiry'];
 const CALL = /^shyden-labs\/repo-template\/\.github\/workflows\/([a-z-]+)\.yml@([0-9a-f]{40})$/;
 const COMMENT = /uses: shyden-labs\/repo-template\/\.github\/workflows\/[a-z-]+\.yml@[0-9a-f]{40} # (v\d+\.\d+\.\d+)$/gm;
