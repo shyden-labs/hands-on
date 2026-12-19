@@ -295,7 +295,7 @@ function Connect-HandsOnGitHub {
     if ($signedIn) {
         Write-HandsOnLine 'You are already signed in to GitHub.'
     }
-    elseif ($why.Contains('Error:') -and -not $why.Contains('Error:HTTP4')) {
+    elseif ($why.Contains('Error:') -and $why -notmatch 'statuscode:4|HTTP4') {
         Write-HandsOnLine 'GitHub did not answer in time to check your sign-in, so the one on this computer is used.'
     }
     else {

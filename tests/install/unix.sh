@@ -274,8 +274,14 @@ case "$helper" in *'gh auth git-credential'*) ;; *) fail "git does not use gh's 
 phase 'a GitHub that never answers signs no one out'
 # gh fails the same way for a sign-in GitHub refuses and for no answer in its 30 s, and the install read both as signed
 # out (shyden-labs/hands-on#294). The real gh asks GitHub through a server that takes the connection and never answers.
-"$home/.hands-on/node/bin/node" -e 'require("net").createServer(() => {}).listen(8999, "127.0.0.1")' &
+"$home/.hands-on/node/bin/node" -e 'require("net").createServer(() => {}).listen(8999, "127.0.0.1", () => console.log("up"))' >"$tmp/silent.txt" &
 silent=$!
+waited=0
+until [ -s "$tmp/silent.txt" ]; do
+  [ "$waited" -lt 30 ] || fail 'the server that never answers did not start within 30 s'
+  sleep 1
+  waited=$((waited + 1))
+done
 slow="GH_TOKEN='$GH_TOKEN' HTTPS_PROXY='http://127.0.0.1:8999'"
 as_friend "$slow '$home/.hands-on/gh/bin/gh' auth status" >"$tmp/gh-slow.txt" 2>&1 && code=0 || code=$?
 echo "gh auth status with no answer, exit $code: $(cat "$tmp/gh-slow.txt")"

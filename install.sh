@@ -567,7 +567,7 @@ next 'Signing in to GitHub'
 signed=yes
 checked="$(limited 'gh auth status' 90 gh auth status 2>&1)" ||
   case "$checked" in
-    *'Error: HTTP 4'*) signed=no ;;
+    *'status code: 4'* | *'HTTP 4'*) signed=no ;;
     *'Error: '*) signed=unchecked ;;
     *) signed=no ;;
   esac

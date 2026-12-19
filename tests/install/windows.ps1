@@ -228,6 +228,13 @@ while True:
     if ($slow.Code -ne 0) { Exit-Proof "no answer from GitHub stopped a signed-in install: $($slow.Text)" }
     if (-not $slow.Text.Contains('GitHub did not answer in time')) { Exit-Proof "it did not say GitHub was slow: $($slow.Text)" }
     if ($slow.Text.Contains('one-time code')) { Exit-Proof "it asked a signed-in player to sign in: $($slow.Text)" }
+    # A sign-in GitHub refuses is still asked for again.
+    $token = $env:GH_TOKEN
+    $env:GH_TOKEN = 'ghp_notARealKey'
+    $env:HANDS_ON_OPEN_LOG = Join-Path $env:RUNNER_TEMP 'refused-opened.log'
+    $refused = Invoke-Pasted 'refused'
+    $env:GH_TOKEN = $token
+    if (-not $refused.Text.Contains('one-time code')) { Exit-Proof "a refused sign-in was not asked for again: $($refused.Text)" }
 
     # Signing in from the link (shyden-labs/hands-on#123): gh waited for Enter before it looked for the approval, so one
     # made by clicking the link was never seen, and the install sat still. No one can type a code here, so a stand-in gh
