@@ -1,6 +1,9 @@
 {
   "name": "hands-on",
   "private": true,
+  "workspaces": [
+    "workers/sign-in"
+  ],
   "type": "module",
   "engines": {
     "node": "^24.16.0 || >=26.3.0"
@@ -10,7 +13,7 @@
     "test:coverage": "vitest run --config vitest.unit.config.ts --coverage.enabled",
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "test:e2e": "playwright test --config tests/e2e/playwright.config.ts",
-    "typecheck": "tsc --noEmit -p .",
+    "typecheck": "tsc --noEmit -p . && cd workers/sign-in && cf workers types > /dev/null && tsc --noEmit -p .",
     "lint": "eslint --max-warnings 0 .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
@@ -30,7 +33,6 @@
     "@vitest/coverage-v8": "5.1.2",
     "eslint": "10.16.0",
     "husky": "9.1.7",
-    "jose": "6.3.1",
     "lint-staged": "17.7.0",
     "prettier": "3.10.2",
     "typescript": "6.0.3",
@@ -39,7 +41,8 @@
     "yaml": "2.9.1"
   },
   "allowScripts": {
-    "fsevents": false
+    "fsevents": false,
+    "workerd": false
   },
   "lint-staged": {
     "*": "prettier --write --ignore-unknown",

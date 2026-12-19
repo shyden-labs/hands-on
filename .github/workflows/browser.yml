@@ -81,7 +81,9 @@ jobs:
             sleep 15
           done
       - name: Browser checks
-        run: npm run test:e2e -- --shard=${{ matrix.shardIndex }}/${{ matrix.shardTotal }}
+        run: >-
+          npm run test:e2e -- --shard=${{ matrix.shardIndex }}/${{ matrix.shardTotal }}
+          --project 'chromium-*' --project 'chrome-*' --project 'firefox-*' --project 'msedge-*'
       # Each shard's blob report, for the merge job; a day is enough, as in Playwright's sharding guide.
       - name: Keep this shard report
         if: ${{ !cancelled() }}
@@ -102,10 +104,82 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  # WebKit runs on macOS: its Linux build keeps no cookie from another site, so the sign-in cannot work there, while
+  # macOS 26's keeps the Worker's Partitioned one, as Safari does (measured 2026-12-19, shyden-labs/hands-on#227).
+  # Playwright's docs call WebKit on macOS the closest to Safari.
+  webkit:
+    permissions:
+      contents: read
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Read the exact Node version
+        id: node
+        env:
+          NODE_VERSION_FILE: docker/node/Dockerfile
+        run: |
+          version="$(sed -nE 's/^FROM node:([0-9]+\.[0-9]+\.[0-9]+)$/\1/p' "$NODE_VERSION_FILE")"
+          if [ -z "$version" ]; then
+            echo "::error file=$NODE_VERSION_FILE::No line 'FROM node:<major>.<minor>.<patch>' in $NODE_VERSION_FILE"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v7.2.0
+        timeout-minutes: 5
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+          package-manager-cache: false
+      - uses: shyden-labs/repo-template/.github/actions/template-root@v0.4.2
+        id: template
+      - name: Install
+        timeout-minutes: 10
+        env:
+          TEMPLATE_ROOT: ${{ steps.template.outputs.path }}
+        run: node "$TEMPLATE_ROOT/scripts/npm-ci.ts"
+      - name: Keep Playwright's WebKit between runs
+        uses: actions/cache@v6.1.0
+        with:
+          path: ~/Library/Caches/ms-playwright
+          key: playwright-webkit-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      # Downloads only what the cache did not hold. A download that fails is tried again in this step, up to 3 times,
+      # 15 s apart, each failure named (Shyden, 2026-12-13, shyden-labs/repo-template#351).
+      - name: Install WebKit
+        timeout-minutes: 10
+        run: |
+          for attempt in 1 2 3; do
+            node_modules/.bin/playwright install webkit && break
+            echo "::warning::Download $attempt of 3 of Playwright's WebKit failed"
+            if [ "$attempt" = 3 ]; then
+              echo "::error title=browser::Playwright's WebKit could not be installed in 3 tries"
+              exit 1
+            fi
+            sleep 15
+          done
+      - name: Browser checks
+        run: npm run test:e2e -- --project 'webkit-*'
+      - name: Keep the WebKit report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: blob-report-webkit
+          path: blob-report/
+          retention-days: 1
+      - name: What the failed checks saw
+        if: ${{ failure() || cancelled() }}
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: browser-results-webkit
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
   # Joins every shard's blob report into the JSON report and the assertion counts (tests/e2e/merge.config.ts), then runs
   # the one-suite check over them (shyden-labs/hands-on#251).
   merge:
-    needs: browser
+    needs: [browser, webkit]
     if: ${{ !cancelled() }}
     # Merging and listing need no browser, so this job runs on the runner, whose GitHub CLI downloads the reports
     # (shyden-labs/hands-on#258); `actions: read` lets it read this run's artifacts.
