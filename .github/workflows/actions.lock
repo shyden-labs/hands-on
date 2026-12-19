@@ -27,7 +27,6 @@ workflows:
         - 'actions/setup-node@v7.2.0'
     '.github/workflows/release-assets.yml':
         - 'actions/checkout@v7.0.1'
-    '.github/workflows/token-expiry.yml': []
     '.github/workflows/visual-capture.yml': []
     '.github/workflows/visual.yml':
         - 'actions/checkout@v7.0.1'
