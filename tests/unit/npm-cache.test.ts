@@ -21,7 +21,7 @@ const jobs = readdirSync(FOLDER)
     return Object.entries(workflow.jobs).map(([name, { steps = [] }]) => ({ job: `${file} / ${name}`, steps }));
   });
 const nodeSetUp = (steps: Step[]) => steps.find((step) => step.uses?.startsWith('actions/setup-node@'))?.with;
-const INSTALLS = ['browser.yml / browser', 'browser.yml / webkit', 'browser.yml / merge', 'visual.yml / visual'];
+const INSTALLS = ['browser.yml / browser', 'browser.yml / webkit', 'browser.yml / merge'];
 
 describe("npm's cache in CI", () => {
   it('is checked in every job that installs packages', () => {

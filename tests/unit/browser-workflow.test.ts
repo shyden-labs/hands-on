@@ -4,8 +4,8 @@ import { parse } from 'yaml';
 
 /**
  * When a browser check fails, CI keeps what Playwright saw (shyden-labs/hands-on#193): test-results/, with each failed
- * test's error-context.md, as Playwright's CI guide does (playwright.dev/docs/ci-intro), and as visual.yml already does
- * for its comparisons. A passing run uploads nothing. Reading a file is not a process or a connection, so this stays a
+ * test's error-context.md, as Playwright's CI guide does (playwright.dev/docs/ci-intro). A passing
+ * run uploads nothing. Reading a file is not a process or a connection, so this stays a
  * unit test.
  */
 interface Step {
