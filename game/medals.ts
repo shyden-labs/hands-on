@@ -690,16 +690,13 @@ Object.assign(ART, {
   fulldays: ['#d6e4ff', '#12306b', dot(50, 52, 28, N) + dot(50, 52, 20, W) + line('M30 52H70M50 52V72', N, 6) + dot(50, 52, 7, Y)],
 } satisfies Record<string, Picture>);
 // Surprises (shyden-labs/hands-on#42). The sun's turns: level with the horizon at an equinox, high or low at a solstice.
-const sunAt = (y: number) => many(8, (i) => turn(i * 45, line(`M50 ${y - 21}V${y - 17}`, Y, 4), 50, y)) + dot(50, y, 12, Y);
-const HORIZON = line('M20 62H80', W, 4);
+const sunAt = (y: number) => many(8, (i) => turn(i * 45, line(`M50 ${y - 18}V${y - 15}`, Y, 4), 50, y)) + dot(50, y, 10, Y);
+const HORIZON = line('M20 56H80', W, 4);
 Object.assign(ART, {
   marathon: [
     '#d9f5e6',
     '#0f4a33',
-    line('M22 74C40 74 30 50 50 50S62 30 76 30', S, 7) +
-      dot(22, 74, 7, N) +
-      fill('M74 12V32M74 12L90 18L74 24Z', R) +
-      line('M74 12V32', W, 4),
+    line('M32 68C48 68 34 52 50 52S60 40 60 40', S, 7) + dot(32, 67, 5, N) + fill('M60 26L76 32L60 38Z', R) + line('M60 26V48', W, 4),
   ],
   metronome: [
     '#f3e3cf',
@@ -725,17 +722,25 @@ Object.assign(ART, {
   'mode-all': ['#ffe6f1', '#6b1740', dot(50, 34, 16, R) + dot(35, 60, 16, B) + dot(65, 60, 16, N)],
   round: ['#fff1c9', '#5f4300', dot(50, 50, 30, Y) + dot(50, 50, 22, O) + line('M50 38V62M38 50H62', W, 6)],
   palindrome: ['#e0f7f4', '#0d4a44', line('M50 20V80', W, 4) + fill('M42 30V70L18 50Z', B) + fill('M58 30V70L82 50Z', P)],
-  'turn-mar': ['#e2f7d5', '#2a5416', sunAt(62) + HORIZON + line('M34 78Q40 70 46 78M54 78Q60 70 66 78', N, 4)],
-  'turn-jun': ['#cfeaff', '#0f4b80', sunAt(38) + HORIZON],
+  'turn-mar': [
+    '#e2f7d5',
+    '#2a5416',
+    sunAt(52) + box(18, 56, 64, 26, 0, '#2a5416') + HORIZON + line('M36 66Q40 60 44 66M56 66Q60 60 64 66', N, 4),
+  ],
+  'turn-jun': ['#cfeaff', '#0f4b80', sunAt(38) + box(18, 56, 64, 26, 0, '#0f4b80') + HORIZON],
   'turn-sep': [
     '#ffe2c7',
     '#6d3206',
-    sunAt(62) + HORIZON + fill('M36 70Q50 70 50 84Q36 84 36 70Z', O) + fill('M64 70Q50 70 50 84Q64 84 64 70Z', R),
+    sunAt(52) +
+      box(18, 56, 64, 26, 0, '#6d3206') +
+      HORIZON +
+      turn(-30, fill('M34 60Q44 62 40 72Q30 70 34 60Z', O), 38, 66) +
+      turn(30, fill('M58 60Q68 62 64 72Q54 70 58 60Z', R), 62, 66),
   ],
   'turn-dec': [
     '#dfe3ff',
     '#1a2260',
-    sunAt(76) + box(16, 64, 68, 24, 0, '#1a2260') + HORIZON + dot(32, 30, 3) + dot(68, 24, 3) + dot(54, 38, 2),
+    sunAt(62) + box(18, 56, 64, 26, 0, '#1a2260') + HORIZON + dot(34, 36, 3) + dot(64, 32, 3) + dot(48, 28, 2),
   ],
   'turn-all': [
     '#e9e4ff',
