@@ -57,6 +57,8 @@ export class Renewal {
   readonly #env: Env;
   readonly #ask: typeof fetch;
   #underWay: Promise<Sealed | 'refused'> | null = null;
+  /** Set before anything is waited for, so a renewal that comes while the sign-out is being stored sees it too. */
+  #signedOut = false;
 
   constructor(state: RenewalState, env: Env, ask: typeof fetch = fetch) {
     this.#storage = state.storage;
@@ -73,25 +75,33 @@ export class Renewal {
     });
     try {
       const found = await this.#underWay;
-      return found === 'refused' ? new Response(null, { status: 401 }) : Response.json(found);
+      return found === 'refused' || this.#signedOut ? new Response(null, { status: 401 }) : Response.json(found);
     } catch {
       return new Response(null, { status: 502 });
     }
   }
 
   alarm(): Promise<void> {
+    this.#signedOut = false;
     return this.#storage.deleteAll();
   }
 
-  /** What was kept (200), kept no longer, or nothing (404); a renewal under way is waited for, so it cannot be missed. */
+  /**
+   * What was kept (200), kept no longer, or nothing (404). A renewal under way is waited for, so it cannot be missed, and
+   * one that comes later, from a page load that crossed the sign-out, is refused (shyden-labs/hands-on#301).
+   */
   async #takeBack(): Promise<Response> {
-    await this.#underWay;
+    this.#signedOut = true;
+    await this.#underWay?.catch(() => undefined);
     const kept = (await this.#storage.get('kept')) as Kept | undefined;
     await this.#storage.deleteAll();
+    await this.#storage.put('signedOut', true);
+    await this.#storage.setAlarm(Date.now() + KEEP_FOR);
     return kept ? Response.json(kept) : new Response(null, { status: 404 });
   }
 
   async #renew({ repo, sealed }: Spent): Promise<Sealed | 'refused'> {
+    if (this.#signedOut || (await this.#storage.get('signedOut'))) return 'refused';
     const keys = await open(sealed, repo, this.#env.COOKIE_KEY);
     if (!keys) return 'refused';
     const kept = (await this.#storage.get('kept')) as Kept | undefined;
