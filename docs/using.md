@@ -43,6 +43,9 @@ once to allow the Shyden Labs Hands-On app; then the page shows that you are sig
 the account that owns your copy can sign in to change it: with another account, the page says so and offers to sign
 in as you. You stay signed in for that browser tab, and Sign out ends it.
 
+The button on your picture opens both: change the picture, or pick an unlocked badge to wear. Pick **No badge** to take
+it off. A badge saves as soon as you pick it.
+
 ## Languages
 
 The game's languages are the ones used in your active GitHub projects (pushed to in the last 90 days, not forks or

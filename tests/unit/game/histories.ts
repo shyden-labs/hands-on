@@ -114,6 +114,33 @@ function playStyle(): Entry[] {
   return log;
 }
 
+/**
+ * The surprises (shyden-labs/hands-on#42). It starts before combos, so XP is exact: 119 steps by hand at 5 XP pass 505 to
+ * 595, then three pieces at each difficulty to 49 (36,750 XP), 125 at 50 (62,500) and 31 steps land on 100,000. After
+ * that, every skill in one language, then 500 days with one-line answers 12 hours apart, one at 07:07 on a 7th.
+ */
+function surprises(): Entry[] {
+  const start = { at: '2026-12-01T10:00' };
+  const log: Entry[] = [];
+  const add = (n: number, over: Partial<Entry>) => {
+    for (let i = 0; i < n; i++) log.push(code({ ...start, ...over }));
+  };
+  add(119, { kind: 'action' });
+  add(49 * 3 + 125, {});
+  add(31, { kind: 'action' });
+  for (const [topic] of TOPICS) add(1, { topics: [topic] });
+  for (const mode of ['auto', 'partial', 'full'] as const) add(1, { mode });
+  for (let d = 0; d < 500; d++) for (const time of ['07:07', '19:07']) log.push(code({ at: `${date(d)}T${time}`, lines: 1 }));
+  return log;
+}
+
+/** 500 days, each played once in each hands-on mode (shyden-labs/hands-on#41). */
+function modes(): Entry[] {
+  const log: Entry[] = [];
+  for (let d = 0; d < 500; d++) for (const mode of ['partial', 'full'] as const) log.push(code({ at: `${date(d)}T10:00`, mode }));
+  return log;
+}
+
 type Share = (medal: Medal) => boolean;
 const tallies =
   (...names: (keyof Tally)[]): Share =>
@@ -183,6 +210,7 @@ export const HISTORIES: Record<string, { build: () => Entry[]; share: Share }> =
         'fullMonths',
         'keptGoing',
         'longestBreak',
+        'metronome',
         'monthRun',
         'noFreeze',
         'streak',
@@ -198,6 +226,11 @@ export const HISTORIES: Record<string, { build: () => Entry[]; share: Share }> =
     build: volume,
     share: either(tallies('wins', 'blanks', 'keptClaude', 'language', 'lines', 'topic'), ids('hidden-23', 'hidden-24', 'mastery-reclaim')),
   },
+  surprises: {
+    build: surprises,
+    share: tallies('marathons', 'tiny', 'oneLanguage', 'roundest', 'palindromes', 'modes', 'luckySevens'),
+  },
+  modes: { build: modes, share: tallies('partialDays', 'fullDays') },
   playStyle: {
     build: playStyle,
     share: tallies('topCombos', 'bests', 'projDay', 'projWeek', 'multiDays', 'switches'),

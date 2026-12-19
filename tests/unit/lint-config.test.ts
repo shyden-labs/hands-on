@@ -72,7 +72,8 @@ describe('eslint.config.js', () => {
     expect(config.flatMap((c) => (Object.keys(c).length === 1 ? (c.ignores ?? []) : []))).toEqual([
       'coverage/',
       'node_modules/',
-      'scripts/workflow-lint/dist/',
+      // cf's build output and generated types (shyden-labs/hands-on#240).
+      '**/.cloudflare/',
     ]);
   });
 });

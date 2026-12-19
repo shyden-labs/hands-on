@@ -55,24 +55,42 @@ async function fullHeightOnTheLeft(page: Page, drawer: Locator) {
   expect.soft(box?.height, 'to the bottom of the screen').toBeCloseTo(height, 0);
 }
 
-/** None of the page's content is under the drawer. */
-async function coversNothing(page: Page, drawer: Locator) {
-  for (const content of await page.locator('main .band > *').all())
-    expect.soft(await overlap(drawer, content), 'the drawer covers content').toBe(false);
+/**
+ * None of the page's content is under the drawer. Every block is measured in one frame with one call: two boundingBox()
+ * round trips a block took 69.5 s of the test's 90 s in WebKit on CI (426 calls, run 50091589618) (shyden-labs/hands-on#251).
+ */
+async function coversNothing(drawer: Locator) {
+  const covered = await drawer.evaluate((nav) => {
+    const x = nav.getBoundingClientRect();
+    return [...document.querySelectorAll('main .band > *')].map((el) => {
+      const y = el.getBoundingClientRect();
+      return Math.min(x.right, y.right) - Math.max(x.left, y.left) > 1 && Math.min(x.bottom, y.bottom) - Math.max(x.top, y.top) > 1;
+    });
+  });
+  expect.soft(covered.length, 'the page has content to check').toBeGreaterThan(0);
+  for (const each of covered) expect.soft(each, 'the drawer covers content').toBe(false);
 }
 
 test('on a wide screen, the drawer is open beside the content, goes to each section, and folds away', async ({ player }) => {
+  // One journey making every check (one journey, all its assertions): 17 s in Chromium and up to 34 s in Firefox, WebKit
+  // and Edge on CI, with no step hanging (traces of run 50063571953), so it gets Playwright's slow-test time
+  // (playwright.dev/docs/test-timeouts) (shyden-labs/hands-on#251).
+  test.slow();
   const drawer = player.getByRole('navigation', { name: 'On this page' });
   const fold = drawer.getByRole('button', { name: 'Sections menu', exact: true });
+  const address = player.url();
   for (const width of WIDE)
     await test.step(`${width} pixels wide`, async () => {
       await player.setViewportSize({ width, height: 900 });
-      await player.reload();
+      // Opened afresh, as a visitor does: a reload would keep the #recent the width before left in the address. Playwright's
+      // WebKit once then drew the page at that section while its scripts still read the top, and stayed blank (run
+      // 50414014532). Safari itself did not in 120 such reloads and 70 jumps (runs 50442970949 and 50444588101).
+      await player.goto(address);
       await expect(drawer).toBeVisible();
       await expect(drawer.getByRole('link')).toHaveText(SECTIONS.map(([name]) => name));
       await expect(player.getByRole('button', { name: 'Sections', exact: true })).toBeHidden();
       await fullHeightOnTheLeft(player, drawer);
-      await coversNothing(player, drawer);
+      await coversNothing(drawer);
       expect.soft(await drawer.evaluate((el) => getComputedStyle(el).backgroundColor), 'its own background').not.toMatch(CLEAR);
       expect.soft(await contrast(drawer, true), 'its edge stands out (WCAG 1.4.11)').toBeGreaterThanOrEqual(3);
       for (const link of await drawer.getByRole('link').all()) expect.soft(await contrast(link), 'a link').toBeGreaterThanOrEqual(4.5);
@@ -103,7 +121,7 @@ test('on a wide screen, the drawer is open beside the content, goes to each sect
       expect.soft(await contrast(drawer.getByRole('link', { name: 'Badges' })), 'a link under the mouse').toBeGreaterThanOrEqual(4.5);
       // It stays where it is while the page scrolls.
       await fullHeightOnTheLeft(player, drawer);
-      await coversNothing(player, drawer);
+      await coversNothing(drawer);
 
       // A real wheel scroll back up moves the mark to the section now in view, once the page's own smooth jump ends.
       const moved = () =>
@@ -124,32 +142,35 @@ test('on a wide screen, the drawer is open beside the content, goes to each sect
       await expect(drawer.locator('[aria-current]')).toHaveCount(1);
 
       // Folded, right to left, into a slim strip down the whole left edge; the content still covers nothing.
-      await fold.click();
+      // From the keyboard, whose focus stays on the button. (A click leaves the focus alone in Safari.)
+      await fold.focus();
+      await player.keyboard.press('Enter');
       await expect(fold).toHaveAttribute('aria-expanded', 'false');
       await expect(drawer.getByRole('link')).toHaveCount(0);
       await fullHeightOnTheLeft(player, drawer);
       const strip = (await placeOf(player, drawer)).box?.width ?? 0;
       expect.soft(strip, 'a slim strip').toBeLessThanOrEqual(64);
       expect.soft(strip, 'wide enough to press').toBeGreaterThanOrEqual(44);
-      await coversNothing(player, drawer);
+      await coversNothing(drawer);
       await expect(fold).toBeFocused();
       expect.soft(await contrast(fold), 'the open button').toBeGreaterThanOrEqual(4.5);
-      // And open again from the keyboard.
-      await player.keyboard.press('Enter');
+      // And open again with a click.
+      await fold.click();
       await expect(fold).toHaveAttribute('aria-expanded', 'true');
       await expect(drawer.getByRole('link')).toHaveText(SECTIONS.map(([name]) => name));
       await fullHeightOnTheLeft(player, drawer);
-      await coversNothing(player, drawer);
+      await coversNothing(drawer);
     });
 });
 
 test('on narrower screens, a Sections button slides the drawer out over a dimmed page, and it closes again', async ({ player }) => {
   const open = player.getByRole('button', { name: 'Sections', exact: true });
   const drawer = player.getByRole('navigation', { name: 'On this page' });
+  const address = player.url();
   for (const width of NARROW)
     await test.step(`${width} pixels wide`, async () => {
       await player.setViewportSize({ width, height: 800 });
-      await player.reload();
+      await player.goto(address);
       await expect(open).toBeVisible();
       await expect(open).toHaveAttribute('aria-expanded', 'false');
       await expect(drawer).toBeHidden();
@@ -201,7 +222,9 @@ test('Back to top shows only once scrolled past the first screen, and returns to
   for (const width of [...WIDTHS, 1920])
     await test.step(`${width} pixels wide`, async () => {
       await player.setViewportSize({ width, height: 800 });
-      await player.reload();
+      // A fresh load, not a reload: a reload restores the last scroll position WebKit saved, which can lag the
+      // Back to top scroll just made (CI run 50100296477 reloaded mid-page), and this checks a page opened at the top.
+      await player.goto(player.url());
       await expect(back).toBeHidden();
       await player.mouse.move(width / 2, 400);
       await player.mouse.wheel(0, 2400);

@@ -1,4 +1,5 @@
 // The wearable badges: cosmic emblems, drawn here as SVG. Each unlocks with one achievement (`needs`).
+import { FAMILIES, type Tone } from './badge-families.ts';
 import { pick } from './pick.ts';
 
 const rnd = (seed: number) => {
@@ -23,6 +24,8 @@ interface Paint {
   r: () => number;
   a: string;
   b: string;
+  /** A few letters for the scenes with a place for them. */
+  mark: string;
 }
 type Scene = (paint: Paint) => string;
 /** `needs` is the medal that unlocks it, and `rank` its frame. */
@@ -53,7 +56,7 @@ const glow = (x: number, y: number, r: number, c: string, o = 1) => {
 const turn = (deg: number, inner: string, x = 100, y = 100) => `<g transform="rotate(${deg} ${x} ${y})">${inner}</g>`;
 
 /** The crest round a scene. Rank 0 is a disc, 1 a hexagon, 2 a twelve-point star, 3 a rayed sun with a jewel. */
-function emblem(rank: number, [bright, mid, deep]: Colours, seed: number, scene: Scene): string {
+function emblem(rank: number, [bright, mid, deep]: Colours, seed: number, scene: Scene, mark = ''): string {
   gid = 0;
   const r = rnd(seed),
     [ring, ringFill] = fade(bright, mid, 'x1="0" y1="0" x2="1" y2="1"');
@@ -90,7 +93,7 @@ function emblem(rank: number, [bright, mid, deep]: Colours, seed: number, scene:
       () =>
         `<circle cx="${n1(26 + r() * 148)}" cy="${n1(26 + r() * 148)}" r="${n1(0.5 + r() * 1.3)}" fill="#fff" opacity="${n1(0.35 + r() * 0.6)}"/>`,
     ),
-    scene({ r, a: bright, b: mid }),
+    scene({ r, a: bright, b: mid, mark }),
     `<ellipse cx="100" cy="46" rx="58" ry="30" fill="url(#h)"/></g><circle cx="100" cy="100" r="75" fill="none" stroke="#ffffff66" stroke-width="1.5"/>`,
     jewel,
     `</svg>`,
@@ -101,6 +104,9 @@ const ray = (a: number, from: number, to: number, w: number, fill: string) =>
   turn(a, `<path d="M${100 - w} ${100 - from}L100 ${100 - to}L${100 + w} ${100 - from}Z" fill="${fill}"/>`);
 const hills = (c: string, y: number) =>
   `<path d="M20 ${y}L52 ${y - 24}L76 ${y - 4}L106 ${y - 38}L134 ${y - 8}L154 ${y - 22}L184 ${y + 6}V190H20Z" fill="${c}"/>`;
+
+const letters = (mark: string, y: number, size: number) =>
+  `<text x="100" y="${y}" font-family="system-ui,-apple-system,sans-serif" font-weight="800" font-size="${size}" text-anchor="middle" fill="#fff" stroke="#03040b" stroke-width="5" paint-order="stroke" stroke-linejoin="round">${mark}</text>`;
 
 const SCENES = {
   dawn: ({ a }: Paint) =>
@@ -429,6 +435,89 @@ const SCENES = {
         .join(''),
       star(100, 46, 10),
     ].join(''),
+  // The families past the first 32 (shyden-labs/hands-on#43).
+  world: ({ a, b, mark }: Paint) =>
+    [
+      glow(100, 100, 72, a, 0.8),
+      ball(100, 100, 50, a, b),
+      `<path d="M54 82q46 14 92 0M51 106q49 16 98 0M62 130q38 10 76 0" fill="none" stroke="#ffffff55" stroke-width="3"/>`,
+      `<ellipse cx="100" cy="100" rx="70" ry="15" fill="none" stroke="#fff" stroke-width="3" opacity=".7" transform="rotate(-16 100 100)" stroke-dasharray="72 76 400"/>`,
+      ball(158, 62, 9, '#fff', '#9aa8cc'),
+      letters(mark, 112, mark.length > 3 ? 28 : 34),
+    ].join(''),
+  station: ({ r, a, b, mark }: Paint) => {
+    const panels = 2 + Math.floor(r() * 3);
+    const wing = times(
+      panels,
+      (i) =>
+        `<rect x="${136 + i * 15}" y="82" width="13" height="36" rx="2" fill="${b}" stroke="#fff" stroke-width="1.5"/><path d="M${136 + i * 15} 100h13" stroke="#ffffff88"/>`,
+    );
+    return [
+      glow(100, 100, 70, a, 0.7),
+      `<circle cx="60" cy="178" r="46" fill="${b}" opacity=".55"/>`,
+      turn(
+        Math.round(r() * 30) - 15,
+        `<path d="M30 100H170" stroke="#cdd7f2" stroke-width="5"/>${wing}${turn(180, wing)}<path d="M100 66V44" stroke="#cdd7f2" stroke-width="4"/><circle cx="100" cy="42" r="6" fill="${a}"/><circle cx="100" cy="100" r="36" fill="#e9eefc"/><circle cx="100" cy="100" r="29" fill="#131c3f"/>`,
+      ),
+      letters(mark, 109, 25),
+    ].join('');
+  },
+  road: ({ a, b }: Paint) =>
+    `${glow(100, 84, 62, a, 0.9)}${ball(100, 80, 24, '#fffbe0', a)}<path d="M20 104H180V190H20Z" fill="${b}"/><path d="M20 104H180V190H20Z" fill="#070a1a99"/><path d="M94 104H106L150 190H50Z" fill="#1b2338"/><path d="M100 108V116M100 122V134M100 142V160M100 168V190" stroke="#fff" stroke-width="4"/><path d="M94 104L50 190M106 104L150 190" stroke="${a}" stroke-width="3"/>`,
+  pulse: ({ a, b }: Paint) => {
+    const beams = turn(28, `<path d="M100 100L82 20H118ZM100 100L82 180H118Z" fill="${a}" opacity=".55"/>`);
+    const rings = times(
+      3,
+      (i) => `<circle cx="100" cy="100" r="${34 + i * 15}" fill="none" stroke="${b}" stroke-width="3" opacity="${n1(0.9 - i * 0.25)}"/>`,
+    );
+    return `${beams}${rings}${glow(100, 100, 44, '#fff', 0.9)}${ball(100, 100, 20, '#fff', a)}`;
+  },
+  gem: ({ a, b }: Paint) =>
+    `${glow(100, 102, 70, a, 0.9)}<path d="M66 66H134L158 94L100 158L42 94Z" fill="${b}"/><path d="M66 66H134L120 94H80Z" fill="#fff" opacity=".75"/><path d="M80 94H120L100 158Z" fill="${a}"/><path d="M66 66L80 94H42ZM134 66L120 94H158Z" fill="${a}" opacity=".7"/><path d="M42 94H158M66 66L80 94L100 158L120 94L134 66" fill="none" stroke="#fff" stroke-width="2"/>${star(142, 60, 14)}${star(58, 130, 8)}`,
+  camp: ({ a, b }: Paint) =>
+    `${ball(138, 62, 14, '#fff', '#c9cfe4')}${star(66, 54, 8)}${star(96, 42, 5)}${hills('#0d1533', 128)}<path d="M20 140H180V190H20Z" fill="#060a18"/><path d="M100 78L148 148H52Z" fill="${b}"/><path d="M100 78L118 148H82Z" fill="${a}"/><path d="M100 78V70M100 78L92 68M100 78L108 68" stroke="#fff" stroke-width="3"/>${glow(100, 146, 30, a, 0.8)}`,
+  chain: ({ a }: Paint) => {
+    const dots: [number, number][] = [
+      [46, 122],
+      [70, 84],
+      [104, 100],
+      [126, 62],
+      [156, 84],
+      [138, 128],
+      [96, 146],
+    ];
+    const path = dots.map(([x, y]) => `${x} ${y}`).join('L');
+    const stars = dots.map(([x, y], i) => glow(x, y, 16, a, 0.9) + star(x, y, i % 2 ? 13 : 9)).join('');
+    return `<path d="M${path}" fill="none" stroke="${a}" stroke-width="3" opacity=".8"/>${stars}`;
+  },
+  rally: ({ a, b }: Paint) => {
+    const bat = (c: string) =>
+      `<rect x="94" y="118" width="12" height="38" rx="5" fill="#e6c79a"/><ellipse cx="100" cy="92" rx="26" ry="30" fill="${c}"/><path d="M78 112H122" stroke="#fff" stroke-width="4"/>`;
+    return `${glow(100, 90, 66, b, 0.6)}${turn(-38, bat(a), 100, 150)}${turn(38, bat(b), 100, 150)}${glow(100, 52, 22, '#fff')}${ball(100, 52, 10, '#fff', '#d3dcec')}`;
+  },
+  helm: ({ a, b }: Paint) => {
+    const spokes = times(8, (i) =>
+      turn(i * 45, `<rect x="96" y="32" width="8" height="54" rx="4" fill="${a}"/><circle cx="100" cy="34" r="7" fill="#fff"/>`),
+    );
+    return `${glow(100, 100, 72, a, 0.6)}${spokes}<circle cx="100" cy="100" r="44" fill="none" stroke="${b}" stroke-width="13"/><circle cx="100" cy="100" r="44" fill="none" stroke="#ffffff66" stroke-width="2"/>${ball(100, 100, 15, '#fff', a)}`;
+  },
+  sundial: ({ a, b }: Paint) => {
+    const marks = times(12, (i) => {
+      const at = (k: number) => `${n1(100 + k * Math.cos((i * Math.PI) / 6))} ${n1(116 + (k * Math.sin((i * Math.PI) / 6)) / 1.9)}`;
+      return `<path d="M${at(44)}L${at(54)}" stroke="#2c3764" stroke-width="3"/>`;
+    });
+    return `${glow(140, 54, 44, a, 1)}${ball(144, 50, 14, '#fffbe0', a)}<ellipse cx="100" cy="122" rx="62" ry="34" fill="#4d5a86"/><ellipse cx="100" cy="116" rx="62" ry="34" fill="#cdd7f2"/><ellipse cx="100" cy="116" rx="50" ry="26" fill="none" stroke="${b}" stroke-width="3"/>${marks}<path d="M100 116L58 128L96 122Z" fill="#2c376488"/><path d="M92 118L100 62L112 116Z" fill="${b}"/><path d="M100 62L112 116L104 118Z" fill="${a}"/>`;
+  },
+  gift: ({ a, b }: Paint) => {
+    const rays = times(7, (i) => turn(i * 24 - 72, `<path d="M98 92L94 34H106L102 92Z" fill="${a}" opacity=".5"/>`, 100, 100));
+    return `${glow(100, 78, 66, a, 0.9)}${rays}${star(100, 60, 22)}${star(68, 70, 9, a)}${star(134, 68, 10, a)}<rect x="58" y="104" width="84" height="50" rx="5" fill="${b}"/><rect x="52" y="94" width="96" height="16" rx="4" fill="${a}"/><rect x="92" y="94" width="16" height="60" fill="#fff" opacity=".85"/>`;
+  },
+  prism: ({ a, b }: Paint) => {
+    const bands = ['#ff5d5d', '#ff9d2e', '#ffd84a', '#3fcf8e', '#58b6f0', '#b08bff']
+      .map((c, i) => `<path d="M114 ${94 + i * 2}L184 ${76 + i * 13}V${89 + i * 13}L114 ${96 + i * 2}Z" fill="${c}"/>`)
+      .join('');
+    return `<path d="M22 118L84 96" stroke="#fff" stroke-width="6"/>${bands}${glow(100, 100, 50, a, 0.5)}<path d="M100 54L142 132H58Z" fill="${b}" opacity=".55"/><path d="M100 54L142 132H58Z" fill="none" stroke="#fff" stroke-width="4" stroke-linejoin="round"/><path d="M100 54L112 132" stroke="#ffffff88" stroke-width="2"/>`;
+  },
 };
 
 const badge = (
@@ -439,13 +528,14 @@ const badge = (
   rank: number,
   colours: Colours,
   scene: keyof typeof SCENES,
+  mark?: string,
 ): Badge => ({
   id,
   name,
   says,
   needs,
   rank,
-  svg: emblem(rank, colours, id.length * 31 + Number(id.codePointAt(0)) * 7 + Number(id.codePointAt(id.length - 1)), SCENES[scene]),
+  svg: emblem(rank, colours, id.length * 31 + Number(id.codePointAt(0)) * 7 + Number(id.codePointAt(id.length - 1)), SCENES[scene], mark),
 });
 const GOLD: Colours = ['#ffd866', '#ff9d2e', '#3a1a06'];
 const MINT: Colours = ['#5dffd5', '#149e86', '#062a2c'];
@@ -454,6 +544,14 @@ const VIOLET: Colours = ['#c3a6ff', '#6b4be8', '#1c0f4d'];
 const ROSE: Colours = ['#ffa3cf', '#d63a86', '#3d0a2b'];
 const FIRE: Colours = ['#ffd24a', '#ff5426', '#3d0a08'];
 const ICE: Colours = ['#c9f4ff', '#58b6f0', '#0a2a4a'];
+
+const LEAF: Colours = ['#b8f06a', '#4c9a2a', '#12290c'];
+const TONES: Record<Tone, Colours> = { gold: GOLD, mint: MINT, blue: BLUE, violet: VIOLET, rose: ROSE, fire: FIRE, ice: ICE, leaf: LEAF };
+const idOf = (name: string) =>
+  name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
 
 export const BADGES = [
   badge('first-light', 'First Light', 'The very first line of working code.', 'wins-1', 0, GOLD, 'dawn'),
@@ -488,4 +586,7 @@ export const BADGES = [
   badge('infinity', 'Infinity', 'Two hundred medals, and counting.', 'collector-200', 3, VIOLET, 'infinity'),
   badge('big-bang', 'Big Bang', 'A thousand answers. A whole universe.', 'wins-1000', 3, ROSE, 'bigbang'),
   badge('crown', 'Crown of Stars', 'The very top. There is nothing left to hide.', 'level-50', 3, GOLD, 'crown'),
+  ...FAMILIES.flatMap(({ scene, steps, mark }) =>
+    steps.map(([needs, rank, tone, name, says]) => badge(idOf(name), name, says, needs, rank, TONES[tone], scene, mark)),
+  ),
 ];

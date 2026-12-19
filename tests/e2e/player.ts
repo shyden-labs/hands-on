@@ -98,28 +98,74 @@ export const test = base.extend<{ rightToday: number; owner: boolean; story: Sto
 export const { expect } = test;
 
 /**
- * How strongly some text stands out from what is behind it, as WCAG measures it; with `edge`, how strongly an
- * element's top border stands out from what is around the element (WCAG 1.4.11).
+ * Moves to the next control with the keyboard, or the one before. In Safari on a Mac, Tab alone stops only at text fields
+ * unless its owner changes a setting, and Option+Tab stops at every control, so that is the key pressed there.
  */
-export async function contrast(text: Locator, edge = false): Promise<number> {
-  const colours = await text.evaluate((el, edge) => {
+export async function nextControl(page: Page, back = false): Promise<void> {
+  const safariOnMac = process.platform === 'darwin' && page.context().browser()?.browserType().name() === 'webkit';
+  await page.keyboard.press(`${safariOnMac ? 'Alt+' : ''}${back ? 'Shift+' : ''}Tab`);
+}
+
+/** What an element says, whether it can be seen, and its colour (or its top border's) and the colour behind it, as RGBA. */
+type Seen = { text: string; visible: boolean; colour: number[]; behind: number[] };
+
+/** Reads every element the locator finds in one call to the browser, however many there are. */
+const look = (elements: Locator, edge: boolean): Promise<Seen[]> =>
+  elements.evaluateAll((found, edge) => {
+    const canvas = Object.assign(document.createElement('canvas'), { width: 1, height: 1 });
+    const paint = canvas.getContext('2d', { willReadFrequently: true });
+    if (!paint) throw new Error('no canvas');
     const read = (colour: string) => {
-      const canvas = Object.assign(document.createElement('canvas'), { width: 1, height: 1 });
-      const paint = canvas.getContext('2d');
-      if (!paint) throw new Error('no canvas');
+      paint.clearRect(0, 0, 1, 1);
       paint.fillStyle = colour;
       paint.fillRect(0, 0, 1, 1);
       return [...paint.getImageData(0, 0, 1, 1).data];
     };
-    const from = edge ? el.parentElement : el;
-    let behind = from ? read(getComputedStyle(from).backgroundColor) : [0, 0, 0, 0];
-    for (let up = from?.parentElement; up && !behind[3]; up = up.parentElement) behind = read(getComputedStyle(up).backgroundColor);
-    const style = getComputedStyle(el);
-    return [read(edge ? style.borderTopColor : style.color), behind];
+    return found.map((el) => {
+      // A see-through background (a hover tint) shows the ones under it, so the layers are blended down to the first
+      // solid one, as the eye sees them (WCAG 2.2 relative luminance assumes the colour actually shown).
+      const layers: number[][] = [];
+      for (let up = edge ? el.parentElement : el; up && layers.at(-1)?.[3] !== 255; up = up.parentElement) {
+        const layer = read(getComputedStyle(up).backgroundColor);
+        if (layer[3]) layers.push(layer);
+      }
+      const behind = layers.reduceRight(
+        (under, [r = 0, g = 0, b = 0, a = 0]) => [r, g, b].map((c, i) => (c * a + (under[i] ?? 0) * (255 - a)) / 255).concat(255),
+        [255, 255, 255, 255],
+      );
+      const style = getComputedStyle(el);
+      const { width, height } = el.getBoundingClientRect();
+      return {
+        text: el.textContent.trim(),
+        visible: el.checkVisibility({ visibilityProperty: true }) && width > 0 && height > 0,
+        colour: read(edge ? style.borderTopColor : style.color),
+        behind,
+      };
+    });
   }, edge);
-  const light = colours.map((rgba) => {
+
+/** The contrast between the two colours, as WCAG measures it. */
+function ratio({ colour, behind }: Seen): number {
+  const light = [colour, behind].map((rgba) => {
     const [r = 0, g = 0, b = 0] = rgba.slice(0, 3).map((v) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
     return 0.2126 * r + 0.7152 * g + 0.0722 * b;
   });
   return (Math.max(...light) + 0.05) / (Math.min(...light) + 0.05);
+}
+
+/**
+ * How strongly some text stands out from what is behind it, as WCAG measures it; with `edge`, how strongly an
+ * element's top border stands out from what is around the element (WCAG 1.4.11).
+ */
+export async function contrast(text: Locator, edge = false): Promise<number> {
+  await base.expect(text).toHaveCount(1);
+  const [seen] = await look(text, edge);
+  if (!seen) throw new Error('the element went away while its colours were read');
+  return ratio(seen);
+}
+
+/** The contrast of every text that can be seen among these elements, read in one call: asking one by one takes minutes. */
+export async function contrasts(texts: Locator): Promise<{ text: string; ratio: number }[]> {
+  const seen = await look(texts, false);
+  return seen.filter(({ text, visible }) => visible && text).map((one) => ({ text: one.text, ratio: ratio(one) }));
 }

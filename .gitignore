@@ -1,7 +1,9 @@
 node_modules/
 .vite/
 coverage/
-scripts/workflow-lint/dist/
+# What a local browser or device run leaves behind; CI uploads its own (shyden-labs/hands-on#284).
+test-results/
+blob-report/
 # The player's own files: results go on the results branch, never main, and index.html and card.svg are built.
 /artifact.txt
 /badge.txt
@@ -15,3 +17,6 @@ scripts/workflow-lint/dist/
 /player.json
 # Kept on the player's machine only, never published: how the AI should treat them.
 /choices.json
+
+# cf build output and local state (shyden-labs/hands-on#240)
+.cloudflare/

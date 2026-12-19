@@ -64,6 +64,14 @@ describe('every new medal', () => {
     // The play-style ladders of shyden-labs/hands-on#41: play-style.test.ts.
     'combo',
     'bests',
+    'partialdays',
+    'fulldays',
+    // Surprises (shyden-labs/hands-on#42): surprises.test.ts.
+    'marathon',
+    'metronome',
+    'tiny',
+    'onelang',
+    'surprise',
     // Projects in one day and one week (shyden-labs/hands-on#40): projects-at-once.test.ts.
     'projday',
     'projweek',

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { finishSignIn, forgetOldKey, signedInAs, signOut, startSignIn, throughWorker } from '../../../game/sign-in.ts';
+import { askEarly, finishSignIn, forgetOldKey, signedInAs, signOut, startSignIn, throughWorker } from '../../../game/sign-in.ts';
 
 /**
  * The page's side of Sign in with GitHub (shyden-labs/hands-on#185; plan
@@ -192,6 +192,28 @@ describe('finishSignIn', () => {
     expect(keep.getItem(PENDING)).toBeNull();
   });
 
+  // RFC 9700 4.7.1: PKCE binds a sign-in to the browser that began it, so no nonce cookie is added (shyden-labs/hands-on#248,
+  // Shyden 2026-12-18). One browser begins; GitHub sends whoever approves back with the code: in another browser that
+  // code is never swapped, and the browser holding the verifier never sees it.
+  it('a sign-in begun in one browser and approved in another is never swapped', async () => {
+    const begun = tab();
+    let toGitHub = '';
+    await startSignIn({ clientId: 'Iv1.app', worker: WORKER, repo: REPO, keep: begun, go: (url) => (toGitHub = url), random });
+    const state = new URL(toGitHub).searchParams.get('state') ?? '';
+    const approvedIn = tab();
+    const { asked, ask } = worker(200, { signedIn: true });
+    const returned = `https://pages.test/?code=c1&state=${encodeURIComponent(state)}`;
+    await expect(
+      finishSignIn({ worker: WORKER, repo: REPO, href: returned, keep: approvedIn, ask, clean: () => undefined }),
+    ).rejects.toThrow('Sign-in did not finish in this tab. Press Sign in with GitHub again.');
+    expect(asked, 'the browser that approved never swaps the code').toEqual([]);
+    expect([...approvedIn.items], 'and keeps nothing').toEqual([]);
+    expect(JSON.parse(begun.getItem(PENDING) ?? '{}'), 'the verifier stays only in the browser that began').toEqual({
+      verifier: RFC_VERIFIER,
+      state,
+    });
+  });
+
   // The other account is never named (Shyden, 2026-12-14, "Don't name it"); the owner is, so the page can offer them.
   it('says the account is not the owner, naming only the owner, when it does not own the copy', async () => {
     const { ask } = worker(403, { error: 'not_owner' });
@@ -235,9 +257,27 @@ it('the RFC vector holds in Node too, so the test data is right', () => {
 // 2026-12-14: "refresh means refresh").
 describe('signedInAs', () => {
   it('who is signed in comes from /me', async () => {
-    const { asked, ask } = worker(200, { login: 'ShydenMcM', avatar_url: 'https://avatars.test/u/1', admin: true });
-    expect(await signedInAs({ worker: WORKER, repo: REPO, ask })).toEqual({ login: 'ShydenMcM', avatar: 'https://avatars.test/u/1' });
+    const { asked, ask } = worker(200, { login: 'ShydenMcM', avatar_url: 'https://avatars.test/u/1', admin: true, kept: false });
+    expect(await signedInAs({ worker: WORKER, repo: REPO, ask })).toEqual({
+      login: 'ShydenMcM',
+      avatar: 'https://avatars.test/u/1',
+      kept: false,
+    });
     expect(asked.map(({ url, init }) => `${init?.method ?? 'GET'} ${url}`)).toEqual([`GET ${WORKER}/me?repo=${REPO}`]);
+  });
+  // A reload shows the kept sign-in at once, then checks it with GitHub (shyden-labs/hands-on#230).
+  it('says when the answer is the kept one, so the page checks it', async () => {
+    const { ask } = worker(200, { login: 'ShydenMcM', avatar_url: 'https://avatars.test/u/1', admin: true, kept: true });
+    expect(await signedInAs({ worker: WORKER, repo: REPO, ask })).toEqual({
+      login: 'ShydenMcM',
+      avatar: 'https://avatars.test/u/1',
+      kept: true,
+    });
+  });
+  it('a check asks the Worker to ask GitHub', async () => {
+    const { asked, ask } = worker(200, { login: 'ShydenMcM', avatar_url: 'https://avatars.test/u/1', admin: true, kept: false });
+    await signedInAs({ worker: WORKER, repo: REPO, ask, check: true });
+    expect(asked.map(({ url }) => url)).toEqual([`${WORKER}/me?repo=${REPO}&check=1`]);
   });
   it.each([
     ['signed out', 401, { error: 'signed_out' }],
@@ -261,5 +301,54 @@ describe('forgetOldKey', () => {
     const share = tab({ [TOKEN]: 'ghu_old', [other]: 'ghu_other' });
     forgetOldKey(REPO, share);
     expect([...share.items], "only this copy's old key goes").toEqual([[other, 'ghu_other']]);
+  });
+});
+
+describe('askEarly', () => {
+  const MARKER = `hands-on-signed-in:${REPO}`;
+  const PAGE = 'https://shydenmcm.github.io/hands-on/';
+  /** Asks as the page's head does, saying what the Worker was asked. */
+  const early = (over: Partial<Parameters<typeof askEarly>[0]> = {}) => {
+    const asked: string[] = [];
+    const answer = askEarly({
+      worker: WORKER,
+      repo: REPO,
+      href: PAGE,
+      share: () => tab({ [MARKER]: '1' }),
+      ask: (url) => {
+        asked.push(url as string);
+        return Promise.resolve(new Response('{}'));
+      },
+      ...over,
+    });
+    return { asked, answer };
+  };
+
+  it('asks who is signed in, and gives the answer to the page, when this browser signed in', async () => {
+    const { asked, answer } = early();
+    expect(asked).toEqual([`${WORKER}/me?repo=${REPO}`]);
+    expect((await answer)?.status).toBe(200);
+  });
+
+  it('asks nothing when this browser has not signed in', () => {
+    expect(early({ share: () => tab() })).toEqual({ asked: [], answer: null });
+  });
+
+  it('asks nothing on the way back from GitHub, whose sign-in is not finished yet', () => {
+    expect(early({ href: `${PAGE}?code=c1&state=s1` })).toEqual({ asked: [], answer: null });
+  });
+
+  it('asks nothing where storage cannot be read (a sandboxed frame)', () => {
+    const share = () => {
+      throw new DOMException('denied', 'SecurityError');
+    };
+    expect(early({ share })).toEqual({ asked: [], answer: null });
+  });
+
+  it('gives a Worker it cannot reach to the page as a refusal', async () => {
+    const { answer } = early({ ask: () => Promise.reject(new TypeError('Failed to fetch')) });
+    // The page reads it only once it has loaded; until then the browser must not report it as unhandled.
+    await new Promise((later) => setTimeout(later, 0));
+    await expect(answer).rejects.toThrow('Failed to fetch');
   });
 });
