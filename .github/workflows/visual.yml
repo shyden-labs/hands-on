@@ -63,7 +63,7 @@ jobs:
         timeout-minutes: 5
         with:
           node-version: ${{ steps.node.outputs.version }}
-          package-manager-cache: false
+          cache: npm
       - uses: shyden-labs/repo-template/.github/actions/template-root@v0.4.2
         id: template
       - name: The image is the locked Playwright's
