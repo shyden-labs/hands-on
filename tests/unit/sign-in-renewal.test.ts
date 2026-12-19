@@ -43,11 +43,13 @@ function gitHub(over: { swap?: () => Promise<Response> | Response | undefined } 
   return { ask, swaps: () => swaps };
 }
 
-function worker(over: Parameters<typeof gitHub>[0] = {}) {
+function worker(over: Parameters<typeof gitHub>[0] & { object?: () => Promise<Response> } = {}) {
   const github = gitHub(over);
   const { objects, namespace } = durableObjects(() => env, github.ask);
   const PAGES = { get: () => Promise.resolve(null), put: () => Promise.resolve(), delete: () => Promise.resolve() };
-  const env: Env = { CLIENT_ID: 'Iv1.app', CLIENT_SECRET: 's', APP_ID: '42', APP_KEY, COOKIE_KEY, PAGES, RENEWALS: namespace };
+  const { object } = over;
+  const RENEWALS = object ? { ...namespace, get: () => ({ fetch: object }) } : namespace;
+  const env: Env = { CLIENT_ID: 'Iv1.app', CLIENT_SECRET: 's', APP_ID: '42', APP_KEY, COOKIE_KEY, PAGES, RENEWALS };
   const later: Promise<unknown>[] = [];
   const me = (cookie: string) =>
     handle(
@@ -157,6 +159,21 @@ describe('a renewal whose answer is lost', () => {
     await me(await nearlyDone());
     expect(later, 'given to waitUntil').toHaveLength(1);
     await expect(Promise.all(later)).resolves.toBeDefined();
+  });
+
+  it('says unreachable, keeping the cookie, when the Durable Object cannot be reached', async () => {
+    const { me, later } = worker({ object: () => Promise.reject(new Error('overloaded')) });
+    const answer = await me(await nearlyDone());
+    expect(answer.status).toBe(502);
+    expect(answer.headers.get('set-cookie')).toBeNull();
+    await expect(Promise.all(later), 'nothing is left to fail unseen').resolves.toBeDefined();
+  });
+
+  it('signs out when the kept cookie cannot be opened', async () => {
+    const { me } = worker({ object: () => Promise.resolve(Response.json({ sealed: 'nonsense', maxAge: 60 })) });
+    const answer = await me(await nearlyDone());
+    expect(answer.status).toBe(401);
+    expect(answer.headers.get('set-cookie')).toContain('Max-Age=0');
   });
 
   it('refuses a call whose cookie this Worker did not seal', async () => {
