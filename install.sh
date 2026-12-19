@@ -561,8 +561,19 @@ fi
 
 # --- 6. Signing in to GitHub ----------------------------------------------------------------------------------
 next 'Signing in to GitHub'
-if limited 'gh auth status' 60 gh auth status >/dev/null 2>&1; then
+# gh fails, calling the sign-in invalid, both when GitHub refuses it and when GitHub never answers; only the reason it
+# gives tells them apart. Without an answer the sign-in on this computer is kept (shyden-labs/hands-on#294).
+signed=yes
+checked="$(limited 'gh auth status' 60 gh auth status 2>&1)" ||
+  case "$checked" in
+    *'Error: HTTP 4'*) signed=no ;;
+    *'Error: '*) signed=unchecked ;;
+    *) signed=no ;;
+  esac
+if [ "$signed" = yes ]; then
   say 'You are already signed in to GitHub.'
+elif [ "$signed" = unchecked ]; then
+  say 'GitHub did not answer in time to check your sign-in, so the one on this computer is used.'
 else
   say "GitHub's sign-in page opens in your browser. Sign in (or make a free account), type the one-time code shown"
   say 'below, and press Authorize. This carries on by itself once you have.'

@@ -285,6 +285,7 @@ kill "$silent"
 grep -q 'GitHub did not answer in time' "$tmp/slow.txt" || fail "it did not say GitHub was slow: $(cat "$tmp/slow.txt")"
 if grep -q 'one-time code' "$tmp/slow.txt"; then fail "it asked a signed-in player to sign in: $(cat "$tmp/slow.txt")"; fi
 # A sign-in GitHub refuses is still asked for again.
+as_friend "GH_TOKEN=ghp_notARealKey '$home/.hands-on/gh/bin/gh' auth status" 2>&1 || :
 as_friend "GH_TOKEN=ghp_notARealKey HANDS_ON_STOP_AT=copy sh '$tmp/install.sh'" >"$tmp/refused.txt" 2>&1 || :
 grep -q 'one-time code' "$tmp/refused.txt" || fail "a refused sign-in was not asked for again: $(cat "$tmp/refused.txt")"
 

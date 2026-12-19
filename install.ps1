@@ -283,9 +283,18 @@ function Open-HandsOnPage([string]$Url) {
 
 function Connect-HandsOnGitHub {
     Write-HandsOnStep 'Signing in to GitHub'
-    Invoke-HandsOnLimited 'gh auth status' 60 { & gh auth status *> $null }
-    if ($LASTEXITCODE -eq 0) {
+    # gh fails, calling the sign-in invalid, both when GitHub refuses it and when GitHub never answers; only the reason
+    # it gives tells them apart. Without an answer the sign-in on this computer is kept (shyden-labs/hands-on#294).
+    $answer = Join-Path $script:HandsOn.Watch 'gh-auth-status'
+    Invoke-HandsOnLimited 'gh auth status' 60 { & gh auth status *> $answer }
+    $signedIn = $LASTEXITCODE -eq 0
+    # Windows PowerShell 5.1 wraps what a program prints to the window's width, so the spaces and line ends go.
+    $why = "$(Get-Content $answer -Raw -ErrorAction SilentlyContinue)" -replace '\s+', ''
+    if ($signedIn) {
         Write-HandsOnLine 'You are already signed in to GitHub.'
+    }
+    elseif ($why.Contains('Error:') -and -not $why.Contains('Error:HTTP4')) {
+        Write-HandsOnLine 'GitHub did not answer in time to check your sign-in, so the one on this computer is used.'
     }
     else {
         Write-HandsOnLine "GitHub's sign-in page opens in your browser. Sign in (or make a free account), type the one-time code shown"
