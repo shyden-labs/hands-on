@@ -43,8 +43,10 @@ export function installCodex(tools: Pick<Machine, 'root' | 'read' | 'save'> & Ho
   const { hooks, config } = codexFiles(tools);
   const before = read(hooks);
   const file = (before ? JSON.parse(before) : {}) as HooksFile;
+  // On Windows, Codex runs a hook with cmd in the project's folder, where cmd looks for a program first: this stops it.
+  const safely = tools.env['OS'] === 'Windows_NT' ? 'set NoDefaultCurrentDirectoryInExePath=1&& ' : '';
   // Codex waits for a hook before it asks the player, for 10 minutes unless told: ten seconds is plenty.
-  const script = (what: string) => [{ type: 'command', command: `node "${root}/hooks/codex.mjs" ${what}`, timeout: 10 }];
+  const script = (what: string) => [{ type: 'command', command: `${safely}node "${root}/hooks/codex.mjs" ${what}`, timeout: 10 }];
   addHooks(file, {
     SessionStart: { matcher: 'startup|clear', hooks: script('session-start') },
     PermissionRequest: { hooks: script('notify') },
