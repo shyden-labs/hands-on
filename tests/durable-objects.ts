@@ -3,6 +3,7 @@ import type { Env } from '../workers/sign-in/sign-in.ts';
 
 interface Made {
   object: Renewal;
+  storage: RenewalState['storage'];
   kept: Map<string, unknown>;
   alarm: number | null;
   asked: string[];
@@ -35,6 +36,7 @@ export function durableObjects(env: () => Env, ask: typeof fetch) {
     const fresh = () => new Renewal({ storage }, env(), ask);
     const made: Made = {
       object: fresh(),
+      storage,
       kept,
       alarm: null,
       asked: [],

@@ -82,7 +82,6 @@ export class Renewal {
   }
 
   alarm(): Promise<void> {
-    this.#signedOut = false;
     return this.#storage.deleteAll();
   }
 

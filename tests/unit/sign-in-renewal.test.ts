@@ -82,6 +82,24 @@ async function nearlyDone(): Promise<string> {
 const given = async (answer: Response) =>
   open((answer.headers.get('set-cookie') ?? '').split(';')[0]?.slice(`${cookieName(REPO)}=`.length) ?? '', REPO, COOKIE_KEY);
 
+/** One Durable Object, asked directly; GitHub must not be asked, so a renewal that tries answers 502. */
+async function objectAlone() {
+  const env = { COOKIE_KEY } as Env;
+  const { objects, namespace } = durableObjects(
+    () => env,
+    () => Promise.reject(new Error('GitHub is not asked')),
+  );
+  const object = namespace.get('any');
+  const cookie = await nearlyDone();
+  const post = JSON.stringify({ repo: REPO, sealed: cookie.slice(cookie.indexOf('=') + 1) });
+  const made = () => {
+    const there = objects.get('any');
+    if (!there) throw new Error('The object was never asked.');
+    return there;
+  };
+  return { object, post, made, signOut: () => object.fetch('https://renewal/', { method: 'DELETE' }) };
+}
+
 describe('a renewal whose answer is lost', () => {
   beforeEach(() => {
     forgetPages();
@@ -242,6 +260,7 @@ describe('a renewal whose answer is lost', () => {
     fail();
     expect((await renewing).status).toBe(502);
     expect((await leaving).status).toBe(204);
+    expect([...([...objects.values()][0]?.kept.keys() ?? [])], 'the sign-out is stored').toEqual(['signedOut']);
     expect((await me(cookie)).status, 'the key is signed out all the same').toBe(401);
     expect(swaps(), 'GitHub is not asked again').toBe(1);
   });
@@ -259,25 +278,38 @@ describe('a renewal whose answer is lost', () => {
   });
 
   it('is refused when its request is still being read as the owner signs out', async () => {
-    const { signOut, objects, swaps } = worker();
-    const cookie = await nearlyDone();
-    await signOut(cookie);
-    const [made] = objects.values();
-    await made?.object.alarm();
+    const { object, post, signOut } = await objectAlone();
     let send = () => {};
     const body = new ReadableStream<Uint8Array>({
       start(stream) {
         send = () => {
-          stream.enqueue(new TextEncoder().encode(JSON.stringify({ repo: REPO, sealed: cookie.slice(cookie.indexOf('=') + 1) })));
+          stream.enqueue(new TextEncoder().encode(post));
           stream.close();
         };
       },
     });
-    const slow = made?.object.fetch(new Request('https://renewal/', { method: 'POST', body, duplex: 'half' } as RequestInit));
-    await made?.object.fetch(new Request('https://renewal/', { method: 'DELETE' }));
+    const slow = object.fetch('https://renewal/', { method: 'POST', body, duplex: 'half' } as RequestInit);
+    await signOut();
     send();
-    expect((await slow)?.status).toBe(401);
-    expect(swaps()).toBe(0);
+    expect((await slow).status).toBe(401);
+  });
+
+  it('is refused when it comes while the sign-out is still being stored', async () => {
+    const { object, post, signOut, made } = await objectAlone();
+    await signOut();
+    await made().storage.deleteAll();
+    made().restart();
+    let stored = () => {};
+    vi.spyOn(made().storage, 'deleteAll').mockReturnValueOnce(
+      new Promise((resolve) => {
+        stored = resolve;
+      }),
+    );
+    const leaving = signOut();
+    const crossing = await object.fetch('https://renewal/', { method: 'POST', body: post });
+    expect(crossing.status).toBe(401);
+    stored();
+    await leaving;
   });
 
   it('is refused after signing out even when its Durable Object has restarted', async () => {
