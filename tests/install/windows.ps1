@@ -214,6 +214,21 @@ while True:
     $helper = (& git config --global --get-all credential.https://github.com.helper) -join ' '
     if ($helper -notmatch "gh(\.exe)?'? auth git-credential") { Exit-Proof "git does not use gh's sign-in for GitHub: $helper" }
 
+    # gh fails the same way for a sign-in GitHub refuses and for no answer in its 30 s, and the install read both as
+    # signed out (shyden-labs/hands-on#294). The real gh asks GitHub through a server that never answers.
+    $silent = Start-Process $python -ArgumentList $silentPy -PassThru -WindowStyle Hidden
+    $ready = (Get-Date).AddSeconds(30)
+    while (-not (Test-NetConnection 127.0.0.1 -Port 8002 -InformationLevel Quiet -WarningAction SilentlyContinue)) {
+        if ((Get-Date) -gt $ready) { Exit-Proof 'the server that never answers did not start again on port 8002 within 30 s' }
+    }
+    $env:HTTPS_PROXY = 'http://127.0.0.1:8002'
+    $slow = Invoke-Pasted 'slow'
+    Remove-Item Env:HTTPS_PROXY
+    Stop-Process -Id $silent.Id -Force
+    if ($slow.Code -ne 0) { Exit-Proof "no answer from GitHub stopped a signed-in install: $($slow.Text)" }
+    if (-not $slow.Text.Contains('GitHub did not answer in time')) { Exit-Proof "it did not say GitHub was slow: $($slow.Text)" }
+    if ($slow.Text.Contains('one-time code')) { Exit-Proof "it asked a signed-in player to sign in: $($slow.Text)" }
+
     # Signing in from the link (shyden-labs/hands-on#123): gh waited for Enter before it looked for the approval, so one
     # made by clicking the link was never seen, and the install sat still. No one can type a code here, so a stand-in gh
     # records how it was run; the friend's answers come from a file.
