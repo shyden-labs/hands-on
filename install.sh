@@ -563,8 +563,9 @@ fi
 next 'Signing in to GitHub'
 # gh fails, calling the sign-in invalid, both when GitHub refuses it and when GitHub never answers; only the reason it
 # gives tells them apart. Without an answer the sign-in on this computer is kept (shyden-labs/hands-on#294).
+# gh itself gives up after 60 s (measured on CI), so its limit here is past that.
 signed=yes
-checked="$(limited 'gh auth status' 60 gh auth status 2>&1)" ||
+checked="$(limited 'gh auth status' 90 gh auth status 2>&1)" ||
   case "$checked" in
     *'Error: HTTP 4'*) signed=no ;;
     *'Error: '*) signed=unchecked ;;

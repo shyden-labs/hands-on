@@ -285,9 +285,10 @@ function Connect-HandsOnGitHub {
     Write-HandsOnStep 'Signing in to GitHub'
     # gh fails, calling the sign-in invalid, both when GitHub refuses it and when GitHub never answers; only the reason
     # it gives tells them apart. Without an answer the sign-in on this computer is kept (shyden-labs/hands-on#294).
+    # gh itself gives up after 60 s (measured on CI), so its limit here is past that.
     $answer = Join-Path $script:HandsOn.Watch 'gh-auth-status'
     # Windows PowerShell 5.1 would stop at the first line gh prints as an error, so this call alone goes on past it.
-    Invoke-HandsOnLimited 'gh auth status' 60 { $ErrorActionPreference = 'Continue'; & gh auth status *> $answer }
+    Invoke-HandsOnLimited 'gh auth status' 90 { $ErrorActionPreference = 'Continue'; & gh auth status *> $answer }
     $signedIn = $LASTEXITCODE -eq 0
     # Windows PowerShell 5.1 wraps what a program prints to the window's width, so the spaces and line ends go.
     $why = "$(Get-Content $answer -Raw -ErrorAction SilentlyContinue)" -replace '\s+', ''
