@@ -1,64 +1,73 @@
 import { describe, expect, it } from 'vitest';
 import { pageStore } from '../../../game/store.ts';
 
-/** Stands in for GitHub: gives each reply in turn, and keeps what was asked. */
-function github(...replies: [status: number, body?: unknown][]) {
-  const asked: { url: string; method: string; body: unknown; key: string | null }[] = [];
-  const ask = (url: string, { method = 'GET', body, headers }: { method?: string; body?: string; headers: Record<string, string> }) => {
-    asked.push({ url, method, body: body && JSON.parse(body), key: headers['Authorization'] ?? null });
-    const [status, reply = {}] = replies.shift() ?? [500];
-    return Promise.resolve({ ok: status < 300, status, json: () => Promise.resolve(reply) });
+// The page's own files, read and saved through the sign-in Worker with the copy's cookie (shyden-labs/hands-on#227; plan
+// docs/superpowers/plans/2026-12-14-sign-in-cookie.md, Task 4): the page holds no key.
+const WORKER = 'https://sign-in.test';
+const FILE = `${WORKER}/file?repo=me/hands-on&name=photo.jpg`;
+
+/** Stands in for the Worker: gives each reply in turn, and keeps what was asked. */
+function signIn(...replies: [status: number, body?: unknown][]) {
+  const asked: { url: string; method: string; body: unknown }[] = [];
+  const ask = (url: RequestInfo | URL, init?: RequestInit) => {
+    asked.push({
+      url: url instanceof Request ? url.url : url.toString(),
+      method: init?.method ?? 'GET',
+      body: init?.body && JSON.parse(init.body as string),
+    });
+    const [status, reply] = replies.shift() ?? [500];
+    return Promise.resolve(reply === undefined ? new Response(null, { status }) : Response.json(reply, { status }));
   };
-  return { asked, store: pageStore({ repo: 'me/hands-on', key: 'k1', ask }) };
+  return { asked, store: pageStore({ worker: WORKER, repo: 'me/hands-on', ask }) };
 }
-const FILE = 'https://api.github.com/repos/me/hands-on/contents/photo.jpg';
 
 describe('saving from the page', () => {
-  it('reads a file from the results branch with the key', async () => {
-    const { asked, store } = github([200, { sha: 's1', content: 'YW\nJj\n' }]);
+  it('reads a file through /file', async () => {
+    const { asked, store } = signIn([200, { content: 'YWJj' }]);
     expect(await store.read('photo.jpg')).toBe('YWJj');
-    expect(asked).toEqual([{ url: `${FILE}?ref=results`, method: 'GET', body: undefined, key: 'Bearer k1' }]);
+    expect(asked).toEqual([{ url: FILE, method: 'GET', body: undefined }]);
   });
   it('reads a file that is not there as nothing', async () => {
-    expect(await github([404]).store.read('photo.jpg')).toBeUndefined();
+    expect(await signIn([404]).store.read('photo.jpg')).toBeUndefined();
   });
-  it('replaces the file that is there', async () => {
-    const { asked, store } = github([200, { sha: 's1', content: '' }], [200]);
+  it('the store saves through /file', async () => {
+    const { asked, store } = signIn([204]);
     await store.save('photo.jpg', 'YWJj');
-    expect(asked[1]).toEqual({
-      url: FILE,
-      method: 'PUT',
-      key: 'Bearer k1',
-      body: { message: 'Save photo.jpg from the page', content: 'YWJj', branch: 'results', sha: 's1' },
-    });
-  });
-  it('adds a file that is not there', async () => {
-    const { asked, store } = github([404], [201]);
-    await store.save('photo.jpg', 'YWJj');
-    expect(asked[1]?.body).not.toHaveProperty('sha');
+    expect(asked).toEqual([{ url: FILE, method: 'PUT', body: { content: 'YWJj' } }]);
   });
   it('saves one file at a time, as GitHub refuses two at once', async () => {
-    const { asked, store } = github([404], [201], [404], [201]);
-    await Promise.all([store.save('photo.jpg', 'YQ=='), store.save('badge.txt', 'Yg==')]);
-    expect(asked.map(({ method, url }) => `${method} ${String(url.split(/[/?]/).at(method === 'GET' ? -2 : -1))}`)).toEqual([
-      'GET photo.jpg',
-      'PUT photo.jpg',
-      'GET badge.txt',
-      'PUT badge.txt',
-    ]);
+    const asked: string[] = [];
+    let finish: (reply: Response) => void = () => undefined;
+    const ask = (url: RequestInfo | URL) => {
+      asked.push((url instanceof Request ? url.url : url.toString()).split('name=')[1] ?? '');
+      return asked.length === 1 ? new Promise<Response>((done) => (finish = done)) : Promise.resolve(new Response(null, { status: 204 }));
+    };
+    const store = pageStore({ worker: WORKER, repo: 'me/hands-on', ask });
+    const first = store.save('photo.jpg', 'YQ==');
+    const second = store.save('badge.txt', 'Yg==');
+    await new Promise((settle) => setTimeout(settle, 0));
+    expect(asked, 'the second save waits for the first').toEqual(['photo.jpg']);
+    finish(new Response(null, { status: 204 }));
+    await Promise.all([first, second]);
+    expect(asked).toEqual(['photo.jpg', 'badge.txt']);
   });
   it('still saves after a save that failed', async () => {
-    const { store } = github([500], [404], [201]);
+    const { store } = signIn([500], [204]);
     await expect(store.save('photo.jpg', 'YQ==')).rejects.toThrow('GitHub answered 500');
     await expect(store.save('photo.jpg', 'YQ==')).resolves.toBeUndefined();
   });
-  it.each([401, 403])('says the key was not accepted when GitHub answers %i', async (status) => {
-    await expect(github([status]).store.read('photo.jpg')).rejects.toThrow('GitHub did not accept the key');
+  it.each([
+    ['reading', (s: ReturnType<typeof pageStore>) => s.read('photo.jpg')],
+    ['saving', (s: ReturnType<typeof pageStore>) => s.save('photo.jpg', 'YQ==')],
+  ])('says the sign-in was refused when signed out while %s', async (_case, use) => {
+    await expect(use(signIn([401, { error: 'signed_out' }]).store)).rejects.toMatchObject({ refused: true });
   });
-  it('says the key was not accepted when it may read but not write', async () => {
-    await expect(github([404], [403]).store.save('photo.jpg', 'YQ==')).rejects.toThrow('GitHub did not accept the key');
+  it('says GitHub could not be reached when the Worker cannot reach it', async () => {
+    await expect(signIn([502, { error: 'unreachable' }]).store.read('photo.jpg')).rejects.toThrow('GitHub could not be reached');
   });
   it('says nothing is published yet when there is no results branch', async () => {
-    await expect(github([404], [404]).store.save('photo.jpg', 'YQ==')).rejects.toThrow('nothing has been published yet');
+    await expect(signIn([404, { error: 'nothing has been published yet.' }]).store.save('photo.jpg', 'YQ==')).rejects.toThrow(
+      'nothing has been published yet',
+    );
   });
 });

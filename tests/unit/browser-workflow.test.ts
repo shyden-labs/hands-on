@@ -52,7 +52,7 @@ describe('browser.yml keeps what Playwright saw', () => {
  * sharding guide does (playwright.dev/docs/test-sharding). The one-suite check then reads the merged report.
  */
 interface Job {
-  needs?: string;
+  needs?: string | string[];
   if?: string;
   permissions: Record<string, string>;
   strategy?: { 'fail-fast': boolean; matrix: Record<string, number[]> };
@@ -66,7 +66,25 @@ const named = (job: Job | undefined, name: string) => job?.steps.find((step) => 
 describe('browser.yml splits the checks into shards and merges their reports', () => {
   it('runs four shards side by side, none stopping the others', () => {
     expect(shard?.strategy).toEqual({ 'fail-fast': false, matrix: { shardIndex: [1, 2, 3, 4], shardTotal: [4] } });
-    expect(named(shard, 'Browser checks')?.run).toBe('npm run test:e2e -- --shard=${{ matrix.shardIndex }}/${{ matrix.shardTotal }}');
+    expect(named(shard, 'Browser checks')?.run).toBe(
+      "npm run test:e2e -- --shard=${{ matrix.shardIndex }}/${{ matrix.shardTotal }} --project 'chromium-*' --project 'chrome-*' --project 'firefox-*' --project 'msedge-*'",
+    );
+  });
+
+  // Linux WebKit keeps no cookie from another site, so sign-in cannot work there; macOS 26's does, as Safari does
+  // (measured 2026-12-19, shyden-labs/hands-on#227; Playwright's docs: WebKit on macOS is the closest to Safari).
+  it('runs WebKit on macOS 26, with the same checks, report and traces as the shards', () => {
+    const webkit = jobs['webkit'] as (Job & { 'runs-on': string; 'timeout-minutes': number }) | undefined;
+    expect(webkit?.['runs-on']).toBe('macos-26');
+    expect(webkit?.['timeout-minutes']).toBe(20);
+    expect(webkit?.permissions).toEqual({ contents: 'read' });
+    expect(named(webkit, 'Browser checks')?.run).toBe("npm run test:e2e -- --project 'webkit-*'");
+    const blob = named(webkit, 'Keep the WebKit report');
+    expect(blob?.if).toBe('${{ !cancelled() }}');
+    expect(blob?.with).toEqual({ name: 'blob-report-webkit', path: 'blob-report/', 'retention-days': 1 });
+    const saw = named(webkit, 'What the failed checks saw');
+    expect(saw?.if).toBe('${{ failure() || cancelled() }}');
+    expect(saw?.with).toEqual({ ...keep?.with, name: 'browser-results-webkit' });
   });
 
   it('keeps each shard blob report for a day, unless the run was cancelled, and each shard traces apart', () => {
@@ -78,7 +96,7 @@ describe('browser.yml splits the checks into shards and merges their reports', (
   });
 
   it('merges every shard report once all shards end, then lists the tests and runs the one-suite check on the merge', () => {
-    expect(merge?.needs).toBe('browser');
+    expect(merge?.needs).toEqual(['browser', 'webkit']);
     expect(merge?.if).toBe('${{ !cancelled() }}');
     const order = [
       'Download the shard reports',

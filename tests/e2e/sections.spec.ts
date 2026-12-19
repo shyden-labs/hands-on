@@ -78,10 +78,14 @@ test('on a wide screen, the drawer is open beside the content, goes to each sect
   test.slow();
   const drawer = player.getByRole('navigation', { name: 'On this page' });
   const fold = drawer.getByRole('button', { name: 'Sections menu', exact: true });
+  const address = player.url();
   for (const width of WIDE)
     await test.step(`${width} pixels wide`, async () => {
       await player.setViewportSize({ width, height: 900 });
-      await player.reload();
+      // Opened afresh, as a visitor does: a reload would keep the #recent the width before left in the address. Playwright's
+      // WebKit once then drew the page at that section while its scripts still read the top, and stayed blank (run
+      // 50414014532). Safari itself did not in 120 such reloads and 70 jumps (runs 50442970949 and 50444588101).
+      await player.goto(address);
       await expect(drawer).toBeVisible();
       await expect(drawer.getByRole('link')).toHaveText(SECTIONS.map(([name]) => name));
       await expect(player.getByRole('button', { name: 'Sections', exact: true })).toBeHidden();
@@ -138,7 +142,9 @@ test('on a wide screen, the drawer is open beside the content, goes to each sect
       await expect(drawer.locator('[aria-current]')).toHaveCount(1);
 
       // Folded, right to left, into a slim strip down the whole left edge; the content still covers nothing.
-      await fold.click();
+      // From the keyboard, whose focus stays on the button. (A click leaves the focus alone in Safari.)
+      await fold.focus();
+      await player.keyboard.press('Enter');
       await expect(fold).toHaveAttribute('aria-expanded', 'false');
       await expect(drawer.getByRole('link')).toHaveCount(0);
       await fullHeightOnTheLeft(player, drawer);
@@ -148,8 +154,8 @@ test('on a wide screen, the drawer is open beside the content, goes to each sect
       await coversNothing(drawer);
       await expect(fold).toBeFocused();
       expect.soft(await contrast(fold), 'the open button').toBeGreaterThanOrEqual(4.5);
-      // And open again from the keyboard.
-      await player.keyboard.press('Enter');
+      // And open again with a click.
+      await fold.click();
       await expect(fold).toHaveAttribute('aria-expanded', 'true');
       await expect(drawer.getByRole('link')).toHaveText(SECTIONS.map(([name]) => name));
       await fullHeightOnTheLeft(player, drawer);
@@ -160,10 +166,11 @@ test('on a wide screen, the drawer is open beside the content, goes to each sect
 test('on narrower screens, a Sections button slides the drawer out over a dimmed page, and it closes again', async ({ player }) => {
   const open = player.getByRole('button', { name: 'Sections', exact: true });
   const drawer = player.getByRole('navigation', { name: 'On this page' });
+  const address = player.url();
   for (const width of NARROW)
     await test.step(`${width} pixels wide`, async () => {
       await player.setViewportSize({ width, height: 800 });
-      await player.reload();
+      await player.goto(address);
       await expect(open).toBeVisible();
       await expect(open).toHaveAttribute('aria-expanded', 'false');
       await expect(drawer).toBeHidden();
