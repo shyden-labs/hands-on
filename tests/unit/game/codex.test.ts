@@ -47,6 +47,17 @@ describe('installing the hooks', () => {
       },
     });
   });
+  it("never runs a node from the project's folder on Windows, where Codex starts a hook and cmd looks first", () => {
+    const { hooks } = JSON.parse(install({}, { OS: 'Windows_NT' }).disk.get(HOOKS) ?? '{}') as {
+      hooks: Record<string, { hooks: { command: string }[] }[]>;
+    };
+    const line = (what: string) => `set NoDefaultCurrentDirectoryInExePath=1&& node "${ROOT}/hooks/codex.mjs" ${what}`;
+    expect(Object.values(hooks).flatMap((groups) => groups.flatMap((g) => g.hooks.map((h) => h.command)))).toEqual([
+      line('session-start'),
+      line('notify'),
+      line('notify'),
+    ]);
+  });
   it('keeps the hooks already there, and adds its own once however often it runs', () => {
     const theirs = { hooks: { Stop: [{ hooks: [{ type: 'command', command: 'echo hi', timeout: 3 }] }], PreToolUse: [] } };
     const saved = JSON.parse(install({ [HOOKS]: JSON.stringify(theirs) }, {}, 2).disk.get(HOOKS) ?? '{}') as {

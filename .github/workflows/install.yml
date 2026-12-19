@@ -97,6 +97,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: SRC="$PWD" sh tests/install/unix.sh mac
 
+  # Codex runs a hook in the project's folder: never a program planted there (shyden-labs/hands-on#31).
+  windows-codex-hook:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: The hook runs the player's Node, not the project's
+        run: node tests/install/windows-codex-hook.ts
+
   windows:
     runs-on: windows-latest
     timeout-minutes: 20
