@@ -15,6 +15,8 @@ export const LEVELS = STAGES.flatMap(([stage, about, steps], s) =>
 );
 export const TOP = LEVELS.length;
 
+/** The medals that each unlock one badge. */
+const UNLOCKS = new Set(BADGES.map((b) => b.needs));
 /** Right answers needed at a difficulty before moving up. */
 export const TO_MOVE_UP = 3;
 const STEPS_PER_STAGE = 5;
@@ -668,12 +670,14 @@ export function progress(log: Entry[], held: Held = {}) {
     // Collecting medals earns medals, so look again until nothing more unlocks.
     const earned: typeof ACHIEVEMENTS = [];
     for (let more = look(); more.length; more = look()) {
-      for (const a of more) on.set(a.id, day);
+      for (const a of more) {
+        on.set(a.id, day);
+        m.badges += Number(UNLOCKS.has(a.id));
+      }
       earned.push(...more);
       m.unlocked = on.size;
       facts['earned'] = earned.length;
       find(facts);
-      m.badges = BADGES.filter((b) => on.has(b.needs)).length;
     }
     return earned;
   };
