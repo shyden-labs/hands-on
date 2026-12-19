@@ -241,6 +241,15 @@ async function serve(page: Page, github: GitHub): Promise<void> {
 // A clear button by the player's name, not a text link in the footer (Shyden, 2026-12-14: "don't put the sign-in at
 // the bottom of the page in just text. be more user friendly here").
 const signIn = (player: Page) => player.locator('header').getByRole('button', { name: 'Sign in with GitHub' });
+/**
+ * Signs in and waits for the Worker's answer: it is three page loads (GitHub, the Worker, the page again), which a busy
+ * runner took 5.2 s over, more than the 5 s a check of the screen waits (run 50468333957).
+ */
+async function goSignIn(player: Page): Promise<void> {
+  const answered = player.waitForResponse((answer) => new URL(answer.url()).pathname === '/token' && answer.request().method() === 'POST');
+  await signIn(player).click();
+  await answered;
+}
 const signOut = (player: Page) => player.locator('header').getByRole('button', { name: 'Sign out' });
 // The edit icon sits on the picture itself (shyden-labs/hands-on#187).
 const change = (player: Page) => player.locator('.faceWrap').getByRole('button', { name: 'Change picture' });
@@ -268,7 +277,7 @@ test('only the signed-in owner can edit, and signing out takes the controls away
   expect.soft(await contrast(signIn(player)), 'the Sign in button').toBeGreaterThanOrEqual(4.5);
   expect.soft(await contrast(signIn(player), true), "the Sign in button's edge").toBeGreaterThanOrEqual(3);
 
-  await signIn(player).click();
+  await goSignIn(player);
   await expect(signOut(player)).toBeVisible();
   // Who the owner is signed in as, with their GitHub picture.
   await expect(player.locator('header')).toContainText('Signed in as shyden-labs');
@@ -312,7 +321,7 @@ test('only the signed-in owner can edit, and signing out takes the controls away
 // The dialog follows WAI-ARIA's Dialog (Modal) pattern, and never closes by accident (shyden-labs/hands-on#187).
 test('the picture dialog keeps focus inside and closes only on purpose', async ({ player }) => {
   const github = await standIn(player);
-  await signIn(player).click();
+  await goSignIn(player);
   const said = editor(player).locator('#cropSaid');
 
   await change(player).click();
@@ -380,7 +389,7 @@ test('the picture dialog keeps focus inside and closes only on purpose', async (
 // picture) they should also be able to equip any badges they have unlocked here (and also unequip)", shyden-labs/hands-on#224).
 test('the edit button also wears a badge or takes it off, each saved on its own', async ({ player }) => {
   const github = await standIn(player);
-  await signIn(player).click();
+  await goSignIn(player);
   await expect(change(player)).toBeVisible();
   const unlocked = await player.locator('#case .emblem.on b').allTextContents();
   const [first = ''] = unlocked;
@@ -392,6 +401,15 @@ test('the edit button also wears a badge or takes it off, each saved on its own'
 
   await change(player).click();
   await expect(choices.getByRole('button'), 'No badge, then every unlocked badge and no locked one').toHaveText(['No badge', ...unlocked]);
+  // Grouped like the medals, each under a heading, with no heading for a section with nothing unlocked (shyden-labs/hands-on#43).
+  const headings = choices.getByRole('heading', { level: 4 });
+  await expect(headings.first()).toHaveText('Progress');
+  for (const heading of await headings.all())
+    await expect(choices.getByRole('group', { name: await heading.innerText() }).getByRole('button')).not.toHaveCount(0);
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await player.emulateMedia({ colorScheme });
+    expect.soft(await contrast(headings.first()), `a section heading in ${colorScheme} mode`).toBeGreaterThanOrEqual(4.5);
+  }
   await expect(choice('No badge')).toHaveAttribute('aria-pressed', 'true');
   await choice(first).click();
   await expect(said).toHaveText(`Now wearing ${first}.`);
@@ -442,7 +460,7 @@ test('the edit button also wears a badge or takes it off, each saved on its own'
 // Another account is told so, without being named (Shyden, 2026-12-14, "Don't name it"), and offered the owner's.
 test('another account stays a visitor, and is offered to sign in as the owner', async ({ player }) => {
   const github = await standIn(player, { login: 'someone-else' });
-  await signIn(player).click();
+  await goSignIn(player);
   await expect(player.locator('header')).toContainText("That GitHub account isn't shyden-labs's.");
   await expect(player.locator('header')).not.toContainText('someone-else');
   await expect(change(player)).toBeHidden();
@@ -460,7 +478,7 @@ test('another account stays a visitor, and is offered to sign in as the owner', 
 // A reload asks GitHub again, never trusting the kept sign-in (Shyden, 2026-12-14: "refresh means refresh").
 test('a reload asks GitHub again: still signed in while GitHub takes the token, signed out once it does not', async ({ player }) => {
   const github = await standIn(player);
-  await signIn(player).click();
+  await goSignIn(player);
   await expect(signOut(player)).toBeVisible();
   // Requests the test answers itself are not in the page's performance timeline, so GitHub's stand-in counts them.
   const before = github.whoAsks;
@@ -507,7 +525,7 @@ test('a reload asks GitHub again: still signed in while GitHub takes the token, 
 // refresh still means refresh (Shyden, 2026-12-17, stale-while-revalidate, RFC 5861; shyden-labs/hands-on#230).
 test('a reload shows the kept sign-in before GitHub answers, then signs out at once when GitHub says no', async ({ player }) => {
   const github = await standIn(player);
-  await signIn(player).click();
+  await goSignIn(player);
   await expect(signOut(player)).toBeVisible();
 
   let release = () => {};
@@ -545,7 +563,7 @@ test('a reload shows the kept sign-in before GitHub answers, then signs out at o
 // GitHub still takes the token, but the account no longer owns the copy: a reload must not keep the old controls.
 test('a reload signs out an account that no longer owns the copy, though GitHub still takes its token', async ({ player }) => {
   const github = await standIn(player);
-  await signIn(player).click();
+  await goSignIn(player);
   await expect(change(player)).toBeVisible();
   github.login = 'someone-else';
   await player.reload();
@@ -573,7 +591,7 @@ test('a sign-in covers every tab of the browser, and Sign out ends it in every t
 
   // The other tab reloads itself when the sign-in changes; it is reloaded again only once that load has finished.
   const signedInThere = other.waitForEvent('load');
-  await signIn(player).click();
+  await goSignIn(player);
   await expect(signOut(player)).toBeVisible();
   // The signed-in tab leaves a marker; the other tab reloads on it, asking the Worker who is signed in.
   await signedInThere;
@@ -608,7 +626,7 @@ test('a key near its end is renewed once, and both tabs stay signed in', async (
   // Both tabs are reloaded only once they have read the owner's last file: every call here renews the key, and a reload
   // that cuts off an answer loses the renewed one, which is not what this checks.
   const settled = [player, other].map((tab) => tab.waitForResponse((answer) => answer.url().endsWith('name=seen.json')));
-  await signIn(player).click();
+  await goSignIn(player);
   await Promise.all(settled);
   await expect(signOut(other)).toBeVisible();
   const before = github.renewed;
@@ -652,7 +670,7 @@ test('a page load cut off while the key is renewed leaves the owner signed in', 
 // GitHub not reached is not GitHub saying no: the sign-in is kept, though no controls show until it is checked.
 test('a reload while GitHub cannot be reached keeps the sign-in, showing no controls, and says so', async ({ player }) => {
   const github = await standIn(player);
-  await signIn(player).click();
+  await goSignIn(player);
   await expect(signOut(player)).toBeVisible();
   github.reachable = false;
   await player.reload();
@@ -667,7 +685,7 @@ test('a reload while GitHub cannot be reached keeps the sign-in, showing no cont
 
 test('a refused token signs the owner out, saying why', async ({ player }) => {
   await standIn(player, { refuseSaves: true });
-  await signIn(player).click();
+  await goSignIn(player);
   await wearButtons(player).first().click();
   await expect(player.locator('#signSaid')).toHaveText('GitHub signed you out. Sign in again to save.');
   await expect(signIn(player)).toBeVisible();

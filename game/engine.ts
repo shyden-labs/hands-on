@@ -5,7 +5,7 @@
 
 import { BADGES } from './badges.ts';
 import { HIDDEN, holds, type Facts } from './hidden.ts';
-import { ACHIEVEMENTS, HOURS } from './list.ts';
+import { ACHIEVEMENTS, HOURS, ROUND } from './list.ts';
 import { STAGES } from './stages.ts';
 import type { Entry, Medal, Scored, Tally } from './types.ts';
 
@@ -15,11 +15,15 @@ export const LEVELS = STAGES.flatMap(([stage, about, steps], s) =>
 );
 export const TOP = LEVELS.length;
 
+/** The medals that each unlock one badge. */
+const UNLOCKS = new Set(BADGES.map((b) => b.needs));
 /** Right answers needed at a difficulty before moving up. */
 export const TO_MOVE_UP = 3;
 const STEPS_PER_STAGE = 5;
 /** From difficulty 26 only a function's first line and a description are shown. */
 const HIGH = 26;
+/** Minutes between a marathon day's first right answer and a later one. */
+const MARATHON = 12 * 60;
 
 const TITLES = ['Spark', 'Ember', 'Lantern', 'Beacon', 'Comet', 'Moon', 'Planet', 'Star', 'Nova', 'Constellation', 'Galaxy', 'Universe'];
 const coderStart = (n: number) => (25 * (n - 1) * n * (n + 1)) / 3;
@@ -178,6 +182,14 @@ export function progress(log: Entry[], held: Held = {}) {
     topCombos: 0,
     partialDays: 0,
     fullDays: 0,
+    marathons: 0,
+    metronome: 0,
+    tiny: 0,
+    oneLanguage: 0,
+    roundest: 0,
+    palindromes: 0,
+    modes: new Set(),
+    luckySevens: false,
     bests: 0,
     projDay: 0,
     projWeek: 0,
@@ -270,6 +282,12 @@ export function progress(log: Entry[], held: Held = {}) {
   let entryDay = '';
   let partialDay = '';
   let fullDay = '';
+  // For the surprises (shyden-labs/hands-on#42): the minute of today's first right answer and whether today is a marathon
+  // yet, the run of days with the same number right, and the skills right in each language.
+  let firstMinute = 0;
+  let marathonToday = false;
+  let sameRun = 0;
+  const skillsIn = new Map<string | undefined, Set<string>>();
   let moved = new Set<number>();
   // Today's earliest and latest hour with a right answer, kept as they come rather than found again for every answer.
   let earliestToday = Infinity;
@@ -330,6 +348,7 @@ export function progress(log: Entry[], held: Held = {}) {
   const countMastery = (e: Entry) => {
     if (level < HIGH) return;
     m.firstHigh += Number(!missed && !e.given);
+    m.tiny += Number(e.lines === 1 && !e.given);
     if (++highRun === 10) m.mastered.add('mastery-unshaken');
   };
 
@@ -348,6 +367,10 @@ export function progress(log: Entry[], held: Held = {}) {
     projects.add(e.project);
     m.projects = projects.size;
     for (const t of topics) m.skills += Number(count('topic', t));
+    const skills = skillsIn.get(e.language) ?? new Set();
+    skillsIn.set(e.language, skills);
+    for (const t of topics) skills.add(t);
+    m.oneLanguage = Math.max(m.oneLanguage, skills.size);
     m.alternatives += Number(Boolean(e.alternative));
     m.keptMine += Number(e.alternative === 'mine');
     m.keptClaude += Number(e.alternative === 'claude');
@@ -371,7 +394,12 @@ export function progress(log: Entry[], held: Held = {}) {
     const past = day.slice(5) < firstDay.slice(5) ? 1 : 0;
     m.years = Math.max(m.years, Number(day.slice(0, 4)) - Number(firstDay.slice(0, 4)) - past);
     m.seasons.add(Math.floor(((date.getUTCMonth() + 1) % 12) / 3));
+    marathonToday = false;
     if (lastDay) {
+      // The day before this one is over, so its number of right answers is final.
+      const over = dayNo(lastDay);
+      sameRun = days[over] === days[over - 1] ? sameRun + 1 : 1;
+      m.metronome = Math.max(m.metronome, sameRun);
       m.longestBreak = Math.max(m.longestBreak, dayNo(day) - dayNo(lastDay) - 1);
       facts['gap'] = dayNo(day) - dayNo(lastDay);
       facts['dayBefore'] = days[dayNo(lastDay)];
@@ -424,6 +452,13 @@ export function progress(log: Entry[], held: Held = {}) {
     for (const t of e.topics ?? []) mixToday.add(t);
     m.skillMix = Math.max(m.skillMix, mixToday.size);
     m.mornings += Number(hour < 9);
+    const minute = hour * 60 + Number(e.at.slice(14, 16));
+    if (today === 1) firstMinute = minute;
+    if (!marathonToday && minute - firstMinute >= MARATHON) {
+      marathonToday = true;
+      m.marathons++;
+    }
+    m.luckySevens ||= day.endsWith('-07') && e.at.slice(11, 16) === '07:07';
     earliestToday = Math.min(earliestToday, hour);
     latestToday = Math.max(latestToday, hour);
     clock.add(hour);
@@ -564,8 +599,17 @@ export function progress(log: Entry[], held: Held = {}) {
     return e.ok ? Math.round(base * level * (1 + bonus / 100)) : 0;
   };
 
+  /** Counts an XP total just reached when it is a round number, or reads the same both ways. */
+  const countTotal = (total: number) => {
+    if (total < 100) return;
+    for (const size of ROUND) if (total % size === 0) m.roundest = Math.max(m.roundest, size);
+    const digits = String(total);
+    m.palindromes += Number(digits === Array.from(digits).reverse().join(''));
+  };
+
   /** Counts a day once for each hands-on mode something was right in. The log is in order, so the last day is enough. */
   const countMode = ({ mode }: Entry, day: string) => {
+    if (mode) m.modes.add(mode);
     if (mode === 'partial' && partialDay !== day) {
       partialDay = day;
       m.partialDays++;
@@ -626,12 +670,14 @@ export function progress(log: Entry[], held: Held = {}) {
     // Collecting medals earns medals, so look again until nothing more unlocks.
     const earned: typeof ACHIEVEMENTS = [];
     for (let more = look(); more.length; more = look()) {
-      for (const a of more) on.set(a.id, day);
+      for (const a of more) {
+        on.set(a.id, day);
+        m.badges += Number(UNLOCKS.has(a.id));
+      }
       earned.push(...more);
       m.unlocked = on.size;
       facts['earned'] = earned.length;
       find(facts);
-      m.badges = BADGES.filter((b) => on.has(b.needs)).length;
     }
     return earned;
   };
@@ -686,6 +732,7 @@ export function progress(log: Entry[], held: Held = {}) {
     }
     const xp = earn(e);
     m.xp += xp;
+    if (xp) countTotal(m.xp);
     // XP never drops, so the coder level only climbs from where it is.
     while (coderStart(m.coder + 1) <= m.xp) m.coder++;
     const streakDay = coded && e.ok && win(e, day, facts);

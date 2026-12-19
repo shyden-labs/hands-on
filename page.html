@@ -672,7 +672,7 @@
       .stagebox {
         margin-block: 8px clamp(24px, 3vw, 40px);
       }
-      .stagebox summary {
+      :is(.stagebox, .badgebox) summary {
         display: flex;
         flex-wrap: wrap;
         align-items: center;
@@ -688,10 +688,10 @@
         cursor: pointer;
         list-style: none;
       }
-      .stagebox summary::-webkit-details-marker {
+      :is(.stagebox, .badgebox) summary::-webkit-details-marker {
         display: none;
       }
-      .stagebox summary::before {
+      :is(.stagebox, .badgebox) summary::before {
         content: '';
         position: absolute;
         left: 20px;
@@ -703,7 +703,7 @@
         transform: translateY(-70%) rotate(45deg);
         transition: transform 0.15s;
       }
-      .stagebox[open] summary::before {
+      :is(.stagebox, .badgebox)[open] summary::before {
         transform: translateY(-30%) rotate(-135deg);
       }
       .stagenow {
@@ -714,7 +714,7 @@
         margin-top: 16px;
       }
       @media (prefers-reduced-motion: reduce) {
-        .stagebox summary::before {
+        :is(.stagebox, .badgebox) summary::before {
           transition: none;
         }
       }
@@ -1486,7 +1486,11 @@
         min-height: 1.5em;
         margin-top: 8px;
       }
-      .wearList {
+      .wearList h4 {
+        margin-top: 16px;
+        font-size: 16px;
+      }
+      .wearGroup {
         display: grid;
         grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
         gap: 8px;
@@ -1894,9 +1898,18 @@
         gap: 18px;
         margin-top: 16px;
       }
-      #case h3 {
-        margin-top: 36px;
+      /* The badges of one section of the medals, opened by its name (shyden-labs/hands-on#43). */
+      .badgebox {
+        margin-top: 16px;
+      }
+      .badgebox h3 {
+        margin: 0;
         font-size: 20px;
+      }
+      .badgebox .tally {
+        margin: 0;
+        color: var(--soft);
+        font-weight: 400;
       }
       .emblem {
         display: grid;
@@ -2829,6 +2842,7 @@
           'Own way': 'M12 21v-8M12 13 5 6M12 13l7-7M5 10V6h4M19 10V6h-4',
           'Beyond the code': 'M4 5h16v14H4zM8 10l3 2.500L8 15M13 15h3',
           'Play style': 'M13 2 4 14h7l-1 8 9-12h-7z',
+          Surprises: 'M4 10h16v10H4zM3 7h18v3H3zM12 7v13M12 7C8 7 6 3 9 3s3 4 3 4 0-4 3-4 1 4-3 4z',
           Languages: 'M8 7l-5 5 5 5M16 7l5 5-5 5M14 5l-4 14',
           Projects: 'M3 7a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z',
           Skills: 'M14 6a4 4 0 0 1 5 5l2 2-2.500 2.500L16 13l-7.500 7.500a2 2 0 0 1-3-3L13 10z',
@@ -2837,8 +2851,7 @@
         const icon = (g) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[g] || ICONS.Milestones}"/></svg>`;
         // A medal's metal is its grade.
         const GRADES = ['bronze', 'silver', 'gold', 'platinum'],
-          METALS = ['Bronze', 'Silver', 'Gold', 'Platinum'],
-          TIERS = ['Starter', 'Skilled', 'Expert', 'Legendary'];
+          METALS = ['Bronze', 'Silver', 'Gold', 'Platinum'];
         const tier = (a) => GRADES.indexOf(a.grade),
           pill = (t) => `<span class="metal t${t}">${METALS[t]}</span>`;
         // A medal: its picture in enamel, framed in its metal (bronze plain, silver scalloped, gold a star, platinum rayed),
@@ -3278,7 +3291,11 @@
         let worn = D.worn,
           wear = null;
         const badgeOf = (id) => D.badges.find((b) => b.id === id && b.on),
-          art = (b) => 'data:image/svg+xml,' + encodeURIComponent(b.svg);
+          art = (b) => 'data:image/svg+xml,' + encodeURIComponent(b.svg),
+          bySection = SECTIONS.map((section) => [
+            section,
+            D.badges.filter((b) => b.tab === section).sort((x, y) => x.rank - y.rank),
+          ]).filter(([, list]) => list.length);
         const badges = () => {
           const w = badgeOf(worn);
           $('worn').hidden = $('wearing').hidden = !w;
@@ -3288,56 +3305,69 @@
             $('wearing').textContent = w.name;
           }
           $('badgeCount').textContent = `${D.badges.filter((b) => b.on).length} of ${D.badges.length} unlocked`;
-          $('case').innerHTML = TIERS.map((t, i) =>
-            [
-              `<h3>`,
-              t,
-              `</h3><div class="case">`,
-              D.badges
-                .filter((b) => b.rank === i)
-                .map((b) =>
-                  [
-                    `<div class="emblem`,
-                    b.on ? ' on' : '',
-                    b === w ? ' worn' : '',
-                    `"><img alt="" src="`,
-                    art(b),
-                    `" loading="lazy"><b>`,
-                    esc(b.name),
-                    `</b><p>`,
-                    esc(b.on ? b.says : b.what),
-                    `</p><div class="foot">`,
-                    b.on
-                      ? eitherOf(
-                          wear,
-                          () =>
-                            `<button type="button" data-wear="${esc(b.id)}" aria-pressed="${b === w}" aria-label="${either(b === w, 'Wearing', 'Wear')} ${esc(b.name)}">${either(b === w, 'Wearing', 'Wear')}</button>`,
-                          () => 'Unlocked',
-                        )
-                      : eitherOf(
-                          b.goal > 1,
-                          () =>
-                            `<div class="bar"><i style="width:${pct(b.have, b.goal)}%"></i></div><span>${num(b.have)} of ${num(b.goal)}</span>`,
-                          () => 'Locked',
-                        ),
-                    `</div></div>`,
-                  ].join(''),
-                )
-                .join(''),
-              `</div>`,
-            ].join(''),
-          ).join('');
-          // The same choice beside the picture (shyden-labs/hands-on#224): none, or any badge unlocked.
-          $('wearList').innerHTML = [{ id: '', name: 'No badge' }, ...D.badges.filter((b) => b.on)]
-            .map((b) =>
+          // Grouped like the medals (shyden-labs/hands-on#43), easier ones first. The first section starts open, and wearing
+          // a badge draws the case again without folding what the viewer opened.
+          const folds = [...$('case').querySelectorAll('details')].map((d) => d.open);
+          $('case').innerHTML = bySection
+            .map(([section, list], i) =>
               [
-                `<button type="button" data-wear="${esc(b.id)}" aria-pressed="${b.id === (w?.id ?? '')}">`,
-                b.svg ? `<img alt="" src="${art(b)}">` : '',
-                esc(b.name),
-                `</button>`,
+                `<details class="badgebox"`,
+                (folds[i] ?? i === 0) ? ' open' : '',
+                `><summary><h3>`,
+                section,
+                `</h3><span class="tally">${list.filter((b) => b.on).length} of ${list.length}</span></summary><div class="case">`,
+                list
+                  .map((b) =>
+                    [
+                      `<div class="emblem`,
+                      b.on ? ' on' : '',
+                      b === w ? ' worn' : '',
+                      `"><img alt="" src="`,
+                      art(b),
+                      `" loading="lazy"><b>`,
+                      esc(b.name),
+                      `</b><p>`,
+                      esc(b.on ? b.says : b.what),
+                      `</p><div class="foot">`,
+                      b.on
+                        ? eitherOf(
+                            wear,
+                            () =>
+                              `<button type="button" data-wear="${esc(b.id)}" aria-pressed="${b === w}" aria-label="${either(b === w, 'Wearing', 'Wear')} ${esc(b.name)}">${either(b === w, 'Wearing', 'Wear')}</button>`,
+                            () => 'Unlocked',
+                          )
+                        : eitherOf(
+                            b.goal > 1,
+                            () =>
+                              `<div class="bar"><i style="width:${pct(b.have, b.goal)}%"></i></div><span>${num(b.have)} of ${num(b.goal)}</span>`,
+                            () => 'Locked',
+                          ),
+                      `</div></div>`,
+                    ].join(''),
+                  )
+                  .join(''),
+                `</div></details>`,
               ].join(''),
             )
             .join('');
+          // The same choice beside the picture (shyden-labs/hands-on#224): none, or any badge unlocked.
+          const choice = (b) =>
+            [
+              `<button type="button" data-wear="${esc(b.id)}" aria-pressed="${b.id === (w?.id ?? '')}">`,
+              b.svg ? `<img alt="" src="${art(b)}">` : '',
+              esc(b.name),
+              `</button>`,
+            ].join('');
+          $('wearList').innerHTML =
+            `<div class="wearGroup">${choice({ id: '', name: 'No badge' })}</div>` +
+            bySection
+              .map(([section, list]) => [section, list.filter((b) => b.on)])
+              .filter(([, won]) => won.length)
+              .map(
+                ([section, won]) =>
+                  `<h4 id="wear${section}">${section}</h4><div class="wearGroup" role="group" aria-labelledby="wear${section}">${won.map(choice).join('')}</div>`,
+              )
+              .join('');
         };
         badges();
         /** Wears a badge, or none for '', and saves it; the list it was pressed in keeps the focus and says how it went. */

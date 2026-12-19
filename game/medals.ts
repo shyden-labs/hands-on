@@ -689,6 +689,75 @@ Object.assign(ART, {
   partialdays: ['#ffd9d0', '#7a2416', line('M34 70L22 82', N, 8) + dot(46, 50, 22, R) + dot(76, 28, 8, W)],
   fulldays: ['#d6e4ff', '#12306b', dot(50, 52, 28, N) + dot(50, 52, 20, W) + line('M30 52H70M50 52V72', N, 6) + dot(50, 52, 7, Y)],
 } satisfies Record<string, Picture>);
+// Surprises (shyden-labs/hands-on#42). The sun's turns: level with the horizon at an equinox, high or low at a solstice.
+const sunAt = (y: number) => many(8, (i) => turn(i * 45, line(`M50 ${y - 18}V${y - 15}`, Y, 4), 50, y)) + dot(50, y, 10, Y);
+const HORIZON = line('M20 56H80', W, 4);
+Object.assign(ART, {
+  marathon: [
+    '#d9f5e6',
+    '#0f4a33',
+    line('M32 68C48 68 34 52 50 52S60 40 60 40', S, 7) + dot(32, 67, 5, N) + fill('M60 26L76 32L60 38Z', R) + line('M60 26V48', W, 4),
+  ],
+  metronome: [
+    '#f3e3cf',
+    '#54320f',
+    fill('M38 22H62L74 80H26Z', O) + box(22, 76, 56, 7, 3, K) + line('M50 72L66 30', W, 4) + dot(61, 43, 6, Y),
+  ],
+  tiny: ['#e7dcff', '#3a1f78', fill('M32 26H68L82 44L50 80L18 44Z', B) + line('M18 44H82M32 26L42 44L50 80L58 44L68 26', W, 3)],
+  onelang: [
+    '#d6efff',
+    '#0f3c5c',
+    box(20, 26, 60, 40, 9, W) + fill('M34 64V80L50 64Z', W) + dot(34, 46, 5, R) + dot(50, 46, 5, N) + dot(66, 46, 5, P),
+  ],
+  'mode-auto': [
+    '#dfe6f2',
+    '#27344f',
+    line('M50 30V20', W, 4) +
+      dot(50, 18, 5, R) +
+      box(26, 30, 48, 40, 10, S) +
+      dot(40, 48, 6, K) +
+      dot(60, 48, 6, K) +
+      line('M40 61H60', K, 4),
+  ],
+  'mode-all': ['#ffe6f1', '#6b1740', dot(50, 34, 16, R) + dot(35, 60, 16, B) + dot(65, 60, 16, N)],
+  round: ['#fff1c9', '#5f4300', dot(50, 50, 30, Y) + dot(50, 50, 22, O) + line('M50 38V62M38 50H62', W, 6)],
+  palindrome: ['#e0f7f4', '#0d4a44', line('M50 20V80', W, 4) + fill('M42 30V70L18 50Z', B) + fill('M58 30V70L82 50Z', P)],
+  'turn-mar': [
+    '#e2f7d5',
+    '#2a5416',
+    sunAt(52) + box(18, 56, 64, 26, 0, '#2a5416') + HORIZON + line('M36 66Q40 60 44 66M56 66Q60 60 64 66', N, 4),
+  ],
+  'turn-jun': ['#cfeaff', '#0f4b80', sunAt(38) + box(18, 56, 64, 26, 0, '#0f4b80') + HORIZON],
+  'turn-sep': [
+    '#ffe2c7',
+    '#6d3206',
+    sunAt(52) +
+      box(18, 56, 64, 26, 0, '#6d3206') +
+      HORIZON +
+      turn(-30, fill('M34 60Q44 62 40 72Q30 70 34 60Z', O), 38, 66) +
+      turn(30, fill('M58 60Q68 62 64 72Q54 70 58 60Z', R), 62, 66),
+  ],
+  'turn-dec': [
+    '#dfe3ff',
+    '#1a2260',
+    sunAt(62) + box(18, 56, 64, 26, 0, '#1a2260') + HORIZON + dot(34, 36, 3) + dot(64, 32, 3) + dot(48, 28, 2),
+  ],
+  'turn-all': [
+    '#e9e4ff',
+    '#2b1e66',
+    dot(50, 50, 12, Y) +
+      `<ellipse cx="50" cy="50" rx="32" ry="20" fill="none" stroke="${S}" stroke-width="3"/>` +
+      dot(82, 50, 6, B) +
+      dot(18, 50, 6, B) +
+      dot(50, 30, 5, N) +
+      dot(50, 70, 7, N),
+  ],
+  'lucky-sevens': [
+    '#ffd9d6',
+    '#7a1414',
+    box(18, 30, 64, 40, 7, W) + many(3, (i) => line(`M${24 + i * 20} 40H${36 + i * 20}L${28 + i * 20} 60`, R, 5)),
+  ],
+} satisfies Record<string, Picture>);
 /** A day of the week by its letter, all or part of the week by how many days, and every day so many times by that number. */
 function dayWord(tail: string): string {
   if (tail === 'all') return '7';

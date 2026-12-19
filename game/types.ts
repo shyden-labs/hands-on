@@ -79,6 +79,20 @@ export interface Tally {
   /** Days with something right in a partially, and in a fully, hands-on session (shyden-labs/hands-on#41). */
   partialDays: number;
   fullDays: number;
+  /** Surprises (shyden-labs/hands-on#42): days with right answers 12 hours or more apart; the longest run of finished days
+   * with the same number right; one-line pieces right at difficulty 26 or higher, not shown; and the most different
+   * skills right in one language. */
+  marathons: number;
+  metronome: number;
+  tiny: number;
+  oneLanguage: number;
+  /** The largest of 100, 1,000, 10,000 and 100,000 that an XP total landed on exactly or on a multiple of, else 0. */
+  roundest: number;
+  /** XP totals of 3 digits or more that read the same both ways. */
+  palindromes: number;
+  /** The hands-on modes something was right in. */
+  modes: Set<Mode>;
+  luckySevens: boolean;
   /** The most projects with a right answer in one day, and in one week from Monday to Sunday (shyden-labs/hands-on#40). */
   projDay: number;
   projWeek: number;
