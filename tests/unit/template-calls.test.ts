@@ -8,17 +8,18 @@ import { parse } from 'yaml';
  * reusable workflow, so each call names the release's full commit, with the release as a comment that Dependabot moves.
  */
 
-const ENTRY = '.github/workflows/pull-request.yml';
+const ENTRIES = ['.github/workflows/pull-request.yml', '.github/workflows/daily.yml'];
 // dependabot-automerge.yml stays Hands-On's own: it turns auto-merge on only once the base branch requires checks, so a
 // new copy merges nothing before its setup protects main (shyden-labs/hands-on#89); the template's has no such guard yet.
-const CALLED = ['checks', 'sonarcloud', 'workflow-lint'];
+const CALLED = ['checks', 'sonarcloud', 'workflow-lint', 'token-expiry'];
 const CALL = /^shyden-labs\/repo-template\/\.github\/workflows\/([a-z-]+)\.yml@([0-9a-f]{40})$/;
 const COMMENT = /uses: shyden-labs\/repo-template\/\.github\/workflows\/[a-z-]+\.yml@[0-9a-f]{40} # (v\d+\.\d+\.\d+)$/gm;
 
-const text = readFileSync(ENTRY, 'utf8');
-const jobs = (parse(text) as { jobs: Record<string, { uses?: string }> }).jobs;
+const texts = ENTRIES.map((entry) => readFileSync(entry, 'utf8'));
+const text = texts.join('\n');
+const jobs = Object.assign({}, ...texts.map((entry) => (parse(entry) as { jobs: object }).jobs)) as Record<string, { uses?: string }>;
 
-describe("repo-template's checks", () => {
+describe("repo-template's workflows", () => {
   it.each(CALLED)('are called from repo-template for the %s job, by full commit', (job) => {
     expect(jobs[job]?.uses ?? '').toMatch(CALL);
     expect(CALL.exec(jobs[job]?.uses ?? '')?.[1]).toBe(job);
@@ -28,6 +29,10 @@ describe("repo-template's checks", () => {
     const commits = new Set(CALLED.map((job) => CALL.exec(jobs[job]?.uses ?? '')?.[2]));
     const releases = new Set([...text.matchAll(COMMENT)].map((m) => m[1]));
     expect([commits.size, releases.size, [...text.matchAll(COMMENT)].length]).toEqual([1, 1, CALLED.length]);
+  });
+
+  it('leave no copy of the heartbeat action only they used', () => {
+    expect(existsSync('.github/actions/heartbeat')).toBe(false);
   });
 
   it.each(CALLED)('are no longer copied: .github/workflows/%s.yml is gone', (job) => {

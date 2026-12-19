@@ -84,8 +84,8 @@ Hands-On has no TEST site: its PROD is the public page, and its copies take the 
 
 ## What repo-template provides
 
-repo-template hosts nothing, so it holds the parts every project copies and proves them with its
-self-test (`.github/workflows/self-test.yml`): the pull-request checks (`checks.yml`, `sonarcloud.yml`,
-`workflow-lint.yml`), the release build (`build-release.yml`), Dependabot automation, and the token-expiry
-check with its heartbeat (`token-expiry.yml`, `.github/actions/heartbeat`). The deploys, front doors and
-the entry workflow that publishes a release are first built and proven in the shyden.co.uk pilot.
+repo-template hosts nothing, so it holds the parts every project calls at one of its releases and proves them with its
+self-test: here the pull-request checks (`checks.yml`, `sonarcloud.yml`, `workflow-lint.yml`) and the daily token-expiry
+check with its heartbeat (`token-expiry.yml`). Dependabot moves the release they are called at. Hands-On publishes with
+GitHub Pages, so its release workflows (`release-assets.yml`, `pages.yml`) are its own
+(shyden-labs/hands-on#256).
