@@ -2,6 +2,7 @@ import { generateKeyPairSync } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cookieName, open, seal, type Keys } from '../../workers/sign-in/cookie.ts';
 import worker, { forgetPages, handle, type Env } from '../../workers/sign-in/sign-in.ts';
+import { withRenewals } from '../durable-objects.ts';
 
 /**
  * The sign-in Worker (shyden-labs/hands-on#185; plan docs/superpowers/plans/2026-12-13-sign-in-with-github.md,
@@ -29,7 +30,9 @@ const PAGES = {
     return Promise.resolve();
   },
 };
-const ENV: Env = { CLIENT_ID: 'Iv1.app', CLIENT_SECRET: 'the-secret', APP_ID: '42', APP_KEY: KEY, COOKIE_KEY, PAGES };
+const SETTINGS = { CLIENT_ID: 'Iv1.app', CLIENT_SECRET: 'the-secret', APP_ID: '42', APP_KEY: KEY, COOKIE_KEY, PAGES };
+/** Only the calls that renew a key reach the Durable Objects, and they are given their own. */
+const ENV: Env = withRenewals(SETTINGS, () => Promise.reject(new Error('no key is renewed here')));
 const PAGE = 'https://progress.shyden.co.uk';
 const REPO = 'shyden-labs/hands-on';
 
@@ -555,7 +558,7 @@ describe('renewing the key', () => {
 
   it('renews a key with under a minute left, once, before the call, and sends the new keys sealed', async () => {
     const { ask, seen } = gitHub({ 'POST https://github.com/login/oauth/access_token': renewed });
-    const answer = await handle(call('GET', `/me?repo=${REPO}`, await signedIn(nearlyDone)), ENV, ask);
+    const answer = await handle(call('GET', `/me?repo=${REPO}`, await signedIn(nearlyDone)), withRenewals(SETTINGS, ask), ask);
     expect(answer.status).toBe(200);
     const swaps = seen.filter((s) => s.url === 'https://github.com/login/oauth/access_token');
     expect(swaps).toHaveLength(1);
@@ -577,7 +580,7 @@ describe('renewing the key', () => {
     });
     const answer = await handle(
       call('PUT', `/file?repo=${REPO}&name=photo.jpg`, await signedIn(nearlyDone), { content: 'aGk=' }),
-      ENV,
+      withRenewals(SETTINGS, ask),
       ask,
     );
     expect(answer.status).toBe(204);
@@ -587,7 +590,7 @@ describe('renewing the key', () => {
 
   it('signs out, clearing the cookie, when GitHub refuses the refresh token', async () => {
     const { ask } = gitHub({ 'POST https://github.com/login/oauth/access_token': () => Response.json({ error: 'bad_refresh_token' }) });
-    const answer = await handle(call('GET', `/me?repo=${REPO}`, await signedIn(nearlyDone)), ENV, ask);
+    const answer = await handle(call('GET', `/me?repo=${REPO}`, await signedIn(nearlyDone)), withRenewals(SETTINGS, ask), ask);
     expect(answer.status).toBe(401);
     expect(await answer.json()).toEqual({ error: 'signed_out' });
     expect((answer.headers.get('set-cookie') ?? '').split('; ')).toContain('Max-Age=0');
@@ -597,21 +600,21 @@ describe('renewing the key', () => {
     const { ask: reach } = gitHub();
     const ask = (input: RequestInfo | URL, init?: RequestInit) =>
       new Request(input, init).url === 'https://github.com/login/oauth/access_token' ? unreachable() : reach(input, init);
-    const answer = await handle(call('GET', `/me?repo=${REPO}`, await signedIn(nearlyDone)), ENV, ask);
+    const answer = await handle(call('GET', `/me?repo=${REPO}`, await signedIn(nearlyDone)), withRenewals(SETTINGS, ask), ask);
     expect(answer.status).toBe(502);
     expect(answer.headers.get('set-cookie')).toBeNull();
   });
 
   it('signs out when GitHub renews with an answer that is not JSON', async () => {
     const { ask } = gitHub({ 'POST https://github.com/login/oauth/access_token': () => new Response('<html>') });
-    const answer = await handle(call('GET', `/me?repo=${REPO}`, await signedIn(nearlyDone)), ENV, ask);
+    const answer = await handle(call('GET', `/me?repo=${REPO}`, await signedIn(nearlyDone)), withRenewals(SETTINGS, ask), ask);
     expect(answer.status).toBe(401);
     expect((answer.headers.get('set-cookie') ?? '').split('; ')).toContain('Max-Age=0');
   });
 
   it('says unreachable, keeping the cookie, when GitHub fails to renew', async () => {
     const { ask } = gitHub({ 'POST https://github.com/login/oauth/access_token': () => new Response('down', { status: 503 }) });
-    const answer = await handle(call('GET', `/me?repo=${REPO}`, await signedIn(nearlyDone)), ENV, ask);
+    const answer = await handle(call('GET', `/me?repo=${REPO}`, await signedIn(nearlyDone)), withRenewals(SETTINGS, ask), ask);
     expect(answer.status).toBe(502);
     expect(answer.headers.get('set-cookie')).toBeNull();
   });
@@ -619,7 +622,7 @@ describe('renewing the key', () => {
   it('is signed out once the refresh token has run out, asking GitHub nothing', async () => {
     const { ask, seen } = gitHub();
     const spent = { ...nearlyDone, refreshExpires: Date.now() - 1 };
-    const answer = await handle(call('GET', `/me?repo=${REPO}`, await signedIn(spent)), ENV, ask);
+    const answer = await handle(call('GET', `/me?repo=${REPO}`, await signedIn(spent)), withRenewals(SETTINGS, ask), ask);
     expect(answer.status).toBe(401);
     expect(seen.some((s) => s.url.includes('oauth/access_token'))).toBe(false);
   });
