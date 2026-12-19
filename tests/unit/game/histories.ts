@@ -35,6 +35,9 @@ function breadth(): Entry[] {
     log.push(code({ at: `${day}T12:30`, kind: 'action' }));
     if (d > 400 && d % 2 === 0) log.push(code({ at: `${day}T13:00`, ok: false }));
   }
+  // The proof that falls after the two years: each answer on its own day, in order of day.
+  const later = HIDDEN_PROOF.filter(([on]) => on >= 730).sort((a, b) => a[0] - b[0]);
+  for (const [on, time, over, count] of later) for (let i = 0; i < count; i++) right(date(on), time, over);
   return log;
 }
 

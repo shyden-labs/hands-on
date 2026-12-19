@@ -1248,14 +1248,14 @@ card('Calendar', 'Calendar', 'date', 'Celebrations', FESTIVE.map(dateOf));
 card('Calendar', 'Calendar', 'fun', 'Odd and wonderful days', QUIRKY.map(dateOf));
 
 // Hidden medals: the page never says what these are until they are won, so neither does anything printed or published.
-for (const half of [0, 1])
+for (const [part, title] of ['Secrets', 'More secrets', 'Deepest secrets'].entries())
   card(
     'Hidden',
     'Hidden',
-    `hidden${half + 1}`,
-    half ? 'More secrets' : 'Secrets',
-    HIDDEN.slice(half * 15, half * 15 + 15).map(({ name, what, when }, i) => ({
-      id: `hidden-${half * 15 + i + 1}`,
+    `hidden${part + 1}`,
+    title,
+    HIDDEN.slice(part * 15, part * 15 + 15).map(({ name, what, when }, i) => ({
+      id: `hidden-${part * 15 + i + 1}`,
       name,
       what,
       hidden: true,
