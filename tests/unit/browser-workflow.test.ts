@@ -73,18 +73,22 @@ describe('browser.yml splits the checks into shards and merges their reports', (
 
   // Linux WebKit keeps no cookie from another site, so sign-in cannot work there; macOS 26's does, as Safari does
   // (measured 2026-12-19, shyden-labs/hands-on#227; Playwright's docs: WebKit on macOS is the closest to Safari).
-  it('runs WebKit on macOS 26, with the same checks, report and traces as the shards', () => {
+  // One job took 19.7 of its 20 minutes (shyden-labs/hands-on#296), so WebKit runs in two shards.
+  it('runs WebKit on macOS 26 in two shards, with the same checks, report and traces as the others', () => {
     const webkit = jobs['webkit'] as (Job & { 'runs-on': string; 'timeout-minutes': number }) | undefined;
     expect(webkit?.['runs-on']).toBe('macos-26');
     expect(webkit?.['timeout-minutes']).toBe(20);
     expect(webkit?.permissions).toEqual({ contents: 'read' });
-    expect(named(webkit, 'Browser checks')?.run).toBe("npm run test:e2e -- --project 'webkit-*'");
+    expect(webkit?.strategy).toEqual({ 'fail-fast': false, matrix: { shardIndex: [1, 2], shardTotal: [2] } });
+    expect(named(webkit, 'Browser checks')?.run).toBe(
+      "npm run test:e2e -- --shard=${{ matrix.shardIndex }}/${{ matrix.shardTotal }} --project 'webkit-*'",
+    );
     const blob = named(webkit, 'Keep the WebKit report');
     expect(blob?.if).toBe('${{ !cancelled() }}');
-    expect(blob?.with).toEqual({ name: 'blob-report-webkit', path: 'blob-report/', 'retention-days': 1 });
+    expect(blob?.with).toEqual({ name: 'blob-report-webkit-${{ matrix.shardIndex }}', path: 'blob-report/', 'retention-days': 1 });
     const saw = named(webkit, 'What the failed checks saw');
     expect(saw?.if).toBe('${{ failure() || cancelled() }}');
-    expect(saw?.with).toEqual({ ...keep?.with, name: 'browser-results-webkit' });
+    expect(saw?.with).toEqual({ ...keep?.with, name: 'browser-results-webkit-${{ matrix.shardIndex }}' });
   });
 
   it('keeps each shard blob report for a day, unless the run was cancelled, and each shard traces apart', () => {
