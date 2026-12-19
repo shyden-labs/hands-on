@@ -1,6 +1,6 @@
 // The hooks that make an AI coding tool keep to Hands-On, starting with Claude Code (shyden-labs/hands-on#30).
 import { describe, expect, it } from 'vitest';
-import { alertFor, alertOutput, installClaudeCode, messageOf, MODE_FILE, sessionStart } from '../../../game/hooks.ts';
+import { alertFor, alertOutput, installClaudeCode, messageOf, MODE_FILE, modeNow, sessionStart } from '../../../game/hooks.ts';
 
 const ROOT = '/code/hands-on';
 const HOME = '/home/ada';
@@ -128,5 +128,27 @@ describe("the event's message", () => {
   it('falls back to a plain line when Claude Code sends none', () => {
     expect(messageOf('')).toBe('Claude needs you');
     expect(messageOf('{"message":7}')).toBe('Claude needs you');
+  });
+});
+
+describe("the session's mode, for the recorder (shyden-labs/hands-on#41)", () => {
+  const files = (kept: Record<string, string>) => (path: string) => kept[path] ?? '';
+  const SESSION = '/home/ada/.claude/run/hands-on/abc-123';
+  const SHARED = '/home/ada/.hands-on/mode';
+  it("is the session's own, when several run at once, each with its mode", () => {
+    expect(modeNow({ home: '/home/ada', session: 'abc-123', read: files({ [SESSION]: 'full\n', [SHARED]: 'partial\n' }) })).toBe('full');
+  });
+  it('is the saved one when the session has none of its own, or is not named', () => {
+    expect(modeNow({ home: '/home/ada', session: 'abc-123', read: files({ [SHARED]: 'partial\n' }) })).toBe('partial');
+    expect(modeNow({ home: '/home/ada', session: '', read: files({ [SHARED]: 'partial\n' }) })).toBe('partial');
+  });
+  it('is fully auto when none is saved, as the skill says, or the saved word is no mode', () => {
+    expect(modeNow({ home: '/home/ada', session: 'abc-123', read: files({}) })).toBe('auto');
+    expect(modeNow({ home: '/home/ada', session: 'abc-123', read: files({ [SESSION]: 'half', [SHARED]: '' }) })).toBe('auto');
+  });
+  it('never follows a session name that is a path', () => {
+    const asked: string[] = [];
+    modeNow({ home: '/home/ada', session: '../../secret', read: (path) => (asked.push(path), '') });
+    expect(asked).toEqual([SHARED]);
   });
 });
