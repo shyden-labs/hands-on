@@ -14,10 +14,10 @@ export interface Env {
   /** The GitHub App's client id and id: public, in cloudflare.config.ts. */
   CLIENT_ID: string;
   APP_ID: string;
-  /** The app's client secret and its private key (PKCS#8 PEM): Wrangler secrets, typed by Shyden. */
+  /** The app's client secret and its private key (PKCS#8 PEM): secrets set with cf, typed by Shyden. */
   CLIENT_SECRET: string;
   APP_KEY: string;
-  /** 32 random bytes, base64, that seal the owner's keys in their cookie: a Wrangler secret. */
+  /** 32 random bytes, base64, that seal the owner's keys in their cookie: a secret set with cf. */
   COOKIE_KEY: string;
   /** Workers KV, shared by every instance: each copy's page address, kept a day (shyden-labs/hands-on#230). */
   PAGES: PageStore;

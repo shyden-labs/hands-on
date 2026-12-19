@@ -647,7 +647,7 @@ test('a page load cut off while the key is renewed leaves the owner signed in', 
   // Every key lasts 30 s, under the Worker's 60 s margin, so every call renews it first.
   const github = await standIn(player, { expiresIn: 30 });
   const settled = player.waitForResponse((answer) => answer.url().endsWith('name=seen.json'));
-  await signIn(player).click();
+  await goSignIn(player);
   await settled;
   const [asks, renewed] = [github.whoAsks, github.renewed];
   let answer = () => {};
