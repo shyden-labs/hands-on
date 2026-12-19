@@ -1,7 +1,7 @@
 /// <reference lib="dom" />
 // Make your own has one button, "Get started", leading to the one install command (shyden-labs/hands-on#112; Shyden,
 // 2026-12-13: "Pick 1 and remove the other"): a clear, solid button in the page accent (shyden-labs/hands-on#69).
-import { contrast, expect, test, WIDTHS } from './player.ts';
+import { contrast, expect, nextControl, test, WIDTHS } from './player.ts';
 
 test('one button, "Get started", to the install: solid accent, readable in light and dark, clear of the text, with a focus ring, under the pre-release notice', async ({
   player,
@@ -81,9 +81,10 @@ test('one button, "Get started", to the install: solid accent, readable in light
         expect.soft(await contrast(notice), 'the notice against the page').toBeGreaterThanOrEqual(4.5);
         expect.soft(await contrast(report), 'the bug link against the page').toBeGreaterThanOrEqual(4.5);
       });
-  // Keyboard: open the paste panel by a real click, then step back to the button with Shift+Tab.
-  await player.locator('#paste summary').click();
-  await player.keyboard.press('Shift+Tab');
+  // Keyboard: open the paste panel with Enter, then step back to the button. (A click leaves the focus alone in Safari.)
+  await player.locator('#paste summary').focus();
+  await player.keyboard.press('Enter');
+  await nextControl(player, true);
   await expect(button).toBeFocused();
   const ring = await button.evaluate((el) => {
     const { outlineStyle, outlineWidth } = getComputedStyle(el);

@@ -10,7 +10,7 @@
  */
 export const SIGN_IN = { worker: 'https://sign-in.hands-on.shyden.co.uk', clientId: '', app: '' };
 
-/** sessionStorage or localStorage, or a stand-in: the pending sign-in is kept by the tab, the token by every tab. */
+/** sessionStorage or localStorage, or a stand-in: the pending sign-in is kept by the tab. */
 export type Keep = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
 /** Makes a PKCE verifier and a state, keeps both for this tab, and goes to GitHub's sign-in. */
@@ -56,15 +56,28 @@ export async function startSignIn({
 }
 
 /**
- * Back from GitHub: takes the code and state out of the address, checks the state, and swaps the code for a token
- * through the Worker. Gives null when the address carries no code; throws, in words for the page, when it fails.
+ * Every call the page makes to the Worker: with the copy's cookie (credentials) and the header only a script can send,
+ * one at a time per copy across the browser's tabs (Web Locks), so two tabs never both renew the key and one loses it
+ * (shyden-labs/hands-on#227).
+ */
+export function throughWorker(repo: string, ask: typeof fetch, locks: Pick<LockManager, 'request'>): typeof fetch {
+  return (url, init) => {
+    const headers = new Headers(init?.headers);
+    headers.set('X-Hands-On', '1');
+    return locks.request(`hands-on-worker:${repo}`, () => ask(url, { ...init, credentials: 'include', headers }));
+  };
+}
+
+/**
+ * Back from GitHub: takes the code and state out of the address, checks the state, and has the Worker swap the code;
+ * the Worker keeps the key, sealed in the copy's cookie, so the page keeps none. Gives null when the address carries no
+ * code and true once signed in; throws, in words for the page, when it fails.
  */
 export async function finishSignIn({
   worker,
   repo,
   href,
   keep,
-  share,
   ask,
   clean,
 }: {
@@ -73,11 +86,9 @@ export async function finishSignIn({
   href: string;
   /** This tab's storage: the pending sign-in GitHub sends this tab back to. */
   keep: Keep;
-  /** The browser's shared storage: the token, for every tab (Shyden, 2026-12-14, "Share across tabs"). */
-  share: Keep;
   ask: typeof fetch;
   clean: (url: string) => void;
-}): Promise<string | null> {
+}): Promise<true | null> {
   const at = new URL(href);
   const code = at.searchParams.get('code');
   if (!code) return null;
@@ -100,67 +111,86 @@ export async function finishSignIn({
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ code, verifier: pending.verifier }),
   });
-  const { token, error } = (await reply.json().catch((): unknown => ({}))) as { token?: string; error?: string };
+  const { signedIn, error } = (await reply.json().catch((): unknown => ({}))) as { signedIn?: boolean; error?: string };
   if (error === 'not_owner') {
     // Only the owner is named, never the account that signed in (Shyden, 2026-12-14, "Don't name it").
     const owner = repo.slice(0, repo.indexOf('/'));
     throw Object.assign(new Error(`That GitHub account isn't ${owner}'s.`), { owner });
   }
-  if (!reply.ok || !token) throw new Error('GitHub did not sign you in. Press Sign in with GitHub again.');
-  // Named after the copy: every repository of one GitHub account shares its Pages origin (security review 2026-12-14).
-  share.setItem(`hands-on-token:${repo}`, token);
-  return token;
+  if (!reply.ok || signedIn !== true) throw new Error('GitHub did not sign you in. Press Sign in with GitHub again.');
+  return true;
 }
 
-/** Forgets the token at once, then asks the Worker to revoke it; a failed revoke still signs out (it expires in 8 h). */
-export async function signOut({
+/** Asks the Worker to revoke the key and clear the cookie; a failed call still signs the page out. */
+export async function signOut({ worker, repo, ask }: { worker: string; repo: string; ask: typeof fetch }): Promise<void> {
+  try {
+    await ask(`${worker}/revoke?repo=${repo}`, { method: 'POST' });
+  } catch {
+    // Offline or refused: the page shows itself signed out, and GitHub expires the key within 8 hours.
+  }
+}
+
+/**
+ * Who the cookie is signed in as: the account's name and picture while the account owns the copy, with `kept` true when
+ * it is the Worker's kept answer, which the page shows at once and then checks (`check`), so every load still asks GitHub
+ * (Shyden, 2026-12-14: "refresh means refresh"; 2026-12-17: kept first, then checked, shyden-labs/hands-on#230);
+ * signed_out when the Worker says so; unreachable when GitHub or the Worker could not be reached, so the page keeps the
+ * sign-in and says it could not check it.
+ */
+export async function signedInAs({
   worker,
   repo,
+  ask,
+  check = false,
+}: {
+  worker: string;
+  repo: string;
+  ask: typeof fetch;
+  check?: boolean;
+}): Promise<{ login: string; avatar: string; kept: boolean } | 'signed_out' | 'unreachable'> {
+  try {
+    const reply = await ask(`${worker}/me?repo=${repo}${check ? '&check=1' : ''}`);
+    if (reply.status === 401 || reply.status === 403) return 'signed_out';
+    if (!reply.ok) return 'unreachable';
+    const { login, avatar_url, kept } = (await reply.json()) as { login: string; avatar_url: string; kept?: boolean };
+    return { login, avatar: avatar_url, kept: kept === true };
+  } catch {
+    return 'unreachable';
+  }
+}
+
+/**
+ * Asks who is signed in from the page's head, while the rest is still arriving (shyden-labs/hands-on#230). Null when
+ * there is nothing to ask yet: this browser is not signed in, its storage cannot be read (a sandboxed frame), or it is
+ * back from GitHub with a sign-in still to finish.
+ */
+export function askEarly({
+  worker,
+  repo,
+  href,
   share,
   ask,
 }: {
   worker: string;
   repo: string;
-  share: Keep;
+  href: string;
+  /** The storage every tab shares, read only here: reading it can throw. */
+  share: () => Pick<Keep, 'getItem'>;
   ask: typeof fetch;
-}): Promise<void> {
-  const token = share.getItem(`hands-on-token:${repo}`);
-  share.removeItem(`hands-on-token:${repo}`);
-  if (!token) return;
+}): Promise<Response> | null {
+  if (new URL(href).searchParams.has('code')) return null;
   try {
-    await ask(`${worker}/revoke?repo=${repo}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token }),
-    });
+    if (share().getItem(`hands-on-signed-in:${repo}`) === null) return null;
   } catch {
-    // Offline or refused: the token is already forgotten here, and GitHub expires it within 8 hours.
+    return null;
   }
+  const answer = ask(`${worker}/me?repo=${repo}`);
+  // The page meets a failure when it reads the answer; until then it must not count as unhandled.
+  answer.catch(() => undefined);
+  return answer;
 }
 
-/**
- * Who the kept token is signed in as, asked of GitHub on every load (Shyden, 2026-12-14: "refresh means refresh"):
- * the account's name and picture, only while GitHub still takes the token and the account still owns the copy (its
- * admin, as the Worker requires); nothing otherwise, so the page shows no controls it cannot use.
- */
-export async function signedInAs({
-  token,
-  repo,
-  ask,
-}: {
-  token: string;
-  repo: string;
-  ask: typeof fetch;
-}): Promise<{ login: string; avatar: string } | null> {
-  if (!token) return null;
-  const headers = { authorization: `Bearer ${token}` };
-  // GitHub not reached throws, for the page to keep the sign-in; GitHub saying no, or an answer it cannot read, is null.
-  const user = await ask('https://api.github.com/user', { headers });
-  if (!user.ok) return null;
-  const me = (await user.json().catch(() => null)) as { login: string; avatar_url: string } | null;
-  if (!me) return null;
-  const copy = await ask(`https://api.github.com/repos/${repo}`, { headers });
-  if (!copy.ok) return null;
-  const { permissions } = ((await copy.json().catch(() => ({}))) ?? {}) as { permissions?: { admin?: boolean } };
-  return permissions?.admin ? { login: me.login, avatar: me.avatar_url } : null;
+/** Removes the key the page kept before the Worker kept it (shyden-labs/hands-on#185), so none is left to leak. */
+export function forgetOldKey(repo: string, share: Keep): void {
+  share.removeItem(`hands-on-token:${repo}`);
 }

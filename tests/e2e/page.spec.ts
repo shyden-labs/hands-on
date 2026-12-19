@@ -1,5 +1,5 @@
 /// <reference lib="dom" />
-import { contrast, expect, test, TODAY, WIDTHS } from './player.ts';
+import { contrast, contrasts, expect, test, TODAY, WIDTHS } from './player.ts';
 
 test('the page fits every width, its text stays readable, and the combo shows', async ({ player }) => {
   const combo = player.locator('#combo');
@@ -84,9 +84,9 @@ test('pressing a day opens its details, and the keyboard moves between days', as
       await expect(wrong).toContainText('Check question, no XP');
       await expect(wrong.locator('.miss')).toHaveCount(0);
       await expect(detail.locator('.won li')).not.toHaveCount(0);
-      for (const text of await detail.locator('b, small, span, h3, p').all())
-        if ((await text.isVisible()) && (await text.textContent())?.trim())
-          expect.soft(await contrast(text), (await text.textContent()) ?? '').toBeGreaterThanOrEqual(4.5);
+      const texts = await contrasts(detail.locator('b, small, span, h3, p'));
+      expect(texts.length, 'texts measured').toBeGreaterThan(0);
+      for (const { text, ratio } of texts) expect.soft(ratio, text).toBeGreaterThanOrEqual(4.5);
       await expect(player.locator('#heat button[tabindex="0"]')).toHaveCount(1);
       await square.focus();
       await player.keyboard.press('Enter');

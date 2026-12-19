@@ -23,21 +23,51 @@ Open https://github.com/organizations/shyden-labs/settings/apps/new once for eac
 Then, on each app's page:
 
 1. Note its **App ID** and **Client ID** (both public) and its address name, the last part of
-   `https://github.com/apps/<name>`. They go into `workers/sign-in/wrangler.jsonc` and `game/sign-in.ts` (`SIGN_IN`).
+   `https://github.com/apps/<name>`. They go into `workers/sign-in/cloudflare.config.ts` and `game/sign-in.ts` (`SIGN_IN`).
 2. **Generate a new client secret** and keep the page open for step 3.
 3. **Generate a private key**: a `.pem` file downloads. `jose` reads keys in PKCS#8, so convert it:
    `openssl pkcs8 -topk8 -nocrypt -in <downloaded>.pem -out key-pkcs8.pem`
 
 ## 2. Give the Worker its secrets
 
-From this repository, once per environment (`dev`, then `prod`), pasting when asked:
+The Worker is configured and deployed with `cf`, Cloudflare's CLI (shyden-labs/hands-on#240). Sign in once with
+`cf auth login` (it does not reuse Wrangler's sign-in). Then, from this repository, once per environment (shown for
+DEV, whose Worker is `hands-on-sign-in-dev`), naming that environment's account. `read -rs` keeps the client secret
+out of the shell history; paste it when the line waits:
 
 ```sh
-npx wrangler secret put CLIENT_SECRET --env dev
-npx wrangler secret put APP_KEY --env dev < key-pkcs8.pem
+export CLOUDFLARE_ACCOUNT_ID=<the environment's account id>
+read -rs SECRET && cf workers secrets update CLIENT_SECRET --worker hands-on-sign-in-dev --type secret_text --text "$SECRET" && unset SECRET
+cf workers secrets update APP_KEY --worker hands-on-sign-in-dev --type secret_text --text "$(cat key-pkcs8.pem)"
 ```
 
 Then delete both `.pem` files.
+
+## 2a. Give the Worker its page-address store
+
+Every Worker instance shares each copy's page address through Workers KV (shyden-labs/hands-on#230). KV also keeps
+who each sign-in key belongs to, by a SHA-256 of the key (never the key), for the key's 8-hour life: a reload shows it
+at once, then the page asks the Worker to check it with GitHub and signs out straight away if GitHub says no; signing
+out forgets it. Once per environment, naming that environment's account:
+
+```sh
+CLOUDFLARE_ACCOUNT_ID=<the environment's account id> cf kv namespaces create --title PAGES
+```
+
+Put the `id` it prints in that mode's `PAGES: bindings.kv({ id })` in `workers/sign-in/cloudflare.config.ts` (DEV's is
+`7c2e0604e02f4dc9ba1dee64a2014343`, made 2026-12-16).
+
+## 2b. Deploy
+
+From `workers/sign-in`, where `cf` finds the Worker's own `package.json`, `vite.config.ts` and `cloudflare.config.ts`
+(an npm workspace of this repository, so `npm ci` at the top installs it). `--dry-run` builds and lists the bindings
+without uploading:
+
+```sh
+cd workers/sign-in
+CLOUDFLARE_ACCOUNT_ID=<the environment's account id> npx cf deploy --mode dev --dry-run
+CLOUDFLARE_ACCOUNT_ID=<the environment's account id> npx cf deploy --mode dev
+```
 
 ## 3. Give the deploys their Cloudflare tokens
 
