@@ -17,7 +17,7 @@
 # HANDS_ON_ONLY=finish: after step 5, show only the ending (the automatic checks use it).
 # GITHUB_TOKEN: used, when set, to read git's newest release from GitHub's API.
 
-$NodeVersion = '26.15.0'
+$NodeVersion = '26.15.1'
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
@@ -65,8 +65,17 @@ function Invoke-HandsOnAgain([string]$What, [scriptblock]$Fetch) {
     }
 }
 
+# Every download stops when its connection stalls (shyden-labs/hands-on#267): Invoke-WebRequest waits for ever by
+# default, so it is done by Windows' own curl.exe (in Windows 10 1803 and later), as install.sh does: under 1000 bytes
+# a second for 30 s, or no connection in 30 s, stops it. curl.exe is named in full: in Windows PowerShell 5.1, curl is
+# Invoke-WebRequest's alias.
 function Save-HandsOnDownload([string]$Url, [string]$Path, [string]$What) {
-    try { Invoke-HandsOnAgain "The download of $Url" { Invoke-WebRequest -Uri $Url -OutFile $Path -UseBasicParsing } }
+    try {
+        Invoke-HandsOnAgain "The download of $Url" {
+            & curl.exe --fail --silent --show-error --location --connect-timeout 30 --speed-limit 1000 --speed-time 30 --output $Path $Url
+            if ($LASTEXITCODE -ne 0) { throw "curl.exe stopped with code $LASTEXITCODE" }
+        }
+    }
     catch { Exit-HandsOn "$What could not be downloaded." $script:HandsOn.Again }
 }
 
@@ -92,7 +101,15 @@ param([int]$Parent, [string]$Folder)
 $deadline = Join-Path $Folder 'deadline'
 while (Get-Process -Id $Parent -ErrorAction SilentlyContinue) {
     Start-Sleep -Milliseconds 500
-    try { $due, $began, $id = (Get-Content $deadline -Raw -ErrorAction Stop).Trim() -split ' '; $due = [long]$due; $began = [long]$began }
+    # Read sharing write and delete, so the installer can rewrite or remove the file mid-read (shyden-labs/hands-on#234);
+    # a read that met the file half written has fewer than three parts and waits for the next one.
+    try {
+        $stream = [IO.File]::Open($deadline, 'Open', 'Read', 'ReadWrite, Delete')
+        try { $text = (New-Object IO.StreamReader($stream)).ReadToEnd() } finally { $stream.Dispose() }
+        $due, $began, $id = $text.Trim() -split ' '
+        if (-not $id) { continue }
+        $due = [long]$due; $began = [long]$began
+    }
     catch { continue }
     if ([DateTime]::UtcNow.Ticks -lt $due) { continue }
     $all = @(Get-CimInstance Win32_Process)
@@ -221,7 +238,7 @@ function Install-HandsOnGit([hashtable]$Arch, [string]$Work) {
     }
     $headers = @{ 'User-Agent' = 'hands-on-installer' }
     if ($env:GITHUB_TOKEN) { $headers['Authorization'] = "Bearer $env:GITHUB_TOKEN" }
-    try { $release = Invoke-HandsOnAgain "Finding git's newest version" { Invoke-RestMethod -Uri 'https://api.github.com/repos/git-for-windows/git/releases/latest' -Headers $headers -UseBasicParsing } }
+    try { $release = Invoke-HandsOnAgain "Finding git's newest version" { Invoke-RestMethod -Uri 'https://api.github.com/repos/git-for-windows/git/releases/latest' -Headers $headers -UseBasicParsing -TimeoutSec 60 } }
     catch { Exit-HandsOn 'the newest version of git could not be found on GitHub.' "$($script:HandsOn.Again) If it says too many requests, wait an hour." }
     $asset = $release.assets | Where-Object { $_.name -match "^MinGit-[\d.]+-$($Arch.Git)\.zip$" } | Select-Object -First 1
     if (-not $asset) { Exit-HandsOn 'no git for this computer was found in the newest release.' 'Install git from git-scm.com, then run this again.' }

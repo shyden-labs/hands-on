@@ -11,6 +11,14 @@ jobs:
       contents: read
     runs-on: ubuntu-26.04
     timeout-minutes: 20
+    # 384 checks on one runner's 2 workers did not fit 20 minutes (run 50073606094), so they run in four shards side by
+    # side and the merge job below joins their reports (playwright.dev/docs/test-sharding). One shard's failure does
+    # not stop the others, so every failure is seen in one run.
+    strategy:
+      fail-fast: false
+      matrix:
+        shardIndex: [1, 2, 3, 4]
+        shardTotal: [4]
     # Playwright's Docker docs recommend --init (no zombie processes under PID 1) and --ipc=host (Chromium
     # can run out of memory and crash without it).
     # One literal image pinned by digest, never chosen by an expression: the lockfile cannot check an image
@@ -18,8 +26,12 @@ jobs:
     # project's locked @playwright/test; a Dependabot bump of that stays red until the image (tag and digest,
     # from mcr.microsoft.com) moves with it, here and in that step.
     container:
-      image: mcr.microsoft.com/playwright:v1.65.2-noble@sha256:d25b33f3d4d72b7cdc149823ebe8ced8df5d9cd2ceb543cfc92e1bfac071d2e5
+      image: mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199
       options: --init --ipc=host
+    # Firefox will not start as root under a HOME another user owns (the runner mounts /github/home, owned by
+    # pwuser); Playwright's own launch error gives this fix (shyden-labs/hands-on#251).
+    env:
+      HOME: /root
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -40,12 +52,202 @@ jobs:
         with:
           node-version: ${{ steps.node.outputs.version }}
           package-manager-cache: false
+      - uses: shyden-labs/repo-template/.github/actions/template-root@v0.4.2
+        id: template
       - name: The image is the locked Playwright's
         env:
-          PLAYWRIGHT_IMAGE: mcr.microsoft.com/playwright:v1.65.2-noble@sha256:d25b33f3d4d72b7cdc149823ebe8ced8df5d9cd2ceb543cfc92e1bfac071d2e5
-        run: node scripts/playwright-image.ts . "$PLAYWRIGHT_IMAGE"
+          PLAYWRIGHT_IMAGE: mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199
+          TEMPLATE_ROOT: ${{ steps.template.outputs.path }}
+        run: node "$TEMPLATE_ROOT/scripts/playwright-image.ts" . "$PLAYWRIGHT_IMAGE"
       - name: Install
         timeout-minutes: 10
-        run: node "$GITHUB_WORKSPACE/scripts/npm-ci.ts"
+        env:
+          TEMPLATE_ROOT: ${{ steps.template.outputs.path }}
+        run: node "$TEMPLATE_ROOT/scripts/npm-ci.ts"
+      # The image holds Playwright's Chromium, Firefox and WebKit; Google Chrome (shyden-labs/hands-on#262) and Edge
+      # install from Google's and Microsoft's latest stable, so they are not cached and stay on the latest, as
+      # playwright-devices' own desktop job does. A download that fails is tried again in this step, up to 3 times,
+      # 15 s apart, each failure named (Shyden, 2026-12-13, shyden-labs/repo-template#351).
+      - name: Install Chrome and Edge
+        timeout-minutes: 10
+        run: |
+          for attempt in 1 2 3; do
+            node_modules/.bin/playwright install chrome msedge && break
+            echo "::warning::Download $attempt of 3 of Google Chrome and Microsoft Edge failed"
+            if [ "$attempt" = 3 ]; then
+              echo "::error title=browser::Google Chrome and Microsoft Edge could not be installed in 3 tries"
+              exit 1
+            fi
+            sleep 15
+          done
       - name: Browser checks
-        run: npm run test:e2e
+        run: >-
+          npm run test:e2e -- --shard=${{ matrix.shardIndex }}/${{ matrix.shardTotal }}
+          --project 'chromium-*' --project 'chrome-*' --project 'firefox-*' --project 'msedge-*'
+      # Each shard's blob report, for the merge job; a day is enough, as in Playwright's sharding guide.
+      - name: Keep this shard report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: blob-report-${{ matrix.shardIndex }}
+          path: blob-report/
+          retention-days: 1
+      # What Playwright saw when a check failed (each failed test's error-context.md), as its CI guide keeps it
+      # (playwright.dev/docs/ci-intro); a passing run uploads nothing (shyden-labs/hands-on#193). The job's time limit
+      # cancels a run rather than failing it, so a cancelled run uploads as well (run 50073606094 kept nothing).
+      - name: What the failed checks saw
+        if: ${{ failure() || cancelled() }}
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: browser-results-${{ matrix.shardIndex }}
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # WebKit runs on macOS: its Linux build keeps no cookie from another site, so the sign-in cannot work there, while
+  # macOS 26's keeps the Worker's Partitioned one, as Safari does (measured 2026-12-19, shyden-labs/hands-on#227).
+  # Playwright's docs call WebKit on macOS the closest to Safari.
+  webkit:
+    permissions:
+      contents: read
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Read the exact Node version
+        id: node
+        env:
+          NODE_VERSION_FILE: docker/node/Dockerfile
+        run: |
+          version="$(sed -nE 's/^FROM node:([0-9]+\.[0-9]+\.[0-9]+)$/\1/p' "$NODE_VERSION_FILE")"
+          if [ -z "$version" ]; then
+            echo "::error file=$NODE_VERSION_FILE::No line 'FROM node:<major>.<minor>.<patch>' in $NODE_VERSION_FILE"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v7.2.0
+        timeout-minutes: 5
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+          package-manager-cache: false
+      - uses: shyden-labs/repo-template/.github/actions/template-root@v0.4.2
+        id: template
+      - name: Install
+        timeout-minutes: 10
+        env:
+          TEMPLATE_ROOT: ${{ steps.template.outputs.path }}
+        run: node "$TEMPLATE_ROOT/scripts/npm-ci.ts"
+      - name: Keep Playwright's WebKit between runs
+        uses: actions/cache@v6.1.0
+        with:
+          path: ~/Library/Caches/ms-playwright
+          key: playwright-webkit-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      # Downloads only what the cache did not hold. A download that fails is tried again in this step, up to 3 times,
+      # 15 s apart, each failure named (Shyden, 2026-12-13, shyden-labs/repo-template#351).
+      - name: Install WebKit
+        timeout-minutes: 10
+        run: |
+          for attempt in 1 2 3; do
+            node_modules/.bin/playwright install webkit && break
+            echo "::warning::Download $attempt of 3 of Playwright's WebKit failed"
+            if [ "$attempt" = 3 ]; then
+              echo "::error title=browser::Playwright's WebKit could not be installed in 3 tries"
+              exit 1
+            fi
+            sleep 15
+          done
+      - name: Browser checks
+        run: npm run test:e2e -- --project 'webkit-*'
+      - name: Keep the WebKit report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: blob-report-webkit
+          path: blob-report/
+          retention-days: 1
+      - name: What the failed checks saw
+        if: ${{ failure() || cancelled() }}
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: browser-results-webkit
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # Joins every shard's blob report into the JSON report and the assertion counts (tests/e2e/merge.config.ts), then runs
+  # the one-suite check over them (shyden-labs/hands-on#251).
+  merge:
+    needs: [browser, webkit]
+    if: ${{ !cancelled() }}
+    # Merging and listing need no browser, so this job runs on the runner, whose GitHub CLI downloads the reports
+    # (shyden-labs/hands-on#258); `actions: read` lets it read this run's artifacts.
+    permissions:
+      actions: read
+      contents: read
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Read the exact Node version
+        id: node
+        env:
+          NODE_VERSION_FILE: docker/node/Dockerfile
+        run: |
+          version="$(sed -nE 's/^FROM node:([0-9]+\.[0-9]+\.[0-9]+)$/\1/p' "$NODE_VERSION_FILE")"
+          if [ -z "$version" ]; then
+            echo "::error file=$NODE_VERSION_FILE::No line 'FROM node:<major>.<minor>.<patch>' in $NODE_VERSION_FILE"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v7.2.0
+        timeout-minutes: 5
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+          package-manager-cache: false
+      - uses: shyden-labs/repo-template/.github/actions/template-root@v0.4.2
+        id: template
+      - name: Install
+        timeout-minutes: 10
+        env:
+          TEMPLATE_ROOT: ${{ steps.template.outputs.path }}
+        run: node "$TEMPLATE_ROOT/scripts/npm-ci.ts"
+      # actions/download-artifact@v8.0.2, its newest release, prints Node's DEP0005 Buffer() warning (upstream
+      # actions/download-artifact#484), and a warning is a build failure (shyden-labs/hands-on#258). gh puts each
+      # artifact in a folder of its own; merge-reports reads only the folder it is given, so the zips move up.
+      # A download that fails is tried again in this step, up to 3 times, 15 s apart, each failure named
+      # (Shyden, 2026-12-13, shyden-labs/repo-template#351).
+      - name: Download the shard reports
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          for attempt in 1 2 3; do
+            rm -rf all-blob-reports
+            gh run download "$RUN_ID" --pattern 'blob-report-*' --dir all-blob-reports && break
+            echo "::warning::Download $attempt of 3 of the shard reports failed"
+            if [ "$attempt" = 3 ]; then
+              echo "::error title=browser::The shard reports could not be downloaded in 3 tries"
+              exit 1
+            fi
+            sleep 15
+          done
+          mv all-blob-reports/blob-report-*/*.zip all-blob-reports/
+      - name: Merge the shard reports
+        run: node_modules/.bin/playwright merge-reports --config tests/e2e/merge.config.ts all-blob-reports
+      # One suite on every desktop browser (shyden-labs/hands-on#251, the global rule "same tests on every device
+      # first"): each browser, light and dark, must list and run the same tests with the same assertions, and a
+      # test for one group only must say why. The list goes outside test-results/, which every Playwright run
+      # empties as it starts (playwright-devices' README).
+      - name: List the tests each desktop browser should run
+        run: node_modules/.bin/playwright test --config tests/e2e/playwright.config.ts --list --reporter=json > "$RUNNER_TEMP/desktop-list.json"
+      - name: One-suite checks over the desktop browsers
+        run: >-
+          node_modules/.bin/one-suite
+          --group desktop=chromium-light,chromium-dark,chrome-light,chrome-dark,firefox-light,firefox-dark,webkit-light,webkit-dark,msedge-light,msedge-dark
+          --list "$RUNNER_TEMP/desktop-list.json" --report test-results/desktop-report.json
+          --assertions test-results/desktop-assertions.json

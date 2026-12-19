@@ -11,8 +11,7 @@ import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import process from 'node:process';
-import { publish } from './game/publish.ts';
-import { record } from './game/recorder.ts';
+import { catchUp } from './game/catch-up.ts';
 
 /** @param {string} path */
 const search = (path) =>
@@ -24,16 +23,35 @@ const search = (path) =>
 
 const root = import.meta.dirname;
 const args = process.argv.slice(2);
-const said = record({
-  root,
-  args,
-  now: new Date(),
-  logs: `${homedir()}/.claude/projects`,
-  search,
-  repo: process.env['GITHUB_REPOSITORY'] ?? '',
-  // Set by .github/workflows/pages.yml to the release it builds; a page built anywhere else is no release.
-  version: process.env['HANDS_ON_VERSION'] ?? '',
-});
+const said = [];
+if (args.length) {
+  // A result is recorded by the newest code merged on GitHub (shyden-labs/hands-on#77), so the recorder is loaded after.
+  catchUp({
+    say: (line) => void said.push(line),
+    run: (command, rest) =>
+      execFileSync(command, rest, {
+        cwd: root,
+        encoding: 'utf8',
+        env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
+        stdio: ['ignore', 'pipe', 'pipe'],
+        timeout: 20_000,
+      }),
+  });
+}
+const { record } = await import('./game/recorder.ts');
+const { publish } = await import('./game/publish.ts');
+said.push(
+  ...record({
+    root,
+    args,
+    now: new Date(),
+    logs: `${homedir()}/.claude/projects`,
+    search,
+    repo: process.env['GITHUB_REPOSITORY'] ?? '',
+    // Set by .github/workflows/pages.yml to the release it builds; a page built anywhere else is no release.
+    version: process.env['HANDS_ON_VERSION'] ?? '',
+  }),
+);
 if (args.length) {
   said.push(
     ...publish({

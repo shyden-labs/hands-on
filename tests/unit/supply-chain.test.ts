@@ -206,8 +206,8 @@ describe('the template runs one Node and one runner, pinned exactly', () => {
   // workerd (Cloudflare's runtime, under cf) likewise ships its binary in an optional platform package; measured
   // 2026-12-17 with its postinstall skipped: `node_modules/.bin/workerd --version` printed workerd 2026-12-10
   // (shyden-labs/hands-on#240).
-  it('allowScripts denies esbuild, fsevents and workerd and approves nothing', () => {
-    expect(manifest().allowScripts).toEqual({ esbuild: false, fsevents: false, workerd: false });
+  it('allowScripts denies fsevents and workerd and approves nothing', () => {
+    expect(manifest().allowScripts).toEqual({ fsevents: false, workerd: false });
   });
 
   // An allow-scripts line in .npmrc approves packages past allowScripts, so the file is pinned whole.
@@ -224,8 +224,8 @@ describe('the template runs one Node and one runner, pinned exactly', () => {
       .filter(([, entry]) => entry.hasInstallScript === true)
       .map(([path]) => path.slice(path.lastIndexOf('node_modules/') + 'node_modules/'.length));
     expect([withScripts.sort(), Object.keys({ ...manifest().allowScripts }).sort()]).toEqual([
-      ['esbuild', 'fsevents', 'workerd'],
-      ['esbuild', 'fsevents', 'workerd'],
+      ['fsevents', 'workerd'],
+      ['fsevents', 'workerd'],
     ]);
   });
 });

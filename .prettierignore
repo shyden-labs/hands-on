@@ -5,4 +5,3 @@ coverage/
 # reflowed emphasis or padded tables would change the text those tests read.
 *.md
 # The workflow checker's bundle, built by esbuild and git-ignored.
-scripts/workflow-lint/dist/
