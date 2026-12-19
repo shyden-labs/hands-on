@@ -112,6 +112,12 @@ jobs:
       contents: read
     runs-on: macos-26
     timeout-minutes: 20
+    # One job took 19.7 of its 20 minutes, so two shards run side by side (shyden-labs/hands-on#296).
+    strategy:
+      fail-fast: false
+      matrix:
+        shardIndex: [1, 2]
+        shardTotal: [2]
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -159,19 +165,19 @@ jobs:
             sleep 15
           done
       - name: Browser checks
-        run: npm run test:e2e -- --project 'webkit-*'
+        run: npm run test:e2e -- --shard=${{ matrix.shardIndex }}/${{ matrix.shardTotal }} --project 'webkit-*'
       - name: Keep the WebKit report
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: blob-report-webkit
+          name: blob-report-webkit-${{ matrix.shardIndex }}
           path: blob-report/
           retention-days: 1
       - name: What the failed checks saw
         if: ${{ failure() || cancelled() }}
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: browser-results-webkit
+          name: browser-results-webkit-${{ matrix.shardIndex }}
           path: test-results/
           if-no-files-found: ignore
           retention-days: 7
