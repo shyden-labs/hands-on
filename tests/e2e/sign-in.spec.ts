@@ -467,18 +467,23 @@ test('a reload asks GitHub again: still signed in while GitHub takes the token, 
   await expect(signOut(player)).toBeVisible();
   // Requests the test answers itself are not in the page's performance timeline, so GitHub's stand-in counts them.
   const before = github.whoAsks;
+  // Each reload shows the kept sign-in, then checks it with GitHub.
+  const check = () => player.waitForResponse((answer) => answer.url().endsWith('&check=1'));
 
+  const first = check();
   await player.reload();
   await expect.poll(() => github.whoAsks, 'the reload asked GitHub who is signed in').toBeGreaterThan(before);
   await expect(signOut(player)).toBeVisible();
   await expect(change(player)).toBeVisible();
+  // Read before the next reload, so the next wait cannot meet this load's answer.
+  await first;
 
   // Who is signed in shows once /me answers, before the picture, badge and last look have loaded: waiting for them
   // made a signed-in load take 10 s on DEV (shyden-labs/hands-on#230, moved to shyden-labs/hands-on#227).
   let release = () => {};
   github.filesHeld = new Promise((done) => (release = done));
   // This load's own check with GitHub is answered before GitHub starts saying no, so the no meets the next load.
-  const checked = player.waitForResponse((answer) => answer.url().endsWith('&check=1'));
+  const checked = check();
   await player.reload();
   await expect(signOut(player), 'signed in shows while the files still load').toBeVisible();
   await checked;
