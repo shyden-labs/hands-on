@@ -1,4 +1,4 @@
-import { bindings, defineConfig } from 'cf/config';
+import { bindings, defineConfig, exports } from 'cf/config';
 
 // The sign-in Worker's settings for cf, Cloudflare's CLI (shyden-labs/hands-on#185, shyden-labs/hands-on#240; docs/sign-in-app.md), written
 // by `cf migrate` from the Wrangler config it replaced. Each mode is chosen with `cf deploy --mode <mode>`. Each environment has its own
@@ -24,7 +24,10 @@ export default defineConfig((ctx) => {
             PAGES: bindings.kv({
               id: '7c2e0604e02f4dc9ba1dee64a2014343',
             }),
+            // Renews each key once and keeps the answer 30 seconds (shyden-labs/hands-on#283).
+            RENEWALS: bindings.durableObject({ worker: 'hands-on-sign-in-dev', exportName: 'Renewal' }),
           },
+          exports: { Renewal: exports.durableObject({ storage: 'sqlite' }) },
         },
       };
     }
