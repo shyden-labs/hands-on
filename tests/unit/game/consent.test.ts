@@ -44,7 +44,7 @@ describe('the files a change to the AI writes', () => {
     ['gemini-cli', [`${HOME}/.gemini/GEMINI.md`]],
     ['antigravity', [`${HOME}/.gemini/GEMINI.md`]],
     ['copilot', [`${HOME}/.copilot/instructions/hands-on.instructions.md`]],
-    ['cursor', [`${HOME}/.cursor/rules/hands-on.mdc`]],
+    ['cursor', [`${HOME}/.cursor/rules/hands-on.mdc`, `${HOME}/.cursor/hooks.json`]],
     ['other', []],
   ])('lists what %s changes', (ai, files) => {
     expect(aiFiles(ai, { home: HOME, env: {} })).toEqual(files);
