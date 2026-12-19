@@ -40,6 +40,15 @@ describe('the bug report form', () => {
       expect(part('where'), where).toContain(`- ${where}`);
   });
 
+  // GitHub selects a list's first option by itself, so a skipped list answers with it (shyden-labs/hands-on#306).
+  it('starts every list with "Not sure", so a skipped one never gives an answer nobody gave', () => {
+    const lists = form()
+      .split(/\n\s*- type: /)
+      .filter((p) => p.startsWith('dropdown'));
+    const firsts = lists.map((p) => [/\n\s*id: (\S+)/.exec(p)?.[1], /\n\s*options:\n\s*- (.+)/.exec(p)?.[1]]);
+    expect(firsts).toEqual(['where', 'how-often', 'computer', 'ai'].map((id) => [id, 'Not sure']));
+  });
+
   it('keeps the output as it was printed, and asks how often it happens', () => {
     expect(part('output')).toMatch(/render: shell/);
     expect(part('how-often')).toMatch(/^dropdown/);
