@@ -525,6 +525,8 @@ const GOALS = {
   projday: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
   projweek: [2, 3, 4, 5, 6, 8, 10, 12, 14, 16, 18, 20, 22, 25, 30],
   multiday: EACH_STEP,
+  partialdays: EACH_STEP,
+  fulldays: EACH_STEP,
   switches: [1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50],
   keptgoing: [2, 3, 5, 7, 10, 14, 21, 30, 45, 60, 75, 90, 100, 120, 150, 180, 200, 250, 300, 365, 400, 500, 600, 730, 1000],
   solid: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 16, 18, 20, 25, 30, 35, 40, 45, 50, 60, 70, 85, 100],
@@ -903,6 +905,24 @@ ladder(
   'bests',
   (n) => `Have ${plural(n, 'day')} with more right answers than any day before`,
   'Record',
+);
+ladder(
+  'Craft',
+  'Play style',
+  'partialdays',
+  'Partially hands-on',
+  'partialDays',
+  (n) => `Get something right in a partially hands-on session on ${plural(n, 'day')}`,
+  'Ping-Pong',
+);
+ladder(
+  'Craft',
+  'Play style',
+  'fulldays',
+  'Fully hands-on',
+  'fullDays',
+  (n) => `Get something right in a fully hands-on session on ${plural(n, 'day')}`,
+  'At the Wheel',
 );
 ladder('Craft', 'Projects', 'projects', 'Projects', 'projects', (n) => `Write code in ${plural(n, 'project')}`, 'Project');
 ladder(
