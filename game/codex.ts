@@ -26,8 +26,9 @@ export function withoutOwnAlerts(toml: string): string | undefined {
   const severalLines = /=\s*(?:\[(?!.*\]\s*(?:#.*)?$)|"""|''')/;
   if (lines.slice(table, next === -1 ? undefined : next).some((line) => severalLines.test(line))) return undefined;
   const setting = lines.findIndex((line, at) => at > table && (next === -1 || at < next) && /^\s*["']?notifications["']?\s*=/.test(line));
+  const known = /=\s*(?:true|false|\[[^\]]*\])\s*(?:#.*)?$/;
   if (setting === -1) lines.splice(table + 1, 0, `notifications = false${end}`);
-  else if (/=\s*(?:true|false|\[[^\]]*\])\s*(?:#.*)?$/.test(lines[setting] ?? '')) lines[setting] = `notifications = false${end}`;
+  else if (lines.some((line, at) => at === setting && known.test(line))) lines[setting] = `notifications = false${end}`;
   else return undefined;
   return lines.join('\n');
 }
