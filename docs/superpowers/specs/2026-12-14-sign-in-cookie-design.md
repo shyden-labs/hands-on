@@ -97,7 +97,8 @@ GitHub takes each refresh token once and gives no second chance, so an answer cu
 key and sign the owner out (shyden-labs/hands-on#283). Each renewal therefore runs in a Durable Object named by the
 SHA-256 of the spent refresh token, which keeps the new cookie, still sealed, for a **30 second grace period** and gives it
 again to a call that still holds the spent one. Calls at the same moment share one renewal. An alarm deletes it, and a late
-alarm cannot extend it. Signing out with the spent cookie takes the kept renewal back and revokes its key too. Sources: Okta, "Refresh access tokens and rotate refresh tokens" (a grace period for tokens that
+alarm cannot extend it. Signing out with the spent cookie takes the kept renewal back and revokes its key too. For 30 seconds after
+signing out, that object refuses to renew, so a page load that crossed the sign-out makes no new key (shyden-labs/hands-on#301). Sources: Okta, "Refresh access tokens and rotate refresh tokens" (a grace period for tokens that
 "might not reach the client app", 30 s by default, 60 at most); RFC 9700 4.14 has none; Cloudflare, "How KV works" (an
 immediate read after a write is "not guaranteed") and "What are Durable Objects?" (storage is "strongly consistent").
 
