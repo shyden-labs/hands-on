@@ -1,0 +1,12 @@
+{
+  "//": "cloudflare.config.ts is checked against the Workers runtime types `cf workers types` generates into .cloudflare/types (shyden-labs/hands-on#240), as bundled code (module preserve, bundler resolution: the generated file is written for bundlers); Node's types, which the repository's own tsconfig uses for the Worker's code and tests, would clash with them.",
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "lib": ["es2024"],
+    "types": [],
+    "module": "preserve",
+    "moduleResolution": "bundler"
+  },
+  "include": ["cloudflare.config.ts", ".cloudflare/types/index.d.ts"],
+  "exclude": []
+}
