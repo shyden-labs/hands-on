@@ -3,6 +3,7 @@
 // stand out and wait several seconds ... make sure they understand that the action cannot be reversed so they should
 // make a backup. We should automatically make a backup for them too. at the end, tell them what we backed up and where").
 import { codexFiles } from './codex.ts';
+import { cursorHooks } from './cursor.ts';
 import { isAbsolute, join, relative } from 'node:path';
 
 /** A file the change writes, and where its copy was put: none when it did not exist. */
@@ -31,7 +32,7 @@ export function aiFiles(ai: string, { home, env }: { home: string; env: Record<s
     case 'copilot':
       return [join(home, '.copilot', 'instructions', 'hands-on.instructions.md')];
     case 'cursor':
-      return [join(home, '.cursor', 'rules', 'hands-on.mdc')];
+      return [join(home, '.cursor', 'rules', 'hands-on.mdc'), cursorHooks(home)];
     default:
       return [];
   }
