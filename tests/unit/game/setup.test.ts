@@ -562,6 +562,32 @@ describe('running setup again on a copy set up before (shyden-labs/hands-on#208)
     });
   });
 
+  describe('a GitHub Copilot set up before (shyden-labs/hands-on#34)', () => {
+    const COPILOT_HOOKS = '/home/ada/.copilot/hooks/hands-on.json';
+    const setUp = (more: Record<string, string> = {}) =>
+      copy({
+        answers: [],
+        outside: {
+          [SAVED_PLAYER]: JSON.stringify({ name: 'Ada', zone: 'Asia/Jakarta' }),
+          [SAVED_CHOICES]: JSON.stringify({ ...savedChoices, ai: 'copilot' }),
+          '/home/ada/.copilot/instructions/hands-on.instructions.md': `---\napplyTo: '**'\n---\n\n${HANDS_ON_LINE}\n`,
+          ...more,
+        },
+      });
+    it('warns before adding the hooks it did not have', async () => {
+      const run = setUp();
+      expect(await run.done).toBe(true);
+      expect(run.asked.filter((q) => /\(y\/n\)/.test(q))).toHaveLength(1);
+      expect(run.disk[COPILOT_HOOKS]).toContain('hooks/copilot.mjs');
+    });
+    it('asks nothing once it has them', async () => {
+      const hooked = JSON.stringify({ version: 1, hooks: { Stop: [{ command: 'node "/code/hands-on/hooks/copilot.mjs" notify' }] } });
+      const run = setUp({ [COPILOT_HOOKS]: hooked });
+      expect(await run.done).toBe(true);
+      expect(run.asked.filter((q) => /\(y\/n\)/.test(q))).toEqual([]);
+    });
+  });
+
   it('still warns before changing an AI whose files do not use Hands-On yet', async () => {
     const run = copy({
       answers: [],
