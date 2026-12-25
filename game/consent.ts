@@ -3,6 +3,7 @@
 // stand out and wait several seconds ... make sure they understand that the action cannot be reversed so they should
 // make a backup. We should automatically make a backup for them too. at the end, tell them what we backed up and where").
 import { codexFiles } from './codex.ts';
+import { copilotHooks } from './copilot.ts';
 import { cursorHooks } from './cursor.ts';
 import { geminiSettings } from './gemini.ts';
 import { isAbsolute, join, relative } from 'node:path';
@@ -32,7 +33,7 @@ export function aiFiles(ai: string, { home, env }: { home: string; env: Record<s
     case 'antigravity':
       return [join(home, '.gemini', 'GEMINI.md')];
     case 'copilot':
-      return [join(home, '.copilot', 'instructions', 'hands-on.instructions.md')];
+      return [join(home, '.copilot', 'instructions', 'hands-on.instructions.md'), copilotHooks({ home, env })];
     case 'cursor':
       return [join(home, '.cursor', 'rules', 'hands-on.mdc'), cursorHooks(home)];
     default:
