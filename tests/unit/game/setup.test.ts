@@ -527,6 +527,33 @@ describe('running setup again on a copy set up before (shyden-labs/hands-on#208)
     });
   });
 
+  describe('a Gemini CLI set up before (shyden-labs/hands-on#33)', () => {
+    const GEMINI_SETTINGS = '/home/ada/.gemini/settings.json';
+    const setUp = (more: Record<string, string> = {}) =>
+      copy({
+        answers: [],
+        outside: {
+          [SAVED_PLAYER]: JSON.stringify({ name: 'Ada', zone: 'Asia/Jakarta' }),
+          [SAVED_CHOICES]: JSON.stringify({ ...savedChoices, ai: 'gemini-cli' }),
+          '/home/ada/.gemini/GEMINI.md': `${HANDS_ON_LINE}\n`,
+          ...more,
+        },
+      });
+    it('warns and backs up before adding the hooks it did not have', async () => {
+      const run = setUp({ [GEMINI_SETTINGS]: '{"ui":{"theme":"GitHub"}}' });
+      expect(await run.done).toBe(true);
+      expect(run.asked.filter((q) => /\(y\/n\)/.test(q))).toHaveLength(1);
+      expect(run.said).toContain('Backed up before the change:');
+      expect(run.disk[GEMINI_SETTINGS]).toContain('hooks/gemini.mjs');
+    });
+    it('asks nothing once it has them', async () => {
+      const hooked = JSON.stringify({ hooks: { AfterAgent: [{ hooks: [{ command: 'node "/code/hands-on/hooks/gemini.mjs" notify' }] }] } });
+      const run = setUp({ [GEMINI_SETTINGS]: hooked });
+      expect(await run.done).toBe(true);
+      expect(run.asked.filter((q) => /\(y\/n\)/.test(q))).toEqual([]);
+    });
+  });
+
   it('still warns before changing an AI whose files do not use Hands-On yet', async () => {
     const run = copy({
       answers: [],
