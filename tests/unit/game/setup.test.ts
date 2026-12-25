@@ -491,6 +491,34 @@ describe('running setup again on a copy set up before (shyden-labs/hands-on#208)
     expect(run.disk['/home/ada/.codex/config.toml']).toContain('notifications = false');
   });
 
+  describe('a Cursor set up before (shyden-labs/hands-on#32)', () => {
+    const CURSOR_RULES = '/home/ada/.cursor/rules/hands-on.mdc';
+    const CURSOR_HOOKS = '/home/ada/.cursor/hooks.json';
+    const setUp = (more: Record<string, string> = {}) =>
+      copy({
+        answers: [],
+        outside: {
+          [SAVED_PLAYER]: JSON.stringify({ name: 'Ada', zone: 'Asia/Jakarta' }),
+          [SAVED_CHOICES]: JSON.stringify({ ...savedChoices, ai: 'cursor' }),
+          [CURSOR_RULES]: `---\nalwaysApply: true\n---\n\n${HANDS_ON_LINE}\n`,
+          ...more,
+        },
+      });
+    it('warns and backs up before adding the hooks it did not have', async () => {
+      const run = setUp();
+      expect(await run.done).toBe(true);
+      expect(run.asked.filter((q) => /\(y\/n\)/.test(q))).toHaveLength(1);
+      expect(run.said).toContain('Backed up before the change:');
+      expect(run.disk[CURSOR_HOOKS]).toContain('hooks/cursor.mjs');
+    });
+    it('asks nothing once it has them', async () => {
+      const hooked = JSON.stringify({ version: 1, hooks: { stop: [{ command: 'node "/code/hands-on/hooks/cursor.mjs" notify' }] } });
+      const run = setUp({ [CURSOR_HOOKS]: hooked });
+      expect(await run.done).toBe(true);
+      expect(run.asked.filter((q) => /\(y\/n\)/.test(q))).toEqual([]);
+    });
+  });
+
   it('still warns before changing an AI whose files do not use Hands-On yet', async () => {
     const run = copy({
       answers: [],
