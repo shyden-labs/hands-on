@@ -218,12 +218,13 @@ describe('npm run settings', () => {
     expect(said).toContain('  5. Hands-on mode: not set');
   });
 
-  it('changing to an AI other than Claude Code tells it, and installs no hooks', async () => {
-    const { done, disk, said, json } = copy(['4', '4', '', 'y'], PLAYER, { ...CHOSEN, ai: 'claude-code' });
+  it('changing to an AI that has no hooks yet tells it, and installs none', async () => {
+    const { done, disk, said, json } = copy(['4', '5', '', 'y'], PLAYER, { ...CHOSEN, ai: 'claude-code' });
     expect(await done).toBe(true);
-    expect(json('choices.json')['ai']).toBe('gemini-cli');
+    expect(json('choices.json')['ai']).toBe('antigravity');
     expect(disk['/home/ada/.gemini/GEMINI.md']).toContain(`read ${ROOT}/skills/hands-on/SKILL.md`);
     expect(disk['/home/ada/.claude/settings.json']).toBeUndefined();
+    expect(disk['/home/ada/.gemini/settings.json']).toBeUndefined();
     expect(said.join('\n')).not.toContain("Claude Code's own alerts");
   });
 });
