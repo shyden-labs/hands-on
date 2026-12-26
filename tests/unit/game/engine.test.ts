@@ -252,13 +252,15 @@ describe('medals', () => {
     const shares = [...Object.values(HISTORIES).map((h) => h.share), BY_RULE];
     expect(ACHIEVEMENTS.filter((a) => !shares.some((share) => share(a))).map((a) => a.id)).toEqual([]);
   });
-  it('at the top of the medals-won ladder, and platinum, are won exactly at their goal', () => {
+  it('at the top of the medals-won ladder, coder level 100 and platinum, are won exactly at their goal', () => {
     const top = ACHIEVEMENTS.filter(BY_RULE);
-    expect(top.map((a) => a.goal)).toEqual([1500, 1600, 1650, 1700, ACHIEVEMENTS.length - 1]);
-    const at = (unlocked: number) => ({ unlocked }) as unknown as Tally;
+    expect(top.map((a) => `${a.tally} ${a.goal}`).sort()).toEqual(
+      ['coder 100', 'unlocked 1500', 'unlocked 1600', 'unlocked 1650', 'unlocked 1700', `unlocked ${ACHIEVEMENTS.length - 1}`].sort(),
+    );
+    const at = (tally: keyof Tally, n: number) => ({ [tally]: n }) as unknown as Tally;
     for (const medal of top) {
-      expect(medal.read(at(medal.goal)), medal.id).toBeGreaterThanOrEqual(medal.goal);
-      expect(medal.read(at(medal.goal - 1)), medal.id).toBeLessThan(medal.goal);
+      expect(medal.read(at(medal.tally, medal.goal)), medal.id).toBeGreaterThanOrEqual(medal.goal);
+      expect(medal.read(at(medal.tally, medal.goal - 1)), medal.id).toBeLessThan(medal.goal);
     }
   });
 });
