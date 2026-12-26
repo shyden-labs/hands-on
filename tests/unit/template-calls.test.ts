@@ -9,9 +9,10 @@ import { parse } from 'yaml';
  */
 
 const ENTRIES = ['.github/workflows/pull-request.yml', '.github/workflows/daily.yml'];
-// dependabot-automerge.yml stays Hands-On's own: it turns auto-merge on only once the base branch requires checks, so a
-// new copy merges nothing before its setup protects main (shyden-labs/hands-on#89); the template's has no such guard yet.
-const CALLED = ['checks', 'sonarcloud', 'workflow-lint', 'token-expiry'];
+// dependabot-automerge comes from the template too since v0.5.0, which turns auto-merge on only once the base branch
+// requires checks, so a new copy merges nothing before its setup protects main (shyden-labs/hands-on#89,
+// shyden-labs/repo-template#409).
+const CALLED = ['checks', 'sonarcloud', 'workflow-lint', 'token-expiry', 'dependabot-automerge'];
 const CALL = /^shyden-labs\/repo-template\/\.github\/workflows\/([a-z-]+)\.yml@([0-9a-f]{40})$/;
 const COMMENT = /uses: shyden-labs\/repo-template\/\.github\/workflows\/[a-z-]+\.yml@[0-9a-f]{40} # (v\d+\.\d+\.\d+)$/gm;
 

@@ -26,7 +26,8 @@ There are three environments:
    is up to date with `main`; the squash commit takes the pull request's title. A session merges a ticket's
    pull request without asking. Every merge to `main` is green.
 4. **Dependabot's patch and minor updates merge themselves** when every check passes
-   (`.github/workflows/dependabot-automerge.yml`); majors wait for a session to read them.
+   (repo-template's `dependabot-automerge.yml`, called from `pull-request.yml`); majors wait for a session to read
+   them. A template release skips Dependabot's 7-day wait and moves every call in one pull request.
 
 ## Releases
 
