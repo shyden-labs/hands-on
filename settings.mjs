@@ -1,13 +1,14 @@
 // Changes any setting of this copy at any time: npm run settings (shyden-labs/hands-on#90)
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import process from 'node:process';
 import { setTimeout } from 'node:timers';
 import { changeSettings } from './game/settings.ts';
 import { quietly } from './game/setup.ts';
 import { warningSound } from './game/sounds.ts';
+import { savePrivately } from './game/private-file.ts';
 import { terminalAsker } from './game/terminal.ts';
 
 const root = import.meta.dirname;
@@ -17,10 +18,7 @@ const worked = await changeSettings({
   home: homedir(),
   env: process.env,
   read: (path) => (existsSync(path) ? readFileSync(path, 'utf8') : ''),
-  save: (path, text) => {
-    mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, text);
-  },
+  save: savePrivately,
   write: (name, text) => {
     writeFileSync(join(root, name), text);
   },

@@ -1,12 +1,13 @@
 // Makes a fresh copy of this repository yours: npm run setup
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import process from 'node:process';
 import { setTimeout } from 'node:timers';
 import { opener, quietly, setUp } from './game/setup.ts';
 import { warningSound } from './game/sounds.ts';
+import { savePrivately } from './game/private-file.ts';
 import { terminalAsker } from './game/terminal.ts';
 
 const root = import.meta.dirname;
@@ -18,10 +19,7 @@ const worked = await setUp({
   env: process.env,
   args: process.argv.slice(2),
   read: (path) => (existsSync(path) ? readFileSync(path, 'utf8') : ''),
-  save: (path, text) => {
-    mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, text);
-  },
+  save: savePrivately,
   ask: terminal.ask,
   exists: existsSync,
   pause: terminal.pause,
