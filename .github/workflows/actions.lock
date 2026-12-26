@@ -10,6 +10,7 @@ workflows:
         - 'actions/upload-artifact@v7.0.2'
         - 'shyden-labs/repo-template@v0.5.0'
     '.github/workflows/daily.yml': []
+    '.github/workflows/deploy-dev.yml': []
     '.github/workflows/follow-releases.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-node@v7.2.0'
