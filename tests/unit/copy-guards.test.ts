@@ -29,3 +29,8 @@ it('pings the daily heartbeat only from the original', () => {
 it('makes releases with their install scripts only in the original', () => {
   expect(jobsOf('release-assets.yml')['release']?.if).toBe(ORIGINAL);
 });
+
+// A copy has no DEV Worker or Cloudflare token, so only the original deploys the sign-in Worker (shyden-labs/hands-on#232).
+it('deploys the sign-in Worker to DEV only from the original', () => {
+  expect(jobsOf('deploy-dev.yml')['deploy-worker']?.if).toBe(ORIGINAL);
+});
