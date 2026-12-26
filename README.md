@@ -76,6 +76,9 @@ Or, by hand:
 7. For Cursor, now Grok Build, it installs the same hooks in `~/.cursor/hooks.json`, keeping any already there. Cursor
    has no setting a file can change for its own alerts: turn them off in Cursor's settings, so only Hands-On alerts you.
    These hooks are untested: no real Cursor session has proven them yet.
+8. For Gemini CLI, it installs the same hooks in `~/.gemini/settings.json`, keeping your settings and any hooks already
+   there, and turns off Gemini CLI's own alerts. A settings file with comments is left as it was, and the setup says so.
+   These hooks are untested: no real Gemini CLI session has proven them yet.
 
 The copy starts from nothing: no results, medals or pictures come with it.
 

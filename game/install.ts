@@ -1,6 +1,8 @@
-// Which coding AIs Hands-On has hooks for, and installing them (shyden-labs/hands-on#30, shyden-labs/hands-on#31, shyden-labs/hands-on#32).
+// Which coding AIs Hands-On has hooks for, and installing them (shyden-labs/hands-on#30, shyden-labs/hands-on#31, shyden-labs/hands-on#32,
+// shyden-labs/hands-on#33).
 import { codexFiles, installCodex } from './codex.ts';
 import { cursorHooks, installCursor } from './cursor.ts';
+import { geminiSettings, installGemini } from './gemini.ts';
 import { installClaudeCode, type Machine } from './hooks.ts';
 
 type Tools = Pick<Machine, 'root' | 'home' | 'read' | 'save'> & { env: Record<string, string | undefined> };
@@ -10,6 +12,7 @@ const INSTALLERS = new Map<string, (tools: Tools) => string[]>([
   ['claude-code', installClaudeCode],
   ['codex', installCodex],
   ['cursor', installCursor],
+  ['gemini-cli', installGemini],
 ]);
 
 /** Whether Hands-On has hooks for this AI. */
@@ -20,9 +23,10 @@ export const installHooks = (ai: string, tools: Tools): string[] => INSTALLERS.g
 
 /** Whether an earlier setup, from before this AI had hooks, still needs them: new files to warn about and back up. */
 export function lacksHooks(ai: string, tools: Tools): boolean {
-  const hooks = new Map([
-    ['codex', codexFiles(tools).hooks],
-    ['cursor', cursorHooks(tools.home)],
+  const hooks = new Map<string, { file: string; script: string }>([
+    ['codex', { file: codexFiles(tools).hooks, script: 'codex' }],
+    ['cursor', { file: cursorHooks(tools.home), script: 'cursor' }],
+    ['gemini-cli', { file: geminiSettings(tools.home), script: 'gemini' }],
   ]).get(ai);
-  return hooks !== undefined && !tools.read(hooks).includes(`hooks/${ai}.mjs`);
+  return hooks !== undefined && !tools.read(hooks.file).includes(`hooks/${hooks.script}.mjs`);
 }

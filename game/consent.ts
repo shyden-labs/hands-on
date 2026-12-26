@@ -4,6 +4,7 @@
 // make a backup. We should automatically make a backup for them too. at the end, tell them what we backed up and where").
 import { codexFiles } from './codex.ts';
 import { cursorHooks } from './cursor.ts';
+import { geminiSettings } from './gemini.ts';
 import { isAbsolute, join, relative } from 'node:path';
 
 /** A file the change writes, and where its copy was put: none when it did not exist. */
@@ -27,6 +28,7 @@ export function aiFiles(ai: string, { home, env }: { home: string; env: Record<s
       return Object.values(codexFiles({ home, env }));
     // Antigravity CLI reads the same always-on file (antigravity.google/docs/rules).
     case 'gemini-cli':
+      return [join(home, '.gemini', 'GEMINI.md'), geminiSettings(home)];
     case 'antigravity':
       return [join(home, '.gemini', 'GEMINI.md')];
     case 'copilot':
