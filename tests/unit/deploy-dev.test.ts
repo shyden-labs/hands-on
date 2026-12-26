@@ -30,7 +30,7 @@ describe('the DEV deploy', () => {
 
   it('deploys the sign-in Worker in DEV mode, in the dev environment', () => {
     expect(job.with?.['environment']).toBe('dev');
-    expect(job.with?.['deploy-command']).toBe('cd workers/sign-in && npx cf deploy --mode dev');
+    expect(job.with?.['deploy-command']).toBe('cd workers/sign-in && ../../node_modules/.bin/cf deploy --mode dev');
   });
 
   it('smokes the Worker just deployed by its own answer to a known route', () => {

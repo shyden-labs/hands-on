@@ -1,0 +1,31 @@
+# Each merge to main deploys the sign-in Worker to DEV and smokes it (shyden-labs/hands-on#232), through repo-template's
+# deploy-worker workflow (shyden-labs/repo-template#312). The `dev` environment's token reaches the non-production Cloudflare
+# account alone, so this reaches DEV and nothing else. A copy has neither, so only the original runs it.
+name: deploy-dev
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  deploy-worker:
+    if: github.repository == 'shyden-labs/hands-on'
+    permissions:
+      contents: read
+    uses: shyden-labs/repo-template/.github/workflows/deploy-worker.yml@2fa89156a006001d4163cb9b9d2667e08866b3cd # v0.5.0
+    with:
+      environment: dev
+      deploy-command: cd workers/sign-in && ../../node_modules/.bin/cf deploy --mode dev
+      # The DEV Worker's own answer to a call naming no repository (measured on DEV 2026-12-26).
+      smoke-command: |
+        body="$(curl --silent --show-error --max-time 30 --output - --write-out '\n%{http_code}' https://hands-on-sign-in-dev.shyden-labs-dev.workers.dev/me)"
+        code="${body##*$'\n'}"
+        if [ "$code" != 400 ] || ! grep --quiet --fixed-strings 'This page cannot sign you in yet.' <<< "$body"; then
+          echo "::error::The DEV Worker's /me answered $code, not 400 with its own words: ${body%$'\n'*}"
+          exit 1
+        fi
+        echo "The DEV Worker answers /me with 400 and its own words."
+    secrets:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
