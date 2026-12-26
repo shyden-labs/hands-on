@@ -42,13 +42,20 @@ function breadth(): Entry[] {
 }
 
 /**
- * One answer, a year and more away, then ten years and more of the daily target met every day (twice over on the first
- * 1,000), then one answer 25 years after the first: the long runs, the anniversaries and coder level 100.
+ * One answer, a year and more away, then ten years and more of the daily target met every day, then one answer 25 years
+ * after the first: the long runs, the anniversaries and coder level 100.
  */
 function calendar(): Entry[] {
   const log: Entry[] = [code({ at: `${date(0)}T10:00` })];
-  for (let d = 400; d <= 4200; d++) for (let i = 0; i < (d < 1400 ? 6 : 3); i++) log.push(code({ at: `${date(d)}T10:0${i}` }));
+  for (let d = 400; d <= 4200; d++) for (let i = 0; i < 3; i++) log.push(code({ at: `${date(d)}T10:0${i}` }));
   log.push(code({ at: '2052-01-01T10:00' }));
+  return log;
+}
+
+/** The daily target met twice over, 1,000 days running: the doubles, kept apart so neither history is slow (#228). */
+function doubles(): Entry[] {
+  const log: Entry[] = [];
+  for (let d = 0; d < 1000; d++) for (let i = 0; i < 6; i++) log.push(code({ at: `${date(d)}T10:0${i}` }));
   return log;
 }
 
@@ -242,7 +249,6 @@ export const HISTORIES: Record<string, { build: () => Entry[]; share: Share }> =
         'active',
         'coder',
         'days',
-        'doubles',
         'flawless',
         'fullMonths',
         'keptGoing',
@@ -259,6 +265,7 @@ export const HISTORIES: Record<string, { build: () => Entry[]; share: Share }> =
       ids('hidden-17', 'hidden-26'),
     ),
   },
+  doubles: { build: doubles, share: tallies('doubles') },
   volume: {
     build: volume,
     share: either(tallies('wins', 'blanks', 'keptClaude', 'language', 'lines', 'topic'), ids('hidden-23', 'hidden-24', 'mastery-reclaim')),
