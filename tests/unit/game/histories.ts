@@ -138,6 +138,40 @@ function surprises(): Entry[] {
 }
 
 /** 500 days, each played once in each hands-on mode (shyden-labs/hands-on#41). */
+/**
+ * Projects side by side (shyden-labs/hands-on#55): five projects in one morning hour and a sixth to tenth two days later,
+ * two projects every day for a week, three back after a fortnight, one back after a month and one after a year.
+ */
+function together(): Entry[] {
+  const log: Entry[] = [];
+  const right = (d: number, time: string, project: string) => log.push(code({ at: `${date(d)}T${time}`, project }));
+  for (const [time, project] of [
+    ['09:00', 'a'],
+    ['09:03', 'b'],
+    ['09:30', 'c'],
+    ['09:40', 'd'],
+    ['09:50', 'e'],
+    ['10:00', 'a'],
+    ['10:01', 'b'],
+    ['10:02', 'a'],
+    ['10:03', 'b'],
+    ['10:10', 'a'],
+    ['10:11', 'b'],
+    ['10:12', 'c'],
+    ['10:13', 'a'],
+    ['10:20', 'b'],
+    ['18:00', 'c'],
+  ] as const)
+    right(0, time, project);
+  for (const project of ['a', 'b', 'c', 'd', 'e']) right(1, '10:00', project);
+  for (const project of ['f', 'g', 'h', 'i', 'j']) right(2, '10:00', project);
+  for (let d = 2; d < 7; d++) for (const project of ['a', 'b']) right(d, '11:00', project);
+  for (const project of ['c', 'd', 'e']) right(20, '10:00', project);
+  right(40, '10:00', 'f');
+  right(400, '10:00', 'a');
+  return log;
+}
+
 function modes(): Entry[] {
   const log: Entry[] = [];
   for (let d = 0; d < 500; d++) for (const mode of ['partial', 'full'] as const) log.push(code({ at: `${date(d)}T10:00`, mode }));
@@ -238,6 +272,7 @@ export const HISTORIES: Record<string, { build: () => Entry[]; share: Share }> =
     build: playStyle,
     share: tallies('topCombos', 'bests', 'projDay', 'projWeek', 'multiDays', 'switches'),
   },
+  together: { build: together, share: tallies('together') },
   misses: {
     build: misses,
     share: tallies('actions', 'again', 'comebacks', 'freezesEarned', 'freezesUsed', 'misses'),
