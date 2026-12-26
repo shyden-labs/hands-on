@@ -306,5 +306,29 @@
       ["onelang-10", 1, "violet", "Full Spectrum", "One language, ten skills."],
       ["onelang-32", 3, "gold", "Every Colour There Is", "One language, and every skill in the game."]
     ]
+  },
+  {
+    "scene": "binary",
+    "steps": [
+      ["multiday-5", 0, "blue", "Binary Star", "Five days in two projects."],
+      ["multiday-50", 1, "rose", "Double Orbit", "Fifty days with two projects going."],
+      ["multiday-250", 2, "gold", "Binary System", "Two hundred and fifty days, two worlds at once."]
+    ]
+  },
+  {
+    "scene": "constellation",
+    "steps": [
+      ["solid-3", 0, "ice", "Three Bright Stars", "Three projects with ten right each."],
+      ["solid-10", 1, "violet", "Constellation", "Ten projects with ten right each."],
+      ["solid-50", 2, "gold", "A Sky of Your Own", "Fifty projects, each with ten right."]
+    ]
+  },
+  {
+    "scene": "convoy",
+    "steps": [
+      ["together-three", 0, "mint", "Formation", "Three projects in one hour."],
+      ["together-roll", 1, "fire", "Full Muster", "Every project from the week, back today."],
+      ["together-year", 2, "leaf", "Long Voyage", "A year on one project, and still going."]
+    ]
   }
 ]
