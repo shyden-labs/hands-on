@@ -73,6 +73,9 @@ Or, by hand:
 6. For OpenAI Codex, it installs the same hooks in `~/.codex/hooks.json`, keeping any already there, and turns off
    Codex's own alerts in `~/.codex/config.toml`. Codex runs a new hook only once you trust it: start `codex`, type
    `/hooks`, and trust the Hands-On ones. These hooks are untested: no real Codex session has proven them yet.
+7. For Cursor, now Grok Build, it installs the same hooks in `~/.cursor/hooks.json`, keeping any already there. Cursor
+   has no setting a file can change for its own alerts: turn them off in Cursor's settings, so only Hands-On alerts you.
+   These hooks are untested: no real Cursor session has proven them yet.
 
 The copy starts from nothing: no results, medals or pictures come with it.
 
