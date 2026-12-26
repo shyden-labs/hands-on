@@ -1,6 +1,7 @@
 // Which coding AIs Hands-On has hooks for, and installing them (shyden-labs/hands-on#30, shyden-labs/hands-on#31, shyden-labs/hands-on#32,
-// shyden-labs/hands-on#33).
+// shyden-labs/hands-on#33, shyden-labs/hands-on#34).
 import { codexFiles, installCodex } from './codex.ts';
+import { copilotHooks, installCopilot } from './copilot.ts';
 import { cursorHooks, installCursor } from './cursor.ts';
 import { geminiSettings, installGemini } from './gemini.ts';
 import { installClaudeCode, type Machine } from './hooks.ts';
@@ -13,6 +14,7 @@ const INSTALLERS = new Map<string, (tools: Tools) => string[]>([
   ['codex', installCodex],
   ['cursor', installCursor],
   ['gemini-cli', installGemini],
+  ['copilot', installCopilot],
 ]);
 
 /** Whether Hands-On has hooks for this AI. */
@@ -27,6 +29,7 @@ export function lacksHooks(ai: string, tools: Tools): boolean {
     ['codex', { file: codexFiles(tools).hooks, script: 'codex' }],
     ['cursor', { file: cursorHooks(tools.home), script: 'cursor' }],
     ['gemini-cli', { file: geminiSettings(tools.home), script: 'gemini' }],
+    ['copilot', { file: copilotHooks(tools), script: 'copilot' }],
   ]).get(ai);
   return hooks !== undefined && !tools.read(hooks.file).includes(`hooks/${hooks.script}.mjs`);
 }

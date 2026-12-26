@@ -311,6 +311,14 @@ describe('setting up a copy', () => {
     expect(said).toContain('Done: Installing the Hands-On hooks');
     expect(said.join('\n')).toContain('type /hooks');
   });
+  it('installs the Hands-On hooks into GitHub Copilot for every project, and says which alerts to turn off (shyden-labs/hands-on#34)', async () => {
+    const { disk, said, done } = copy({ answers: ['Ada', '6'] });
+    expect(await done).toBe(true);
+    const saved = JSON.parse(disk['/home/ada/.copilot/hooks/hands-on.json'] ?? '{}') as { hooks?: Record<string, unknown> };
+    expect(Object.keys(saved.hooks ?? {})).toEqual(['SessionStart', 'notification', 'Stop']);
+    expect(said).toContain('Done: Installing the Hands-On hooks');
+    expect(said.join('\n')).toContain("Turn off Copilot's own notifications");
+  });
   it('installs the Hands-On hooks into Gemini CLI for every project, and says its own alerts are off (shyden-labs/hands-on#33)', async () => {
     const { disk, said, done } = copy({ answers: ['Ada', '4'] });
     expect(await done).toBe(true);
@@ -549,6 +557,32 @@ describe('running setup again on a copy set up before (shyden-labs/hands-on#208)
     it('asks nothing once it has them', async () => {
       const hooked = JSON.stringify({ hooks: { AfterAgent: [{ hooks: [{ command: 'node "/code/hands-on/hooks/gemini.mjs" notify' }] }] } });
       const run = setUp({ [GEMINI_SETTINGS]: hooked });
+      expect(await run.done).toBe(true);
+      expect(run.asked.filter((q) => /\(y\/n\)/.test(q))).toEqual([]);
+    });
+  });
+
+  describe('a GitHub Copilot set up before (shyden-labs/hands-on#34)', () => {
+    const COPILOT_HOOKS = '/home/ada/.copilot/hooks/hands-on.json';
+    const setUp = (more: Record<string, string> = {}) =>
+      copy({
+        answers: [],
+        outside: {
+          [SAVED_PLAYER]: JSON.stringify({ name: 'Ada', zone: 'Asia/Jakarta' }),
+          [SAVED_CHOICES]: JSON.stringify({ ...savedChoices, ai: 'copilot' }),
+          '/home/ada/.copilot/instructions/hands-on.instructions.md': `---\napplyTo: '**'\n---\n\n${HANDS_ON_LINE}\n`,
+          ...more,
+        },
+      });
+    it('warns before adding the hooks it did not have', async () => {
+      const run = setUp();
+      expect(await run.done).toBe(true);
+      expect(run.asked.filter((q) => /\(y\/n\)/.test(q))).toHaveLength(1);
+      expect(run.disk[COPILOT_HOOKS]).toContain('hooks/copilot.mjs');
+    });
+    it('asks nothing once it has them', async () => {
+      const hooked = JSON.stringify({ version: 1, hooks: { Stop: [{ command: 'node "/code/hands-on/hooks/copilot.mjs" notify' }] } });
+      const run = setUp({ [COPILOT_HOOKS]: hooked });
       expect(await run.done).toBe(true);
       expect(run.asked.filter((q) => /\(y\/n\)/.test(q))).toEqual([]);
     });

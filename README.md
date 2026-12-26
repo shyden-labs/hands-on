@@ -79,6 +79,9 @@ Or, by hand:
 8. For Gemini CLI, it installs the same hooks in `~/.gemini/settings.json`, keeping your settings and any hooks already
    there, and turns off Gemini CLI's own alerts. A settings file with comments is left as it was, and the setup says so.
    These hooks are untested: no real Gemini CLI session has proven them yet.
+9. For GitHub Copilot, it writes the same hooks in a file of their own, `~/.copilot/hooks/hands-on.json`, so your other
+   hook files are left alone. Copilot has no setting a file can change for its own alerts: turn them off in its settings.
+   These hooks are untested: no real Copilot session has proven them yet.
 
 The copy starts from nothing: no results, medals or pictures come with it.
 
