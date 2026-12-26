@@ -53,7 +53,7 @@ function calendar(): Entry[] {
   return log;
 }
 
-/** The daily target met twice over, 1,000 days running: the doubles, kept apart so neither history is slow (#228). */
+/** The daily target met twice over, 1,000 days running: the doubles, kept apart so neither history is slow (shyden-labs/hands-on#228). */
 function doubles(): Entry[] {
   const log: Entry[] = [];
   for (let d = 0; d < 1000; d++) for (let i = 0; i < 6; i++) log.push(code({ at: `${date(d)}T10:0${i}` }));
