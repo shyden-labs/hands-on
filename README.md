@@ -70,6 +70,9 @@ Or, by hand:
    makes Claude ask how hands-on to be at the start of every session, the other alerts you only when your choices allow
    it. Claude Code's own alerts are turned off, because a hook cannot stop them. The hooks are untested: no real Claude
    Code session has proven them yet.
+6. For OpenAI Codex, it installs the same hooks in `~/.codex/hooks.json`, keeping any already there, and turns off
+   Codex's own alerts in `~/.codex/config.toml`. Codex runs a new hook only once you trust it: start `codex`, type
+   `/hooks`, and trust the Hands-On ones. These hooks are untested: no real Codex session has proven them yet.
 
 The copy starts from nothing: no results, medals or pictures come with it.
 
