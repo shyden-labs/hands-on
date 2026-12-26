@@ -22,6 +22,16 @@ describe('the badges', () => {
   it('are in every section of the medals, easier ones first', () => {
     expect(new Set(BADGES.map((b) => medalOf(b.needs)?.tab))).toEqual(new Set(SECTIONS));
   });
+  it('give the many-projects cards that had none three of their own, each in a grander frame than the last', () => {
+    // shyden-labs/hands-on#55, acceptance criterion 3.
+    for (const card of ['multiday', 'solid', 'together']) {
+      const own = BADGES.filter((b) => medalOf(b.needs)?.card === card);
+      expect(
+        own.map((b) => b.rank),
+        card,
+      ).toEqual([0, 1, 2]);
+    }
+  });
   it('give every language and every skill badges of its own', () => {
     const cards = new Set(BADGES.map((b) => medalOf(b.needs)?.card));
     expect([...LANGUAGES.map((l) => `lang-${l}`), ...TOPICS.map(([id]) => `topic-${id}`)].filter((card) => !cards.has(card))).toEqual([]);
