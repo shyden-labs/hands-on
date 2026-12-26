@@ -204,7 +204,8 @@ const ids =
  * The top steps of the medals-won ladder and platinum (too many medals for one small history), and coder level 100 (too
  * many right answers for one).
  */
-export const BY_RULE: Share = (medal) => medal.tally === 'unlocked' && medal.goal > 1400;
+export const BY_RULE: Share = (medal) =>
+  (medal.tally === 'unlocked' && medal.goal > 1400) || (medal.tally === 'coder' && medal.goal >= 100);
 
 /** Each history, and the medals it must earn. */
 export const HISTORIES: Record<string, { build: () => Entry[]; share: Share }> = {
