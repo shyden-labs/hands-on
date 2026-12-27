@@ -1,6 +1,7 @@
-// Four small histories that between them earn every medal but the top collector steps and platinum, which need nearly
-// every medal in one history and are proven by their rule instead (shyden-labs/hands-on#61: one history of 36,243
-// answers took 554 to 1,027 ms on CI; Shyden ruled "split the test", each under 300 ms on CI).
+// Small histories that between them earn every medal but the top collector steps and platinum, which need nearly every
+// medal in one history, and coder level 100, which needs about 13,900 right answers in one: those are proven by their
+// rule instead (shyden-labs/hands-on#61: one history of 36,243 answers took 554 to 1,027 ms on CI; Shyden ruled "split
+// the test", each under 300 ms on CI; and for coder 100, shyden-labs/hands-on#228, "By its rule alone").
 import { HIDDEN_PROOF } from '../../../game/hidden.ts';
 import { LANGUAGES, TOPICS } from '../../../game/list.ts';
 import type { Entry, Medal, Tally } from '../../../game/types.ts';
@@ -42,13 +43,20 @@ function breadth(): Entry[] {
 }
 
 /**
- * One answer, a year and more away, then ten years and more of the daily target met every day (twice over on the first
- * 1,000), then one answer 25 years after the first: the long runs, the anniversaries and coder level 100.
+ * One answer, a year and more away, then ten years and more of the daily target met every day, then one answer 25 years
+ * after the first: the long runs and the anniversaries.
  */
 function calendar(): Entry[] {
   const log: Entry[] = [code({ at: `${date(0)}T10:00` })];
-  for (let d = 400; d <= 4200; d++) for (let i = 0; i < (d < 1400 ? 6 : 3); i++) log.push(code({ at: `${date(d)}T10:0${i}` }));
+  for (let d = 400; d <= 4200; d++) for (let i = 0; i < 3; i++) log.push(code({ at: `${date(d)}T10:0${i}` }));
   log.push(code({ at: '2052-01-01T10:00' }));
+  return log;
+}
+
+/** The daily target met twice over, 1,000 days running: the doubles, kept apart so neither history is slow (shyden-labs/hands-on#228). */
+function doubles(): Entry[] {
+  const log: Entry[] = [];
+  for (let d = 0; d < 1000; d++) for (let i = 0; i < 6; i++) log.push(code({ at: `${date(d)}T10:0${i}` }));
   return log;
 }
 
@@ -192,8 +200,12 @@ const ids =
   (medal) =>
     names.includes(medal.id);
 
-/** The top steps of the medals-won ladder, and platinum: too many medals for one small history. */
-export const BY_RULE: Share = (medal) => medal.tally === 'unlocked' && medal.goal > 1400;
+/**
+ * The top steps of the medals-won ladder and platinum (too many medals for one small history), and coder level 100 (too
+ * many right answers for one).
+ */
+export const BY_RULE: Share = (medal) =>
+  (medal.tally === 'unlocked' && medal.goal > 1400) || (medal.tally === 'coder' && medal.goal >= 100);
 
 /** Each history, and the medals it must earn. */
 export const HISTORIES: Record<string, { build: () => Entry[]; share: Share }> = {
@@ -237,28 +249,29 @@ export const HISTORIES: Record<string, { build: () => Entry[]; share: Share }> =
   },
   calendar: {
     build: calendar,
-    share: either(
-      tallies(
-        'active',
-        'coder',
-        'days',
-        'doubles',
-        'flawless',
-        'fullMonths',
-        'keptGoing',
-        'longestBreak',
-        'metronome',
-        'monthRun',
-        'noFreeze',
-        'streak',
-        'weekRun',
-        'weekends',
-        'weeks',
-        'years',
-      ),
-      ids('hidden-17', 'hidden-26'),
-    ),
+    share: (medal) =>
+      either(
+        tallies(
+          'active',
+          'coder',
+          'days',
+          'flawless',
+          'fullMonths',
+          'keptGoing',
+          'longestBreak',
+          'metronome',
+          'monthRun',
+          'noFreeze',
+          'streak',
+          'weekRun',
+          'weekends',
+          'weeks',
+          'years',
+        ),
+        ids('hidden-17', 'hidden-26'),
+      )(medal) && !BY_RULE(medal),
   },
+  doubles: { build: doubles, share: tallies('doubles') },
   volume: {
     build: volume,
     share: either(tallies('wins', 'blanks', 'keptClaude', 'language', 'lines', 'topic'), ids('hidden-23', 'hidden-24', 'mastery-reclaim')),
