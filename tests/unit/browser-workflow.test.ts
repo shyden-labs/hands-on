@@ -14,6 +14,7 @@ interface Step {
   uses?: string;
   run?: string;
   with?: Record<string, string | number>;
+  'timeout-minutes'?: number;
 }
 interface Browser {
   permissions: Record<string, string>;
@@ -54,6 +55,7 @@ interface Job {
   needs?: string | string[];
   if?: string;
   permissions: Record<string, string>;
+  'timeout-minutes'?: number;
   strategy?: { 'fail-fast': boolean; matrix: Record<string, number[]> };
   steps: Step[];
 }
@@ -70,13 +72,23 @@ describe('browser.yml splits the checks into shards and merges their reports', (
     );
   });
 
+  // A hang ran into the job's 20-minute limit, which cancels the job and skips the report steps (run 52212622666,
+  // shyden-labs/hands-on#320). Each Browser checks step now stops at 17 minutes, shyden-labs/repo-template#496's value
+  // (the longest of 20 green steps took 670 s), and each job has 30, as the template's does, so the steps after it run.
+  it('stops a hung Browser checks step at 17 minutes in either job, leaving the job time for its reports', () => {
+    for (const job of [shard, jobs['webkit']]) {
+      expect(job?.['timeout-minutes']).toBe(30);
+      expect(named(job, 'Browser checks')?.['timeout-minutes']).toBe(17);
+    }
+  });
+
   // Linux WebKit keeps no cookie from another site, so sign-in cannot work there; macOS 26's does, as Safari does
   // (measured 2026-12-19, shyden-labs/hands-on#227; Playwright's docs: WebKit on macOS is the closest to Safari).
   // One job took 19.7 of its 20 minutes (shyden-labs/hands-on#296), so WebKit runs in two shards.
   it('runs WebKit on macOS 26 in two shards, with the same checks, report and traces as the others', () => {
     const webkit = jobs['webkit'] as (Job & { 'runs-on': string; 'timeout-minutes': number }) | undefined;
     expect(webkit?.['runs-on']).toBe('macos-26');
-    expect(webkit?.['timeout-minutes']).toBe(20);
+    expect(webkit?.['timeout-minutes']).toBe(30);
     expect(webkit?.permissions).toEqual({ contents: 'read' });
     expect(webkit?.strategy).toEqual({ 'fail-fast': false, matrix: { shardIndex: [1, 2], shardTotal: [2] } });
     expect(named(webkit, 'Browser checks')?.run).toBe(
