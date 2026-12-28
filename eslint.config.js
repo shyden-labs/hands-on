@@ -1,38 +1,14 @@
 /**
- * Lint every code file with typescript-eslint's strict, type-checked rules
- * (issue shyden-labs/repo-template#61): a finding or an unused disable comment fails `npm run lint`,
- * which runs with no warnings allowed.
+ * Lint every code file with the shared rules (shyden-labs/repo-template#391, shyden-labs/hands-on#325): typescript-eslint's
+ * strict, type-checked rules on top of ESLint's recommended ones, from @shyden-labs/eslint-config. A finding or an unused
+ * disable comment fails `npm run lint`, which runs with no warnings allowed.
  */
-import js from '@eslint/js';
+import shyden from '@shyden-labs/eslint-config';
 import { join } from 'node:path';
 import { defineConfig, includeIgnoreFile } from 'eslint/config';
-import tseslint from 'typescript-eslint';
 
 export default defineConfig(
   // What git ignores is not this project's code, so there is one list (ESLint, "Ignore Files"; shyden-labs/hands-on#291).
   includeIgnoreFile(join(import.meta.dirname, '.gitignore')),
-  js.configs.recommended,
-  tseslint.configs.strictTypeChecked,
-  { languageOptions: { parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname } } },
-  { linterOptions: { reportUnusedDisableDirectives: 'error' } },
-  // A number formats one way in a template (`line ${n}`). Every other option is named, because
-  // options given here replace the strict preset's, and the rule's own defaults allow null too.
-  {
-    rules: {
-      '@typescript-eslint/restrict-template-expressions': [
-        'error',
-        {
-          allowAny: false,
-          allowArray: false,
-          allowBoolean: false,
-          allowNever: false,
-          allowNullish: false,
-          allowNumber: true,
-          allowRegExp: false,
-        },
-      ],
-      // `{ key: _key, ...rest }` leaves a key out of a copy; the rule's other defaults stay.
-      '@typescript-eslint/no-unused-vars': ['error', { ignoreRestSiblings: true }],
-    },
-  },
+  shyden({ tsconfigRootDir: import.meta.dirname }),
 );
