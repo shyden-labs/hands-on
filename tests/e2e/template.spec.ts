@@ -6,6 +6,9 @@ import { contrast, expect, nextControl, test, WIDTHS } from './player.ts';
 test('one button, "Get started", to the install: solid accent, readable in light and dark, clear of the text, with a focus ring, under the pre-release notice', async ({
   player,
 }) => {
+  // Four widths in light and dark, a reload each, are one journey: WebKit on GitHub's macOS runner took 16.7 to 31.7 s
+  // (1.7 to 5.1 s a step, run 52225602163), so it gets Playwright's slow-test time (shyden-labs/hands-on#323).
+  test.slow();
   const button = player.locator('#make').getByRole('link', { name: 'Get started' });
   await expect(button).toHaveAttribute('href', 'https://github.com/shyden-labs/hands-on/blob/main/docs/install.md');
   await expect(player.locator('#make a.cta'), 'one button, and no second choice').toHaveCount(1);
