@@ -109,6 +109,33 @@ const letters = (mark: string, y: number, size: number) =>
   `<text x="100" y="${y}" font-family="system-ui,-apple-system,sans-serif" font-weight="800" font-size="${size}" text-anchor="middle" fill="#fff" stroke="#03040b" stroke-width="5" paint-order="stroke" stroke-linejoin="round">${mark}</text>`;
 
 const SCENES = {
+  // The many-projects cards (shyden-labs/hands-on#55): two stars in one orbit, a constellation of projects, and a convoy.
+  binary: ({ a, b }: Paint) =>
+    `${glow(100, 100, 74, b, 0.35)}${turn(-20, `<ellipse cx="100" cy="100" rx="64" ry="24" fill="none" stroke="${a}" stroke-width="3" opacity=".7"/>`)}${ball(64, 112, 24, '#fff', a)}${ball(136, 88, 20, '#fff', b)}${star(100, 100, 7)}`,
+  constellation: ({ a, b }: Paint) => {
+    const at: [number, number][] = [
+      [50, 128],
+      [76, 84],
+      [104, 106],
+      [132, 62],
+      [152, 114],
+    ];
+    const path = at.map(([x, y]) => `${x} ${y}`).join('L');
+    return `<path d="M${path}" fill="none" stroke="${a}" stroke-width="3" stroke-linejoin="round" opacity=".8"/>${at.map(([x, y], i) => glow(x, y, 18, b, 0.6) + star(x, y, i % 2 ? 9 : 12)).join('')}`;
+  },
+  convoy: ({ a, b }: Paint) =>
+    (
+      [
+        [100, 70, 1],
+        [64, 118, 0.8],
+        [136, 118, 0.8],
+      ] as [number, number, number][]
+    )
+      .map(
+        ([x, y, k]) =>
+          `<g transform="translate(${x} ${y}) scale(${k})"><path d="M-6 18L-3 52H3L6 18Z" fill="${b}" opacity=".5"/><path d="M0 -24C11 -11 13 6 10 20H-10C-13 6 -11 -11 0 -24Z" fill="#eef2fb"/><circle cy="-2" r="5" fill="${a}"/><path d="M-10 8L-19 22H-9ZM10 8L19 22H9Z" fill="${a}"/></g>`,
+      )
+      .join(''),
   dawn: ({ a }: Paint) =>
     `${glow(100, 112, 70, a, 0.9)}${times(12, (i) => ray(i * 30, 24, 46, 3, '#ffffff66'))}${star(100, 100, 50, '#fff')}${star(100, 100, 30, a)}<circle cx="100" cy="226" r="84" fill="#060a18"/><circle cx="100" cy="226" r="84" fill="none" stroke="${a}" stroke-width="3"/>`,
   boomerang: ({ a, b }: Paint) => {

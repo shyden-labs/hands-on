@@ -41,9 +41,9 @@ describe('the files a change to the AI writes', () => {
   it.each([
     ['claude-code', [`${HOME}/.claude/CLAUDE.md`, `${HOME}/.claude/settings.json`]],
     ['codex', [`${HOME}/.codex/AGENTS.md`, `${HOME}/.codex/hooks.json`, `${HOME}/.codex/config.toml`]],
-    ['gemini-cli', [`${HOME}/.gemini/GEMINI.md`]],
+    ['gemini-cli', [`${HOME}/.gemini/GEMINI.md`, `${HOME}/.gemini/settings.json`]],
     ['antigravity', [`${HOME}/.gemini/GEMINI.md`]],
-    ['copilot', [`${HOME}/.copilot/instructions/hands-on.instructions.md`]],
+    ['copilot', [`${HOME}/.copilot/instructions/hands-on.instructions.md`, `${HOME}/.copilot/hooks/hands-on.json`]],
     ['cursor', [`${HOME}/.cursor/rules/hands-on.mdc`, `${HOME}/.cursor/hooks.json`]],
     ['other', []],
   ])('lists what %s changes', (ai, files) => {

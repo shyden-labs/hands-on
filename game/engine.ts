@@ -204,6 +204,7 @@ export function progress(log: Entry[], held: Held = {}) {
     firstHigh: 0,
     cleared: 0,
     mastered: new Set(),
+    together: new Set(),
     weekRun: 0,
     monthRun: 0,
     noFreeze: 0,
@@ -269,6 +270,24 @@ export function progress(log: Entry[], held: Held = {}) {
   let twoToday = false;
   const projectDays = new Map<string, { last: string; n: number }>();
   const projectWins = new Map<string, number>();
+  // For the projects side by side card (shyden-labs/hands-on#55): each project's first day and its latest right answer in
+  // minutes, kept only for the last hour; the last four projects right in a row; and, for the day in hand, each
+  // project's right answers, the projects right before noon, how many projects are new, back after a week or at 5 right,
+  // and the projects due back. Then this month's projects and the run of days in two or more projects.
+  const projectFirst = new Map<string, number>();
+  const lastHour = new Map<string, number>();
+  let row: string[] = [];
+  let sideDay = Number.NaN;
+  let winsIn = new Map<string, number>();
+  let morning = new Set<string>();
+  let newToday = 0;
+  let backToday = 0;
+  let fiveToday = 0;
+  let due = new Set<string>();
+  let monthOf = '';
+  let monthProjects = new Set<string>();
+  let twinDay = Number.NaN;
+  let twinRun = 0;
   let beatOn = '';
   let missed = false;
   let missDay = '';
@@ -426,6 +445,71 @@ export function progress(log: Entry[], held: Held = {}) {
     m.solid += Number(wins === 10);
   };
 
+  /** Starts the day in hand for the projects side by side card: the projects with a right answer in the last 7 days are due. */
+  const startSideBySide = (n: number) => {
+    sideDay = n;
+    winsIn = new Map();
+    morning = new Set();
+    newToday = 0;
+    backToday = 0;
+    fiveToday = 0;
+    due = new Set();
+    for (const [project, { last }] of projectDays) if (dayNo(last) >= n - 7) due.add(project);
+  };
+
+  /** Counts the projects right within the last hour, and whether another was right within the last 5 minutes. */
+  const countLastHour = (project: string, at: number) => {
+    lastHour.set(project, at);
+    let inHour = 0;
+    let quick = false;
+    for (const [other, t] of lastHour) {
+      if (at - t > 60) lastHour.delete(other);
+      else inHour++;
+      quick ||= other !== project && at - t <= 5;
+    }
+    if (quick) m.together.add('together-quick');
+    if (inHour >= 3) m.together.add('together-three');
+    if (inHour >= 5) m.together.add('together-five');
+  };
+
+  /** Counts what one right answer in a project adds to the projects side by side card, before its project's days move on. */
+  const countSideBySide = (project: string, day: string, n: number, hour: number, minute: number) => {
+    const won = m.together;
+    if (n !== sideDay) startSideBySide(n);
+    const last = projectDays.get(project)?.last;
+    const gap = last === undefined ? 0 : n - dayNo(last);
+    if (gap >= 30) won.add('together-home');
+    if (gap >= 7 && ++backToday === 3) won.add('together-tour');
+    if (last === undefined && ++newToday === 2) won.add('together-start');
+    const wins = (winsIn.get(project) ?? 0) + 1;
+    winsIn.set(project, wins);
+    if (wins === 5 && ++fiveToday === 2) won.add('together-fair');
+    if (hour < 12) morning.add(project);
+    else if (hour >= 18 && (morning.size > 1 || (morning.size === 1 && !morning.has(project)))) won.add('together-shifts');
+    countLastHour(project, n * 1440 + hour * 60 + minute);
+    row = [...row.slice(-3), project];
+    const [w, x, y, z] = row;
+    if (row.length === 4 && w === y && x === z && w !== x) won.add('together-back');
+    if (row.length === 4 && w === z && new Set(row).size === 3) won.add('together-circle');
+    if (projectsToday.size >= 3 && missesToday === 0) won.add('together-sweep');
+    if (due.size >= 3 && [...due].every((p) => projectsToday.has(p))) won.add('together-roll');
+    const month = day.slice(0, 7);
+    if (month !== monthOf) {
+      monthOf = month;
+      monthProjects = new Set();
+    }
+    monthProjects.add(project);
+    if (monthProjects.size >= 10) won.add('together-month');
+    if (projectsToday.size >= 2 && twinDay !== n) {
+      twinRun = twinDay === n - 1 ? twinRun + 1 : 1;
+      twinDay = n;
+      if (twinRun >= 7) won.add('together-week');
+    }
+    const first = projectFirst.get(project) ?? n;
+    projectFirst.set(project, first);
+    if (n - first >= 365) won.add('together-year');
+  };
+
   /** Counts when one right answer came. */
   const countWhen = (e: Entry, day: string) => {
     const hour = Number(e.at.slice(11, 13));
@@ -439,6 +523,7 @@ export function progress(log: Entry[], held: Held = {}) {
     }
     projectsToday.add(e.project);
     projectsThisWeek.add(e.project);
+    countSideBySide(e.project, day, n, hour, Number(e.at.slice(14, 16)));
     countProject(e.project, day);
     m.projDay = Math.max(m.projDay, projectsToday.size);
     m.projWeek = Math.max(m.projWeek, projectsThisWeek.size);
@@ -578,6 +663,7 @@ export function progress(log: Entry[], held: Held = {}) {
     here = 0;
     m.misses++;
     m.run = 0;
+    row = [];
     missed = true;
     missDay = day;
     missRun++;

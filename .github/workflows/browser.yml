@@ -10,7 +10,9 @@ jobs:
     permissions:
       contents: read
     runs-on: ubuntu-26.04
-    timeout-minutes: 20
+    # 30 minutes, as shyden-labs/repo-template's browsers.yml has, so the steps after a hung Browser checks step
+    # still run (shyden-labs/hands-on#320).
+    timeout-minutes: 30
     # 384 checks on one runner's 2 workers did not fit 20 minutes (run 50073606094), so they run in four shards side by
     # side and the merge job below joins their reports (playwright.dev/docs/test-sharding). One shard's failure does
     # not stop the others, so every failure is seen in one run.
@@ -52,7 +54,7 @@ jobs:
         with:
           node-version: ${{ steps.node.outputs.version }}
           cache: npm
-      - uses: shyden-labs/repo-template/.github/actions/template-root@v0.5.0
+      - uses: shyden-labs/repo-template/.github/actions/template-root@v0.5.2
         id: template
       - name: The image is the locked Playwright's
         env:
@@ -81,6 +83,9 @@ jobs:
             sleep 15
           done
       - name: Browser checks
+        # Backstop for a hang: Playwright stops itself at 15 minutes first and writes its reports; the longest of
+        # 20 green steps took 670 s, and 17 is shyden-labs/repo-template#496's value (shyden-labs/hands-on#320).
+        timeout-minutes: 17
         run: >-
           npm run test:e2e -- --shard=${{ matrix.shardIndex }}/${{ matrix.shardTotal }}
           --project 'chromium-*' --project 'chrome-*' --project 'firefox-*' --project 'msedge-*'
@@ -111,7 +116,9 @@ jobs:
     permissions:
       contents: read
     runs-on: macos-26
-    timeout-minutes: 20
+    # 30 minutes, as shyden-labs/repo-template's browsers.yml has, so the steps after a hung Browser checks step
+    # still run (shyden-labs/hands-on#320).
+    timeout-minutes: 30
     # One job took 19.7 of its 20 minutes, so two shards run side by side (shyden-labs/hands-on#296).
     strategy:
       fail-fast: false
@@ -138,7 +145,7 @@ jobs:
         with:
           node-version: ${{ steps.node.outputs.version }}
           cache: npm
-      - uses: shyden-labs/repo-template/.github/actions/template-root@v0.5.0
+      - uses: shyden-labs/repo-template/.github/actions/template-root@v0.5.2
         id: template
       - name: Install
         timeout-minutes: 10
@@ -165,6 +172,9 @@ jobs:
             sleep 15
           done
       - name: Browser checks
+        # Backstop for a hang: Playwright stops itself at 15 minutes first and writes its reports; the longest of
+        # 20 green steps took 670 s, and 17 is shyden-labs/repo-template#496's value (shyden-labs/hands-on#320).
+        timeout-minutes: 17
         run: npm run test:e2e -- --shard=${{ matrix.shardIndex }}/${{ matrix.shardTotal }} --project 'webkit-*'
       - name: Keep the WebKit report
         if: ${{ !cancelled() }}
@@ -214,7 +224,7 @@ jobs:
         with:
           node-version: ${{ steps.node.outputs.version }}
           cache: npm
-      - uses: shyden-labs/repo-template/.github/actions/template-root@v0.5.0
+      - uses: shyden-labs/repo-template/.github/actions/template-root@v0.5.2
         id: template
       - name: Install
         timeout-minutes: 10

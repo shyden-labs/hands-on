@@ -38,6 +38,14 @@ describe('the browser checks report', () => {
     expect(config.reporter).toEqual([['list'], ['json', { outputFile: REPORT }], COUNTS]);
   });
 
+  it('a run stops itself at 15 minutes, inside the 17-minute step limit, so a hang still writes its report', async () => {
+    // The Browser checks step killed at its limit wrote no blob report (run 52216163379); Playwright's own limit ends
+    // the run, marks what was running as interrupted and still writes every report
+    // (playwright.dev/docs/api/class-testconfig#test-config-global-timeout; shyden-labs/hands-on#320).
+    const { default: config } = await import('../e2e/playwright.config.ts');
+    expect(config.globalTimeout).toBe(15 * 60 * 1000);
+  });
+
   it('the merge writes the JSON report and the assertion counts from every shard', async () => {
     const { default: config } = await import('../e2e/merge.config.ts');
     expect(config.testDir).toBe('.');

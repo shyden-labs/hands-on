@@ -80,6 +80,8 @@ describe('every new medal', () => {
     'switches',
     'keptgoing',
     'solid',
+    // Projects side by side (shyden-labs/hands-on#55): projects-side-by-side.test.ts.
+    'together',
     ...TOPICS.slice(16).map(([id]) => `topic-${id}`),
   ]);
   const added = ACHIEVEMENTS.filter((a) => !a.hidden && !old.has(a.id) && !later.has(a.card));

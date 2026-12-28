@@ -758,6 +758,60 @@ Object.assign(ART, {
     box(18, 30, 64, 40, 7, W) + many(3, (i) => line(`M${24 + i * 20} 40H${36 + i * 20}L${28 + i * 20} 60`, R, 5)),
   ],
 } satisfies Record<string, Picture>);
+// Projects side by side (shyden-labs/hands-on#55): one picture for each of the card's 15 one-off medals.
+const ring = (x: number, r: number, c: string) => `<circle cx="${x}" cy="50" r="${r}" fill="none" stroke="${c}" stroke-width="5"/>`;
+const plate = (x: number, c: string) => `<ellipse cx="${x}" cy="42" rx="6" ry="2.5" fill="${c}"/>`;
+Object.assign(ART, {
+  'together-quick': [
+    '#d8e6ff',
+    '#1d3a7a',
+    box(16, 38, 22, 24, 4, B) + box(62, 38, 22, 24, 4, P) + fill('M54 28L42 52h8l-4 20 12-26h-8Z', Y),
+  ],
+  'together-shifts': ['#fff0c8', '#6b4a0a', dot(34, 50, 11, Y) + dot(66, 50, 11, S) + dot(71, 45, 9, '#fff0c8')],
+  'together-back': [
+    '#e0f0ff',
+    '#14406b',
+    box(16, 40, 18, 20, 4, B) + box(66, 40, 18, 20, 4, P) + line('M40 45h20l-6-6', K, 4) + line('M60 56H40l6 6', K, 4),
+  ],
+  'together-start': ['#d4f0e4', '#0e5a3a', box(18, 36, 28, 28, 4, B) + box(54, 36, 28, 28, 4, N) + starAt(32, 50, 8) + starAt(68, 50, 8)],
+  'together-circle': [
+    '#e6dcff',
+    '#3a1d7a',
+    line('M57 30Q74 40 72 58M62 70H38M28 58Q26 40 43 30', K, 3) + dot(50, 28, 7, B) + dot(30, 66, 7, P) + dot(70, 66, 7, N),
+  ],
+  'together-three': ['#ffe6f0', '#7a1d4a', ring(32, 11, B) + ring(50, 11, P) + ring(68, 11, N)],
+  'together-fair': [
+    '#f0e6d0',
+    '#5c3c13',
+    line('M50 28V70M28 34h44', K, 4) +
+      line('M28 34l-8 18M28 34l8 18M72 34l-8 18M72 34l8 18', K, 2) +
+      fill('M18 52h20a10 6 0 0 1-20 0Z', B) +
+      fill('M62 52h20a10 6 0 0 1-20 0Z', P) +
+      box(40, 70, 20, 5, 2, K),
+  ],
+  'together-sweep': ['#fff4d6', '#6b4a0a', line('M66 22L46 56', O, 5) + fill('M36 52l18 8-6 18-20-8Z', Y) + starAt(70, 64, 5, W, 4)],
+  'together-home': ['#ffd9d6', '#7a1414', fill('M24 52L50 28l26 24Z', R) + box(32, 50, 36, 26, 2, W) + box(45, 60, 10, 16, 2, O)],
+  'together-roll': [
+    '#e0f0ff',
+    '#14406b',
+    box(30, 24, 40, 54, 4, W) +
+      box(42, 20, 16, 8, 3, K) +
+      many(3, (i) => line(`M36 ${42 + i * 12}l4 4 7-8`, N, 3) + box(52, 40 + i * 12, 12, 4, 2, S)),
+  ],
+  'together-tour': [
+    '#ffe0c8',
+    '#7a2e0a',
+    fill('M50 22c-11 0-18 8-18 18 0 14 18 34 18 34s18-20 18-34c0-10-7-18-18-18Z', R) + dot(50, 40, 7, W),
+  ],
+  'together-month': ['#ffd9d6', '#7a1414', box(26, 28, 48, 46, 5, W) + box(26, 28, 48, 12, 5, R) + text('10', 22, K, 66)],
+  'together-week': ['#d8e6ff', '#1d3a7a', many(7, (i) => box(19 + i * 9, 39, 6, 9, 2, B) + box(19 + i * 9, 52, 6, 9, 2, P))],
+  'together-five': [
+    '#e6dcff',
+    '#3a1d7a',
+    [B, P, N, Y, O].map((c, i) => line(`M${26 + i * 12} 72V44`, K, 2) + plate(26 + i * 12, c)).join(''),
+  ],
+  'together-year': ['#d4f0e4', '#0e5a3a', fill('M44 26h12l18 50H26Z', K) + many(4, (i) => box(48.5, 32 + i * 11, 3, 6, 1, Y))],
+} satisfies Record<string, Picture>);
 /** A day of the week by its letter, all or part of the week by how many days, and every day so many times by that number. */
 function dayWord(tail: string): string {
   if (tail === 'all') return '7';

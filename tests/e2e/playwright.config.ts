@@ -18,6 +18,10 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: true,
   retries: 0,
+  // Playwright ends a hung run at 15 minutes, marks what was running as interrupted and still writes the reports;
+  // the 17-minute Browser checks step limit killed the run before it wrote any (run 52216163379,
+  // shyden-labs/hands-on#320). The longest of 20 green steps took 670 s.
+  globalTimeout: 15 * 60 * 1000,
   // On CI each shard writes a blob report, and the merge job builds the JSON report and the assertion counts from every
   // shard (merge.config.ts; playwright.dev/docs/test-sharding). Off CI the run writes both itself (shyden-labs/hands-on#251).
   reporter: process.env['CI'] ? [['list'], ['blob']] : [['list'], ...reports],

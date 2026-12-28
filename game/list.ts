@@ -1065,6 +1065,26 @@ ladder(
   (n) => `Get one right in ${n} different projects in one week, Monday to Sunday`,
   'Portfolio',
 );
+// Fifteen one-off medals for keeping projects going side by side, easiest first (shyden-labs/hands-on#55).
+const together = (id: string, name: string, what: string, label: string) =>
+  once(`together-${id}`, name, what, label, 'together', (m) => m.together.has(`together-${id}`));
+card('Craft', 'Projects', 'together', 'Projects side by side', [
+  together('quick', 'Quick Change', 'Get right answers in two projects at most 5 minutes apart', '5 min'),
+  together('shifts', 'Two Shifts', 'Get one right in one project before noon and in another from 18:00 the same day', 'AM PM'),
+  together('back', 'Back and Forth', 'Get four right in a row going back and forth between two projects', 'ABAB'),
+  together('start', 'Double Start', 'Start two new projects on the same day', '2 new'),
+  together('circle', 'Full Circle', 'Get four right in a row through three projects and back to the first', 'ABCA'),
+  together('three', 'Three Ring Circus', 'Get right answers in three projects within one hour', '3 in 1h'),
+  together('fair', 'Fair Share', 'Get 5 right in each of two projects on one day', '5 + 5'),
+  together('sweep', 'Clean Sweep', 'Get right answers in three projects on one day with no miss before them that day', 'No miss'),
+  together('home', 'Homecoming', 'Get a project its first right answer in 30 days or more', '30 days'),
+  together('roll', 'Roll Call', 'Get every project from the last 7 days right again today, three projects at least', 'All in'),
+  together('tour', 'Comeback Tour', 'Get three projects right on one day, each its first right answer in 7 days or more', '3 back'),
+  together('month', 'Busy Month', 'Get right answers in 10 projects in one calendar month', '10 / mo'),
+  together('week', 'Twin Week', 'Get right answers in two or more projects every day for 7 days in a row', '7 days'),
+  together('five', 'Big Top', 'Get right answers in five projects within one hour', '5 in 1h'),
+  together('year', 'Long Haul', 'Get a project right a year or more after its first right answer', '1 year'),
+]);
 
 ladder('Languages', 'Languages', 'languages', 'Languages used', 'languages', (n) => `Write in ${n} languages`, 'Language');
 ladder('Languages', 'Languages', 'langday', 'Languages in one day', 'langDay', (n) => `Write in ${n} languages in one day`, 'Switch');
