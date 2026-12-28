@@ -1,77 +1,55 @@
 import { describe, it, expect, vi } from 'vitest';
-import js from '@eslint/js';
 import { includeIgnoreFile } from 'eslint/config';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /**
- * The lint config (issue shyden-labs/repo-template#61): typescript-eslint's strict, type-checked rules
- * over every code file, with two options named and nothing else loosened.
- * typescript-eslint takes about half a second of CPU to load, over a unit
- * file's budget, so it is stood in here; CI's lint step runs the real one over
- * the whole tree.
+ * The lint and format config comes from the shared package (shyden-labs/repo-template#391,
+ * shyden-labs/hands-on#325): this project adds only the files git ignores and keeps no rules of its own.
+ * The package loads typescript-eslint, about half a second of CPU, over a unit file's budget, so it is
+ * stood in here; CI's lint step runs the real one over the whole tree.
  */
 
-const STRICT = { name: 'typescript-eslint strict-type-checked (stand-in)' };
-vi.mock('typescript-eslint', () => ({ default: { configs: { strictTypeChecked: [STRICT] } } }));
+const SHARED = [{ name: 'shared entry 1 (stand-in)' }, { name: 'shared entry 2 (stand-in)' }];
+const shyden = vi.fn<(options: { tsconfigRootDir: string }) => typeof SHARED>(() => SHARED);
+vi.mock('@shyden-labs/eslint-config', () => ({ default: shyden }));
 
 const { default: config } = await import('../../eslint.config.js');
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../..');
-const rules = config.flatMap((c) => Object.entries(c.rules ?? {}));
-const strictAt = config.findIndex((c) => c.name === STRICT.name);
+const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as {
+  prettier?: string;
+  devDependencies: Record<string, string>;
+};
 
 describe('eslint.config.js', () => {
-  it('applies eslint and typescript-eslint presets, the strict one after the base', () => {
-    expect([config.indexOf(js.configs.recommended) >= 0, strictAt > config.indexOf(js.configs.recommended)]).toEqual([true, true]);
+  it('roots the shared config at the repository', () => {
+    expect(shyden.mock.calls).toEqual([[{ tsconfigRootDir: ROOT }]]);
   });
 
-  it('reads types through the project service, rooted at the repository', () => {
-    expect(config.map((c) => c.languageOptions?.parserOptions).filter((p) => p !== undefined)).toEqual([
-      { projectService: true, tsconfigRootDir: ROOT },
-    ]);
+  it("ignores what .gitignore does, the session's own folders included, then takes the shared entries unchanged (shyden-labs/hands-on#291)", () => {
+    const fromGit = includeIgnoreFile(join(ROOT, '.gitignore'));
+    expect(config).toEqual([fromGit, ...SHARED]);
+    expect(fromGit.ignores).toEqual(expect.arrayContaining(['**/.superpowers/', 'backups/', 'checks/', '**/coverage/', '**/.cloudflare/']));
   });
 
-  it("ignores what .gitignore does, the session's own folders included, with no list of its own (shyden-labs/hands-on#291)", () => {
-    const fromGit = includeIgnoreFile(join(ROOT, '.gitignore')).ignores ?? [];
-    expect(config.flatMap((c) => (c.rules ? [] : (c.ignores ?? [])))).toEqual(fromGit);
-    expect(fromGit).toEqual(expect.arrayContaining(['**/.superpowers/', 'backups/', 'checks/', '**/coverage/', '**/.cloudflare/']));
+  it('keeps no rules of its own', () => {
+    expect(
+      config.filter((c) => !SHARED.includes(c as (typeof SHARED)[number]) && (c.rules !== undefined || c.languageOptions !== undefined)),
+    ).toEqual([]);
+  });
+});
+
+describe('package.json', () => {
+  it('formats with the shared Prettier config and has no file of its own', () => {
+    expect([pkg.prettier, existsSync(join(ROOT, '.prettierrc.json'))]).toEqual(['@shyden-labs/eslint-config/prettier', false]);
   });
 
-  it('refuses a disable comment that disables nothing', () => {
-    expect(config.map((c) => c.linterOptions?.reportUnusedDisableDirectives).filter((r) => r !== undefined)).toEqual(['error']);
-  });
-
-  it('allows numbers in templates and names every other refusal the strict preset makes', () => {
-    expect(rules.filter(([name]) => name === '@typescript-eslint/restrict-template-expressions')).toEqual([
-      [
-        '@typescript-eslint/restrict-template-expressions',
-        [
-          'error',
-          {
-            allowAny: false,
-            allowArray: false,
-            allowBoolean: false,
-            allowNever: false,
-            allowNullish: false,
-            allowNumber: true,
-            allowRegExp: false,
-          },
-        ],
-      ],
-    ]);
-  });
-
-  it('lets a rest copy leave a key out, keeping the rule otherwise as it was', () => {
-    expect(rules.filter(([name]) => name === '@typescript-eslint/no-unused-vars')).toEqual([
-      ['@typescript-eslint/no-unused-vars', ['error', { ignoreRestSiblings: true }]],
-    ]);
-  });
-
-  it('refuses every empty pattern as the base does: no exemption, and no looser rule', () => {
-    expect(rules.filter(([name]) => name === 'no-empty-pattern')).toEqual([['no-empty-pattern', 'error']]);
-  });
-
-  it('sets its own rules after the strict preset, so they are the ones that apply', () => {
-    expect(config.findIndex((c) => c.rules !== undefined && c !== js.configs.recommended)).toBeGreaterThan(strictAt);
+  it('pins the shared package exactly and no longer lists what it brings', () => {
+    expect([
+      pkg.devDependencies['@shyden-labs/eslint-config'],
+      pkg.devDependencies['@eslint/js'],
+      pkg.devDependencies['typescript-eslint'],
+    ]).toEqual(['0.6.0', undefined, undefined]);
   });
 });
