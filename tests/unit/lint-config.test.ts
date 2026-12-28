@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import js from '@eslint/js';
+import { includeIgnoreFile } from 'eslint/config';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -28,6 +29,12 @@ describe('eslint.config.js', () => {
     expect(config.map((c) => c.languageOptions?.parserOptions).filter((p) => p !== undefined)).toEqual([
       { projectService: true, tsconfigRootDir: ROOT },
     ]);
+  });
+
+  it("ignores what .gitignore does, the session's own folders included, with no list of its own (shyden-labs/hands-on#291)", () => {
+    const fromGit = includeIgnoreFile(join(ROOT, '.gitignore')).ignores ?? [];
+    expect(config.flatMap((c) => (c.rules ? [] : (c.ignores ?? [])))).toEqual(fromGit);
+    expect(fromGit).toEqual(expect.arrayContaining(['**/.superpowers/', 'backups/', 'checks/', '**/coverage/', '**/.cloudflare/']));
   });
 
   it('refuses a disable comment that disables nothing', () => {
@@ -66,14 +73,5 @@ describe('eslint.config.js', () => {
 
   it('sets its own rules after the strict preset, so they are the ones that apply', () => {
     expect(config.findIndex((c) => c.rules !== undefined && c !== js.configs.recommended)).toBeGreaterThan(strictAt);
-  });
-
-  it('leaves out only generated folders', () => {
-    expect(config.flatMap((c) => (Object.keys(c).length === 1 ? (c.ignores ?? []) : []))).toEqual([
-      'coverage/',
-      'node_modules/',
-      // cf's build output and generated types (shyden-labs/hands-on#240).
-      '**/.cloudflare/',
-    ]);
   });
 });

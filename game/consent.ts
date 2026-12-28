@@ -2,6 +2,10 @@
 // (shyden-labs/hands-on#165; Shyden, 2026-12-13: "display a warning and get the user to confirm it ... make it really
 // stand out and wait several seconds ... make sure they understand that the action cannot be reversed so they should
 // make a backup. We should automatically make a backup for them too. at the end, tell them what we backed up and where").
+import { codexFiles } from './codex.ts';
+import { copilotHooks } from './copilot.ts';
+import { cursorHooks } from './cursor.ts';
+import { geminiSettings } from './gemini.ts';
 import { isAbsolute, join, relative } from 'node:path';
 
 /** A file the change writes, and where its copy was put: none when it did not exist. */
@@ -16,21 +20,22 @@ export const LEFT_AS_IT_WAS = 'Your coding AI was left as it was. To add Hands-O
 /** How long the warning stays before it takes an answer, in seconds. */
 const WAIT = 5;
 
-/** The files a change to this AI writes: its always-on instructions, and Claude Code's settings for the hooks. */
+/** The files a change to this AI writes: its always-on instructions, and its settings for the hooks. */
 export function aiFiles(ai: string, { home, env }: { home: string; env: Record<string, string | undefined> }): string[] {
   switch (ai) {
     case 'claude-code':
       return [join(home, '.claude', 'CLAUDE.md'), join(home, '.claude', 'settings.json')];
     case 'codex':
-      return [join(env['CODEX_HOME'] ?? join(home, '.codex'), 'AGENTS.md')];
+      return Object.values(codexFiles({ home, env }));
     // Antigravity CLI reads the same always-on file (antigravity.google/docs/rules).
     case 'gemini-cli':
+      return [join(home, '.gemini', 'GEMINI.md'), geminiSettings(home)];
     case 'antigravity':
       return [join(home, '.gemini', 'GEMINI.md')];
     case 'copilot':
-      return [join(home, '.copilot', 'instructions', 'hands-on.instructions.md')];
+      return [join(home, '.copilot', 'instructions', 'hands-on.instructions.md'), copilotHooks({ home, env })];
     case 'cursor':
-      return [join(home, '.cursor', 'rules', 'hands-on.mdc')];
+      return [join(home, '.cursor', 'rules', 'hands-on.mdc'), cursorHooks(home)];
     default:
       return [];
   }

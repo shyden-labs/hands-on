@@ -1,6 +1,6 @@
 // npm run settings: every setting the wizard no longer asks, changed at any time (shyden-labs/hands-on#90).
 import { agreeToChange, aiFiles, backUp, backupReport, LEFT_AS_IT_WAS, type Backup } from './consent.ts';
-import { installClaudeCode } from './hooks.ts';
+import { installHooks } from './install.ts';
 import { CHOICES, choose, NEEDED, needed, tellTheAi, type Menu, type Wizard } from './setup.ts';
 
 /** What changing the settings needs: the copy's files, the player's machine, a terminal and commands. */
@@ -107,10 +107,7 @@ async function changeAi(tools: SettingsTools, chosen: Chosen, was: string): Prom
   }
   const backups = backUp(tools, files);
   tellTheAi(tools, chosen.ai);
-  if (chosen.ai === 'claude-code') {
-    installClaudeCode(tools);
-    tools.say("Claude Code's own alerts are off: Hands-On alerts you when your choices allow it.");
-  }
+  for (const line of installHooks(chosen.ai, tools)) tools.say(line);
   return { chosen, backups };
 }
 

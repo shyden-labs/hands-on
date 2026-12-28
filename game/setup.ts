@@ -1,8 +1,9 @@
 // The setup wizard's steps: makes a fresh copy of this repository belong to its new owner.
 
 import { SIGN_IN } from './sign-in.ts';
+import { codexFiles } from './codex.ts';
 import { agreeToChange, aiFiles, backUp, backupReport, LEFT_AS_IT_WAS, type Backup } from './consent.ts';
-import { installClaudeCode } from './hooks.ts';
+import { hasHooks, installHooks, lacksHooks } from './install.ts';
 import { Buffer } from 'node:buffer';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
@@ -361,7 +362,7 @@ function instructionsFor(ai: string, { home, env }: Pick<Wizard, 'home' | 'env'>
     case 'claude-code':
       return { path: `${home}/.claude/CLAUDE.md` };
     case 'codex':
-      return { path: `${env['CODEX_HOME'] ?? `${home}/.codex`}/AGENTS.md` };
+      return { path: codexFiles({ home, env }).instructions };
     // Antigravity CLI reads the same always-on file, with no front matter (antigravity.google/docs/rules).
     case 'gemini-cli':
     case 'antigravity':
@@ -447,7 +448,7 @@ async function setUpSteps(wizard: Wizard): Promise<boolean> {
   // Before the AI's own files change, a warning, a wait and a yes, and a backup (shyden-labs/hands-on#165). An AI whose
   // instructions already hold Hands-On's line was agreed to before, so it is not asked again (shyden-labs/hands-on#208).
   const files = aiFiles(choices.ai, wizard);
-  const told = usesHandsOn(wizard, choices.ai);
+  const told = usesHandsOn(wizard, choices.ai) && !lacksHooks(choices.ai, wizard);
   let agreed = files.length === 0 || told;
   let backups: Backup[] = [];
   const steps: [what: string, step: () => unknown][] = [
@@ -481,14 +482,13 @@ async function setUpSteps(wizard: Wizard): Promise<boolean> {
         return undefined;
       },
     ],
-    ...(choices.ai === 'claude-code'
+    ...(hasHooks(choices.ai)
       ? [
           [
             'Installing the Hands-On hooks',
             () => {
               if (!agreed) return SKIPPED;
-              installClaudeCode(wizard);
-              say("Claude Code's own alerts are off: Hands-On alerts you when your choices allow it.");
+              for (const line of installHooks(choices.ai, wizard)) say(line);
               return undefined;
             },
           ] as [string, () => unknown],

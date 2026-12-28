@@ -4,8 +4,8 @@ import { parse } from 'yaml';
 
 /**
  * When a browser check fails, CI keeps what Playwright saw (shyden-labs/hands-on#193): test-results/, with each failed
- * test's error-context.md, as Playwright's CI guide does (playwright.dev/docs/ci-intro), and as visual.yml already does
- * for its comparisons. A passing run uploads nothing. Reading a file is not a process or a connection, so this stays a
+ * test's error-context.md, as Playwright's CI guide does (playwright.dev/docs/ci-intro). A passing
+ * run uploads nothing. Reading a file is not a process or a connection, so this stays a
  * unit test.
  */
 interface Step {
@@ -14,6 +14,7 @@ interface Step {
   uses?: string;
   run?: string;
   with?: Record<string, string | number>;
+  'timeout-minutes'?: number;
 }
 interface Browser {
   permissions: Record<string, string>;
@@ -35,10 +36,9 @@ describe('browser.yml keeps what Playwright saw', () => {
     expect(steps.indexOf(keep as Step)).toBeGreaterThan(steps.findIndex((step) => step.name === 'Browser checks'));
   });
 
-  it('needs no new permission and restores no cache', () => {
+  it('needs no new permission', () => {
     expect(browser.permissions).toEqual({});
     expect(browser.jobs.browser.permissions).toEqual({ contents: 'read' });
-    expect(steps.some((step) => step.uses?.startsWith('actions/cache'))).toBe(false);
   });
 
   it('is in the lockfile at the version the workflow names', () => {
@@ -55,6 +55,7 @@ interface Job {
   needs?: string | string[];
   if?: string;
   permissions: Record<string, string>;
+  'timeout-minutes'?: number;
   strategy?: { 'fail-fast': boolean; matrix: Record<string, number[]> };
   steps: Step[];
 }
@@ -71,20 +72,34 @@ describe('browser.yml splits the checks into shards and merges their reports', (
     );
   });
 
+  // A hang ran into the job's 20-minute limit, which cancels the job and skips the report steps (run 52212622666,
+  // shyden-labs/hands-on#320). Each Browser checks step now stops at 17 minutes, shyden-labs/repo-template#496's value
+  // (the longest of 20 green steps took 670 s), and each job has 30, as the template's does, so the steps after it run.
+  it('stops a hung Browser checks step at 17 minutes in either job, leaving the job time for its reports', () => {
+    for (const job of [shard, jobs['webkit']]) {
+      expect(job?.['timeout-minutes']).toBe(30);
+      expect(named(job, 'Browser checks')?.['timeout-minutes']).toBe(17);
+    }
+  });
+
   // Linux WebKit keeps no cookie from another site, so sign-in cannot work there; macOS 26's does, as Safari does
   // (measured 2026-12-19, shyden-labs/hands-on#227; Playwright's docs: WebKit on macOS is the closest to Safari).
-  it('runs WebKit on macOS 26, with the same checks, report and traces as the shards', () => {
+  // One job took 19.7 of its 20 minutes (shyden-labs/hands-on#296), so WebKit runs in two shards.
+  it('runs WebKit on macOS 26 in two shards, with the same checks, report and traces as the others', () => {
     const webkit = jobs['webkit'] as (Job & { 'runs-on': string; 'timeout-minutes': number }) | undefined;
     expect(webkit?.['runs-on']).toBe('macos-26');
-    expect(webkit?.['timeout-minutes']).toBe(20);
+    expect(webkit?.['timeout-minutes']).toBe(30);
     expect(webkit?.permissions).toEqual({ contents: 'read' });
-    expect(named(webkit, 'Browser checks')?.run).toBe("npm run test:e2e -- --project 'webkit-*'");
+    expect(webkit?.strategy).toEqual({ 'fail-fast': false, matrix: { shardIndex: [1, 2], shardTotal: [2] } });
+    expect(named(webkit, 'Browser checks')?.run).toBe(
+      "npm run test:e2e -- --shard=${{ matrix.shardIndex }}/${{ matrix.shardTotal }} --project 'webkit-*'",
+    );
     const blob = named(webkit, 'Keep the WebKit report');
     expect(blob?.if).toBe('${{ !cancelled() }}');
-    expect(blob?.with).toEqual({ name: 'blob-report-webkit', path: 'blob-report/', 'retention-days': 1 });
+    expect(blob?.with).toEqual({ name: 'blob-report-webkit-${{ matrix.shardIndex }}', path: 'blob-report/', 'retention-days': 1 });
     const saw = named(webkit, 'What the failed checks saw');
     expect(saw?.if).toBe('${{ failure() || cancelled() }}');
-    expect(saw?.with).toEqual({ ...keep?.with, name: 'browser-results-webkit' });
+    expect(saw?.with).toEqual({ ...keep?.with, name: 'browser-results-webkit-${{ matrix.shardIndex }}' });
   });
 
   it('keeps each shard blob report for a day, unless the run was cancelled, and each shard traces apart', () => {

@@ -245,9 +245,9 @@ const signIn = (player: Page) => player.locator('header').getByRole('button', { 
  * Signs in and waits for the Worker's answer: it is three page loads (GitHub, the Worker, the page again), which a busy
  * runner took 5.2 s over, more than the 5 s a check of the screen waits (run 50468333957).
  */
-async function goSignIn(player: Page): Promise<void> {
+async function goSignIn(player: Page, button = signIn(player)): Promise<void> {
   const answered = player.waitForResponse((answer) => new URL(answer.url()).pathname === '/token' && answer.request().method() === 'POST');
-  await signIn(player).click();
+  await button.click();
   await answered;
 }
 const signOut = (player: Page) => player.locator('header').getByRole('button', { name: 'Sign out' });
@@ -467,7 +467,7 @@ test('another account stays a visitor, and is offered to sign in as the owner', 
   await expect(wearButtons(player)).toHaveCount(0);
   const again = player.locator('header').getByRole('button', { name: 'Sign in as shyden-labs' });
   expect.soft(await contrast(again), 'the Sign in as button').toBeGreaterThanOrEqual(4.5);
-  await again.click();
+  await goSignIn(player, again);
   // GitHub's account chooser, suggesting the owner.
   await expect.poll(() => github.asked.length).toBe(2);
   expect(github.asked[1]?.get('login')).toBe('shyden-labs');

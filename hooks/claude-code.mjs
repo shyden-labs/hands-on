@@ -3,34 +3,10 @@
 //   node hooks/claude-code.mjs notify          when Claude Code would alert the player: alert only if their choices allow
 // Claude Code sends the event as JSON on stdin; what this prints goes back to it.
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { dirname } from 'node:path';
+import { readFileSync } from 'node:fs';
 import process from 'node:process';
-import { fileURLToPath } from 'node:url';
 import { alertFor, alertOutput, messageOf, sessionStart } from '../game/hooks.ts';
-
-const machine = {
-  root: dirname(dirname(fileURLToPath(import.meta.url))),
-  home: homedir(),
-  /** @param {string} path */
-  read: (path) => {
-    try {
-      return readFileSync(path, 'utf8');
-    } catch {
-      return '';
-    }
-  },
-  /** @param {string} path @param {string} text */
-  save: (path, text) => {
-    mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, text);
-  },
-  /** @param {string} path */
-  remove: (path) => {
-    rmSync(path, { force: true });
-  },
-};
+import { machine } from './machine.mjs';
 
 if (process.argv[2] === 'session-start') process.stdout.write(`${sessionStart(machine)}\n`);
 else if (process.argv[2] === 'notify') {

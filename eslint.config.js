@@ -4,11 +4,13 @@
  * which runs with no warnings allowed.
  */
 import js from '@eslint/js';
-import { defineConfig } from 'eslint/config';
+import { join } from 'node:path';
+import { defineConfig, includeIgnoreFile } from 'eslint/config';
 import tseslint from 'typescript-eslint';
 
 export default defineConfig(
-  { ignores: ['coverage/', 'node_modules/', '**/.cloudflare/'] },
+  // What git ignores is not this project's code, so there is one list (ESLint, "Ignore Files"; shyden-labs/hands-on#291).
+  includeIgnoreFile(join(import.meta.dirname, '.gitignore')),
   js.configs.recommended,
   tseslint.configs.strictTypeChecked,
   { languageOptions: { parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname } } },

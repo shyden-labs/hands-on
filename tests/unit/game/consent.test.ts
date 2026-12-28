@@ -40,18 +40,22 @@ const FILES = [`${HOME}/.claude/CLAUDE.md`, `${HOME}/.claude/settings.json`];
 describe('the files a change to the AI writes', () => {
   it.each([
     ['claude-code', [`${HOME}/.claude/CLAUDE.md`, `${HOME}/.claude/settings.json`]],
-    ['codex', [`${HOME}/.codex/AGENTS.md`]],
-    ['gemini-cli', [`${HOME}/.gemini/GEMINI.md`]],
+    ['codex', [`${HOME}/.codex/AGENTS.md`, `${HOME}/.codex/hooks.json`, `${HOME}/.codex/config.toml`]],
+    ['gemini-cli', [`${HOME}/.gemini/GEMINI.md`, `${HOME}/.gemini/settings.json`]],
     ['antigravity', [`${HOME}/.gemini/GEMINI.md`]],
-    ['copilot', [`${HOME}/.copilot/instructions/hands-on.instructions.md`]],
-    ['cursor', [`${HOME}/.cursor/rules/hands-on.mdc`]],
+    ['copilot', [`${HOME}/.copilot/instructions/hands-on.instructions.md`, `${HOME}/.copilot/hooks/hands-on.json`]],
+    ['cursor', [`${HOME}/.cursor/rules/hands-on.mdc`, `${HOME}/.cursor/hooks.json`]],
     ['other', []],
   ])('lists what %s changes', (ai, files) => {
     expect(aiFiles(ai, { home: HOME, env: {} })).toEqual(files);
   });
 
   it("follows Codex's own home", () => {
-    expect(aiFiles('codex', { home: HOME, env: { CODEX_HOME: '/opt/codex' } })).toEqual(['/opt/codex/AGENTS.md']);
+    expect(aiFiles('codex', { home: HOME, env: { CODEX_HOME: '/opt/codex' } })).toEqual([
+      '/opt/codex/AGENTS.md',
+      '/opt/codex/hooks.json',
+      '/opt/codex/config.toml',
+    ]);
   });
 });
 

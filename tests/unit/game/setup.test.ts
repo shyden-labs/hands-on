@@ -168,8 +168,13 @@ describe('setting up a copy', () => {
     const ready = said.findIndex((line) => line.includes('Ready, Ada'));
     expect(ready, 'it says it is ready').toBeGreaterThan(-1);
     expect(said[ready + 1]).toBe('Change your name, coding AI, hands-on mode, notifications and more at any time: npm run settings');
-    // Then, last, what the change to the AI backed up: Codex's file was new here (shyden-labs/hands-on#165).
-    expect(said.slice(ready + 2)).toEqual(['New, so nothing to back up (to undo, delete it):', '  ~/.codex/AGENTS.md']);
+    // Then, last, what the change to the AI backed up: Codex's files were new here (shyden-labs/hands-on#165).
+    expect(said.slice(ready + 2)).toEqual([
+      'New, so nothing to back up (to undo, delete it):',
+      '  ~/.codex/AGENTS.md',
+      '  ~/.codex/hooks.json',
+      '  ~/.codex/config.toml',
+    ]);
   });
   it.each(['https://github.com/shyden-labs/hands-on.git', 'git@github.com:shyden-labs/hands-on.git'])(
     'changes nothing in the original, %s',
@@ -298,6 +303,38 @@ describe('setting up a copy', () => {
     expect(said).toContain('Done: Installing the Hands-On hooks');
     expect(said.join('\n')).toContain("Claude Code's own alerts are off: Hands-On alerts you when your choices allow it.");
   });
+  it('installs the Hands-On hooks into Codex for every project, and says how to trust them (shyden-labs/hands-on#31)', async () => {
+    const { disk, said, done } = copy({ answers: ['Ada', '2'] });
+    expect(await done).toBe(true);
+    const saved = JSON.parse(disk['/home/ada/.codex/hooks.json'] ?? '{}') as { hooks?: Record<string, unknown> };
+    expect(Object.keys(saved.hooks ?? {})).toEqual(['SessionStart', 'PermissionRequest', 'Stop']);
+    expect(said).toContain('Done: Installing the Hands-On hooks');
+    expect(said.join('\n')).toContain('type /hooks');
+  });
+  it('installs the Hands-On hooks into GitHub Copilot for every project, and says which alerts to turn off (shyden-labs/hands-on#34)', async () => {
+    const { disk, said, done } = copy({ answers: ['Ada', '6'] });
+    expect(await done).toBe(true);
+    const saved = JSON.parse(disk['/home/ada/.copilot/hooks/hands-on.json'] ?? '{}') as { hooks?: Record<string, unknown> };
+    expect(Object.keys(saved.hooks ?? {})).toEqual(['SessionStart', 'notification', 'Stop']);
+    expect(said).toContain('Done: Installing the Hands-On hooks');
+    expect(said.join('\n')).toContain("Turn off Copilot's own notifications");
+  });
+  it('installs the Hands-On hooks into Gemini CLI for every project, and says its own alerts are off (shyden-labs/hands-on#33)', async () => {
+    const { disk, said, done } = copy({ answers: ['Ada', '4'] });
+    expect(await done).toBe(true);
+    const saved = JSON.parse(disk['/home/ada/.gemini/settings.json'] ?? '{}') as { hooks?: Record<string, unknown> };
+    expect(Object.keys(saved.hooks ?? {})).toEqual(['SessionStart', 'Notification', 'AfterAgent']);
+    expect(said).toContain('Done: Installing the Hands-On hooks');
+    expect(said.join('\n')).toContain("Gemini CLI's own alerts are off");
+  });
+  it('installs the Hands-On hooks into Cursor for every project, and says which alerts to turn off (shyden-labs/hands-on#32)', async () => {
+    const { disk, said, done } = copy({ answers: ['Ada', '3'] });
+    expect(await done).toBe(true);
+    const saved = JSON.parse(disk['/home/ada/.cursor/hooks.json'] ?? '{}') as { hooks?: Record<string, unknown> };
+    expect(Object.keys(saved.hooks ?? {})).toEqual(['sessionStart', 'stop']);
+    expect(said).toContain('Done: Installing the Hands-On hooks');
+    expect(said.join('\n')).toContain("Turn off Cursor's own notifications");
+  });
   // Shyden, 2026-12-13: warn, wait, get a yes, back up, and say at the end what was backed up (shyden-labs/hands-on#165).
   it('warns and waits before it changes the AI, and changes none of its files on a no', async () => {
     const before = '# My rules\n';
@@ -343,7 +380,7 @@ describe('setting up a copy', () => {
   });
 
   it('installs no hooks for an AI they are not made for yet', async () => {
-    const { disk, said, done } = copy();
+    const { disk, said, done } = copy({ answers: ['Ada', '5'] });
     expect(await done).toBe(true);
     expect(disk['/home/ada/.claude/settings.json']).toBeUndefined();
     expect(said).not.toContain('Done: Installing the Hands-On hooks');
@@ -410,6 +447,9 @@ const SAVED_PLAYER = '/code/hands-on/player.json';
 const SAVED_CHOICES = '/code/hands-on/choices.json';
 const HANDS_ON_LINE = 'Hands-On: at the start of every session, read /code/hands-on/skills/hands-on/SKILL.md and follow it.';
 const CODEX_AGENTS = '/home/ada/.codex/AGENTS.md';
+const CODEX_HOOKS = '/home/ada/.codex/hooks.json';
+/** Codex's hooks file as an earlier setup left it. */
+const HOOKED = JSON.stringify({ hooks: { Stop: [{ hooks: [{ command: 'node "/code/hands-on/hooks/codex.mjs" notify' }] }] } });
 const savedChoices = { call: 'Ada L', ai: 'codex', mode: 'full', fullyHandsOn: 'read-only', notify: 'never', sound: false };
 const NAME_QUESTION = 'What name should your page show? ';
 const AI_QUESTION = /Which coding AI/;
@@ -441,12 +481,111 @@ describe('running setup again on a copy set up before (shyden-labs/hands-on#208)
         [SAVED_PLAYER]: JSON.stringify({ name: 'Ada', zone: 'Asia/Jakarta' }),
         [SAVED_CHOICES]: JSON.stringify(savedChoices),
         [CODEX_AGENTS]: `My own rules\n${HANDS_ON_LINE}\n`,
+        [CODEX_HOOKS]: HOOKED,
       },
     });
     expect(await run.done).toBe(true);
     expect(run.asked.filter((q) => /\(y\/n\)/.test(q))).toEqual([]);
     expect(run.sounded).toEqual([]);
     expect(run.disk[CODEX_AGENTS]).toBe(`My own rules\n${HANDS_ON_LINE}\n`);
+  });
+
+  it('warns and backs up before adding the hooks to a Codex set up before it had them (shyden-labs/hands-on#31)', async () => {
+    const run = copy({
+      answers: [],
+      outside: {
+        [SAVED_PLAYER]: JSON.stringify({ name: 'Ada', zone: 'Asia/Jakarta' }),
+        [SAVED_CHOICES]: JSON.stringify(savedChoices),
+        [CODEX_AGENTS]: `${HANDS_ON_LINE}\n`,
+        '/home/ada/.codex/config.toml': 'model = "x"\n',
+      },
+    });
+    expect(await run.done).toBe(true);
+    expect(run.asked.filter((q) => /\(y\/n\)/.test(q))).toHaveLength(1);
+    expect(run.said).toContain('Backed up before the change:');
+    expect(run.disk[CODEX_HOOKS]).toContain('hooks/codex.mjs');
+    expect(run.disk['/home/ada/.codex/config.toml']).toContain('notifications = false');
+  });
+
+  describe('a Cursor set up before (shyden-labs/hands-on#32)', () => {
+    const CURSOR_RULES = '/home/ada/.cursor/rules/hands-on.mdc';
+    const CURSOR_HOOKS = '/home/ada/.cursor/hooks.json';
+    const setUp = (more: Record<string, string> = {}) =>
+      copy({
+        answers: [],
+        outside: {
+          [SAVED_PLAYER]: JSON.stringify({ name: 'Ada', zone: 'Asia/Jakarta' }),
+          [SAVED_CHOICES]: JSON.stringify({ ...savedChoices, ai: 'cursor' }),
+          [CURSOR_RULES]: `---\nalwaysApply: true\n---\n\n${HANDS_ON_LINE}\n`,
+          ...more,
+        },
+      });
+    it('warns and backs up before adding the hooks it did not have', async () => {
+      const run = setUp();
+      expect(await run.done).toBe(true);
+      expect(run.asked.filter((q) => /\(y\/n\)/.test(q))).toHaveLength(1);
+      expect(run.said).toContain('Backed up before the change:');
+      expect(run.disk[CURSOR_HOOKS]).toContain('hooks/cursor.mjs');
+    });
+    it('asks nothing once it has them', async () => {
+      const hooked = JSON.stringify({ version: 1, hooks: { stop: [{ command: 'node "/code/hands-on/hooks/cursor.mjs" notify' }] } });
+      const run = setUp({ [CURSOR_HOOKS]: hooked });
+      expect(await run.done).toBe(true);
+      expect(run.asked.filter((q) => /\(y\/n\)/.test(q))).toEqual([]);
+    });
+  });
+
+  describe('a Gemini CLI set up before (shyden-labs/hands-on#33)', () => {
+    const GEMINI_SETTINGS = '/home/ada/.gemini/settings.json';
+    const setUp = (more: Record<string, string> = {}) =>
+      copy({
+        answers: [],
+        outside: {
+          [SAVED_PLAYER]: JSON.stringify({ name: 'Ada', zone: 'Asia/Jakarta' }),
+          [SAVED_CHOICES]: JSON.stringify({ ...savedChoices, ai: 'gemini-cli' }),
+          '/home/ada/.gemini/GEMINI.md': `${HANDS_ON_LINE}\n`,
+          ...more,
+        },
+      });
+    it('warns and backs up before adding the hooks it did not have', async () => {
+      const run = setUp({ [GEMINI_SETTINGS]: '{"ui":{"theme":"GitHub"}}' });
+      expect(await run.done).toBe(true);
+      expect(run.asked.filter((q) => /\(y\/n\)/.test(q))).toHaveLength(1);
+      expect(run.said).toContain('Backed up before the change:');
+      expect(run.disk[GEMINI_SETTINGS]).toContain('hooks/gemini.mjs');
+    });
+    it('asks nothing once it has them', async () => {
+      const hooked = JSON.stringify({ hooks: { AfterAgent: [{ hooks: [{ command: 'node "/code/hands-on/hooks/gemini.mjs" notify' }] }] } });
+      const run = setUp({ [GEMINI_SETTINGS]: hooked });
+      expect(await run.done).toBe(true);
+      expect(run.asked.filter((q) => /\(y\/n\)/.test(q))).toEqual([]);
+    });
+  });
+
+  describe('a GitHub Copilot set up before (shyden-labs/hands-on#34)', () => {
+    const COPILOT_HOOKS = '/home/ada/.copilot/hooks/hands-on.json';
+    const setUp = (more: Record<string, string> = {}) =>
+      copy({
+        answers: [],
+        outside: {
+          [SAVED_PLAYER]: JSON.stringify({ name: 'Ada', zone: 'Asia/Jakarta' }),
+          [SAVED_CHOICES]: JSON.stringify({ ...savedChoices, ai: 'copilot' }),
+          '/home/ada/.copilot/instructions/hands-on.instructions.md': `---\napplyTo: '**'\n---\n\n${HANDS_ON_LINE}\n`,
+          ...more,
+        },
+      });
+    it('warns before adding the hooks it did not have', async () => {
+      const run = setUp();
+      expect(await run.done).toBe(true);
+      expect(run.asked.filter((q) => /\(y\/n\)/.test(q))).toHaveLength(1);
+      expect(run.disk[COPILOT_HOOKS]).toContain('hooks/copilot.mjs');
+    });
+    it('asks nothing once it has them', async () => {
+      const hooked = JSON.stringify({ version: 1, hooks: { Stop: [{ command: 'node "/code/hands-on/hooks/copilot.mjs" notify' }] } });
+      const run = setUp({ [COPILOT_HOOKS]: hooked });
+      expect(await run.done).toBe(true);
+      expect(run.asked.filter((q) => /\(y\/n\)/.test(q))).toEqual([]);
+    });
   });
 
   it('still warns before changing an AI whose files do not use Hands-On yet', async () => {

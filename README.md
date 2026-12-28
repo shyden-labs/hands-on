@@ -70,6 +70,18 @@ Or, by hand:
    makes Claude ask how hands-on to be at the start of every session, the other alerts you only when your choices allow
    it. Claude Code's own alerts are turned off, because a hook cannot stop them. The hooks are untested: no real Claude
    Code session has proven them yet.
+6. For OpenAI Codex, it installs the same hooks in `~/.codex/hooks.json`, keeping any already there, and turns off
+   Codex's own alerts in `~/.codex/config.toml`. Codex runs a new hook only once you trust it: start `codex`, type
+   `/hooks`, and trust the Hands-On ones. These hooks are untested: no real Codex session has proven them yet.
+7. For Cursor, now Grok Build, it installs the same hooks in `~/.cursor/hooks.json`, keeping any already there. Cursor
+   has no setting a file can change for its own alerts: turn them off in Cursor's settings, so only Hands-On alerts you.
+   These hooks are untested: no real Cursor session has proven them yet.
+8. For Gemini CLI, it installs the same hooks in `~/.gemini/settings.json`, keeping your settings and any hooks already
+   there, and turns off Gemini CLI's own alerts. A settings file with comments is left as it was, and the setup says so.
+   These hooks are untested: no real Gemini CLI session has proven them yet.
+9. For GitHub Copilot, it writes the same hooks in a file of their own, `~/.copilot/hooks/hands-on.json`, so your other
+   hook files are left alone. Copilot has no setting a file can change for its own alerts: turn them off in its settings.
+   These hooks are untested: no real Copilot session has proven them yet.
 
 The copy starts from nothing: no results, medals or pictures come with it.
 

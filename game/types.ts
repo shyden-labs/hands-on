@@ -113,6 +113,8 @@ export interface Tally {
   cleared: number;
   /** The one-off mastery medals won, by id. */
   mastered: Set<string>;
+  /** The one-off medals for projects side by side won, by id (shyden-labs/hands-on#55). */
+  together: Set<string>;
   /** The most perfect weeks, Monday to Sunday, one after another. */
   weekRun: number;
   /** The most perfect months one after another. */

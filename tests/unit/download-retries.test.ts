@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { parse } from 'yaml';
 
 /**
@@ -58,7 +58,8 @@ const files = [
   ...readdirSync(WORKFLOWS)
     .filter((f) => /\.ya?ml$/.test(f))
     .map((f) => `${WORKFLOWS}/${f}`),
-  ...readdirSync(ACTIONS).map((d) => `${ACTIONS}/${d}/action.yml`),
+  // None of its own since the heartbeat is called from repo-template (shyden-labs/hands-on#256); any new one is read.
+  ...(existsSync(ACTIONS) ? readdirSync(ACTIONS) : []).map((d) => `${ACTIONS}/${d}/action.yml`),
 ];
 
 const RETRIED = `for attempt in 1 2 3; do

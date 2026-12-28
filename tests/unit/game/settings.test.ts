@@ -165,6 +165,13 @@ describe('npm run settings', () => {
     expect(said).toContain("Claude Code's own alerts are off: Hands-On alerts you when your choices allow it.");
   });
 
+  it('changing the coding AI to Codex installs its hooks too (shyden-labs/hands-on#31)', async () => {
+    const { done, disk, said } = copy(['4', '2', '', 'y'], PLAYER, { ...CHOSEN, ai: 'claude-code' });
+    expect(await done).toBe(true);
+    expect(disk['/home/ada/.codex/hooks.json']).toContain('hooks/codex.mjs');
+    expect(said.join('\n')).toContain('type /hooks');
+  });
+
   // Shyden, 2026-12-13: warn, wait, get a yes, back up, and say what was backed up (shyden-labs/hands-on#165).
   it('changing the coding AI warns and waits first, and on a no changes neither the AI nor the choice', async () => {
     const { done, disk, said, asked, paused, json } = copy(['4', '1', '', 'n']);
@@ -211,12 +218,13 @@ describe('npm run settings', () => {
     expect(said).toContain('  5. Hands-on mode: not set');
   });
 
-  it('changing to an AI other than Claude Code tells it, and installs no hooks', async () => {
-    const { done, disk, said, json } = copy(['4', '4', '', 'y'], PLAYER, { ...CHOSEN, ai: 'claude-code' });
+  it('changing to an AI that has no hooks yet tells it, and installs none', async () => {
+    const { done, disk, said, json } = copy(['4', '5', '', 'y'], PLAYER, { ...CHOSEN, ai: 'claude-code' });
     expect(await done).toBe(true);
-    expect(json('choices.json')['ai']).toBe('gemini-cli');
+    expect(json('choices.json')['ai']).toBe('antigravity');
     expect(disk['/home/ada/.gemini/GEMINI.md']).toContain(`read ${ROOT}/skills/hands-on/SKILL.md`);
     expect(disk['/home/ada/.claude/settings.json']).toBeUndefined();
+    expect(disk['/home/ada/.gemini/settings.json']).toBeUndefined();
     expect(said.join('\n')).not.toContain("Claude Code's own alerts");
   });
 });

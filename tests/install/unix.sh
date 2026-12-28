@@ -271,6 +271,30 @@ grep -q 'Stopped before making your copy' "$tmp/signed.txt" || fail "it did not 
 helper="$(as_friend "$terminal 'git config --global --get-all credential.https://github.com.helper'")" || helper=''
 case "$helper" in *'gh auth git-credential'*) ;; *) fail "git does not use gh's sign-in for GitHub: $helper" ;; esac
 
+phase 'a GitHub that never answers signs no one out'
+# gh fails the same way for a sign-in GitHub refuses and for no answer in its 30 s, and the install read both as signed
+# out (shyden-labs/hands-on#294). The real gh asks GitHub through a server that takes the connection and never answers.
+"$home/.hands-on/node/bin/node" -e 'require("net").createServer(() => {}).listen(8999, "127.0.0.1", () => console.log("up"))' >"$tmp/silent.txt" &
+silent=$!
+waited=0
+until [ -s "$tmp/silent.txt" ]; do
+  [ "$waited" -lt 30 ] || fail 'the server that never answers did not start within 30 s'
+  sleep 1
+  waited=$((waited + 1))
+done
+slow="GH_TOKEN='$GH_TOKEN' HTTPS_PROXY='http://127.0.0.1:8999'"
+as_friend "$slow '$home/.hands-on/gh/bin/gh' auth status" >"$tmp/gh-slow.txt" 2>&1 && code=0 || code=$?
+echo "gh auth status with no answer, exit $code: $(cat "$tmp/gh-slow.txt")"
+as_friend "$slow HANDS_ON_STOP_AT=copy sh '$tmp/install.sh'" >"$tmp/slow.txt" 2>&1 && code=0 || code=$?
+kill "$silent"
+[ "$code" = 0 ] || fail "no answer from GitHub stopped a signed-in install: $(cat "$tmp/slow.txt")"
+grep -q 'GitHub did not answer in time' "$tmp/slow.txt" || fail "it did not say GitHub was slow: $(cat "$tmp/slow.txt")"
+if grep -q 'one-time code' "$tmp/slow.txt"; then fail "it asked a signed-in player to sign in: $(cat "$tmp/slow.txt")"; fi
+# A sign-in GitHub refuses is still asked for again.
+as_friend "GH_TOKEN=ghp_notARealKey '$home/.hands-on/gh/bin/gh' auth status" 2>&1 || :
+as_friend "GH_TOKEN=ghp_notARealKey HANDS_ON_STOP_AT=copy sh '$tmp/install.sh'" >"$tmp/refused.txt" 2>&1 || :
+grep -q 'one-time code' "$tmp/refused.txt" || fail "a refused sign-in was not asked for again: $(cat "$tmp/refused.txt")"
+
 phase 'signing in from the link'
 # Signing in from the link (shyden-labs/hands-on#123): gh waited for Enter before it looked for the approval, so one
 # made by clicking the link was never seen, and the install sat still. No one can type a code here, so a stand-in gh

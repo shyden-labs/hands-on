@@ -26,7 +26,8 @@ There are three environments:
    is up to date with `main`; the squash commit takes the pull request's title. A session merges a ticket's
    pull request without asking. Every merge to `main` is green.
 4. **Dependabot's patch and minor updates merge themselves** when every check passes
-   (`.github/workflows/dependabot-automerge.yml`); majors wait for a session to read them.
+   (repo-template's `dependabot-automerge.yml`, called from `pull-request.yml`); majors wait for a session to read
+   them. A template release skips Dependabot's 7-day wait and moves every call in one pull request.
 
 ## Releases
 
@@ -84,8 +85,8 @@ Hands-On has no TEST site: its PROD is the public page, and its copies take the 
 
 ## What repo-template provides
 
-repo-template hosts nothing, so it holds the parts every project copies and proves them with its
-self-test (`.github/workflows/self-test.yml`): the pull-request checks (`checks.yml`, `sonarcloud.yml`,
-`workflow-lint.yml`), the release build (`build-release.yml`), Dependabot automation, and the token-expiry
-check with its heartbeat (`token-expiry.yml`, `.github/actions/heartbeat`). The deploys, front doors and
-the entry workflow that publishes a release are first built and proven in the shyden.co.uk pilot.
+repo-template hosts nothing, so it holds the parts every project calls at one of its releases and proves them with its
+self-test: here the pull-request checks (`checks.yml`, `sonarcloud.yml`, `workflow-lint.yml`) and the daily token-expiry
+check with its heartbeat (`token-expiry.yml`). Dependabot moves the release they are called at. Hands-On publishes with
+GitHub Pages, so its release workflows (`release-assets.yml`, `pages.yml`) are its own
+(shyden-labs/hands-on#256).

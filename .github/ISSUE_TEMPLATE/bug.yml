@@ -16,6 +16,7 @@ body:
     attributes:
       label: Where did it go wrong?
       options:
+        - Not sure
         - Installing (the install command)
         - Setting up (the questions after the install)
         - The progress page
@@ -59,6 +60,7 @@ body:
     attributes:
       label: How often does it happen?
       options:
+        - Not sure
         - Every time
         - Sometimes
         - Once
@@ -69,6 +71,7 @@ body:
     attributes:
       label: Your computer
       options:
+        - Not sure
         - Windows
         - Mac
         - Linux
@@ -89,6 +92,7 @@ body:
     attributes:
       label: Your coding AI
       options:
+        - Not sure
         - Claude Code
         - OpenAI Codex
         - Cursor (now Grok Build)
