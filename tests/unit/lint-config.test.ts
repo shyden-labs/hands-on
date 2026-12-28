@@ -3,6 +3,7 @@ import { includeIgnoreFile } from 'eslint/config';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parse } from 'yaml';
 
 /**
  * The lint and format config comes from the shared package (shyden-labs/repo-template#391,
@@ -16,6 +17,8 @@ const shyden = vi.fn<(options: { tsconfigRootDir: string }) => typeof SHARED>(()
 vi.mock('@shyden-labs/eslint-config', () => ({ default: shyden }));
 
 const { default: config } = await import('../../eslint.config.js');
+// Read at import: the unit config clears every mock's calls before each test.
+const sharedCalls = [...shyden.mock.calls];
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as {
   prettier?: string;
@@ -24,7 +27,7 @@ const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as {
 
 describe('eslint.config.js', () => {
   it('roots the shared config at the repository', () => {
-    expect(shyden.mock.calls).toEqual([[{ tsconfigRootDir: ROOT }]]);
+    expect(sharedCalls).toEqual([[{ tsconfigRootDir: ROOT }]]);
   });
 
   it("ignores what .gitignore does, the session's own folders included, then takes the shared entries unchanged (shyden-labs/hands-on#291)", () => {
@@ -51,5 +54,16 @@ describe('package.json', () => {
       pkg.devDependencies['@eslint/js'],
       pkg.devDependencies['typescript-eslint'],
     ]).toEqual(['0.6.0', undefined, undefined]);
+  });
+});
+
+describe("Dependabot's npm entry", () => {
+  it('lets our own packages through the cooldown, as the template does (shyden-labs/repo-template#426)', () => {
+    const npm = (
+      parse(readFileSync(join(ROOT, '.github/dependabot.yml'), 'utf8')) as {
+        updates: { 'package-ecosystem': string; cooldown?: { 'default-days'?: number; exclude?: string[] } }[];
+      }
+    ).updates.find((u) => u['package-ecosystem'] === 'npm');
+    expect(npm?.cooldown).toEqual({ 'default-days': 7, exclude: ['@shyden-labs/*'] });
   });
 });
