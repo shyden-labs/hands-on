@@ -1,5 +1,4 @@
-import { generateKeyPairSync } from 'node:crypto';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 import { cookieName, open, seal, type Keys } from '../../workers/sign-in/cookie.ts';
 import { forgetPages, handle, type Env } from '../../workers/sign-in/sign-in.ts';
 import { durableObjects } from '../durable-objects.ts';
@@ -15,7 +14,8 @@ const REPO = 'shyden-labs/hands-on';
 const PAGE = 'https://progress.shyden.co.uk';
 const SWAP = 'https://github.com/login/oauth/access_token';
 const COOKIE_KEY = Buffer.alloc(32, 5).toString('base64');
-const APP_KEY = generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ type: 'pkcs8', format: 'pem' });
+// Made once for the whole run (tests/setup/test-keys.ts, shyden-labs/hands-on#331).
+const [APP_KEY] = inject('testKeys');
 
 /** GitHub, stood in: each refresh token works once, as the real one's do. */
 function gitHub(over: { swap?: () => Promise<Response | undefined> | Response | undefined } = {}) {
