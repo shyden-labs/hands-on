@@ -83,7 +83,9 @@ jobs:
         run: docker run --rm --env GH_TOKEN --volume "$PWD:/src:ro" "$IMAGE" sh /src/tests/install/unix.sh "$VIA"
 
   macos:
-    runs-on: macos-latest
+    # GitHub's arm64 Macs ran short in December 2026 and jobs got no runner, so it uses the free Intel pool on macOS
+    # 26, Shyden's choice (shyden-labs/hands-on#330).
+    runs-on: macos-26-intel
     timeout-minutes: 20
     permissions:
       contents: read

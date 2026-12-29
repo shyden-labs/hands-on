@@ -111,11 +111,12 @@ jobs:
 
   # WebKit runs on macOS: its Linux build keeps no cookie from another site, so the sign-in cannot work there, while
   # macOS 26's keeps the Worker's Partitioned one, as Safari does (measured 2026-12-19, shyden-labs/hands-on#227).
-  # Playwright's docs call WebKit on macOS the closest to Safari.
+  # Playwright's docs call WebKit on macOS the closest to Safari. GitHub's arm64 Macs ran short in December 2026 and
+  # jobs got no runner, so it uses the free Intel pool, Shyden's choice (shyden-labs/hands-on#330).
   webkit:
     permissions:
       contents: read
-    runs-on: macos-26
+    runs-on: macos-26-intel
     # 30 minutes, as shyden-labs/repo-template's browsers.yml has, so the steps after a hung Browser checks step
     # still run (shyden-labs/hands-on#320).
     timeout-minutes: 30
