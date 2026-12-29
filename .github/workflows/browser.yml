@@ -120,12 +120,14 @@ jobs:
     # 30 minutes, as shyden-labs/repo-template's browsers.yml has, so the steps after a hung Browser checks step
     # still run (shyden-labs/hands-on#320).
     timeout-minutes: 30
-    # One job took 19.7 of its 20 minutes, so two shards run side by side (shyden-labs/hands-on#296).
+    # The Intel Macs ran each check 3 to 5 times slower than the arm ones, and their 4 cores gave Playwright 2 workers,
+    # so 38 checks ran past 30 s (run 52593317637). One worker, as Playwright's CI guide recommends
+    # (playwright.dev/docs/ci#workers), in four shards side by side so each fits its run limit (shyden-labs/hands-on#330).
     strategy:
       fail-fast: false
       matrix:
-        shardIndex: [1, 2]
-        shardTotal: [2]
+        shardIndex: [1, 2, 3, 4]
+        shardTotal: [4]
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -176,7 +178,7 @@ jobs:
         # Backstop for a hang: Playwright stops itself at 15 minutes first and writes its reports; the longest of
         # 20 green steps took 670 s, and 17 is shyden-labs/repo-template#496's value (shyden-labs/hands-on#320).
         timeout-minutes: 17
-        run: npm run test:e2e -- --shard=${{ matrix.shardIndex }}/${{ matrix.shardTotal }} --project 'webkit-*'
+        run: npm run test:e2e -- --shard=${{ matrix.shardIndex }}/${{ matrix.shardTotal }} --project 'webkit-*' --workers=1
       - name: Keep the WebKit report
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7.0.2
