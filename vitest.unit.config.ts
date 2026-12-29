@@ -12,6 +12,9 @@ export default {
     include: ['tests/unit/**/*.test.ts'],
     setupFiles: UNIT_SETUP,
     testTimeout: 1_000,
+    // At most half the CPUs: other projects build on the same laptop (shyden-labs/hands-on#331; Jest's CLI docs advise 50% where
+    // resources are limited).
+    maxWorkers: '50%',
     hookTimeout: 1_000,
     coverage: {
       provider: 'v8',
