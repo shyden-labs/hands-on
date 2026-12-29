@@ -84,10 +84,12 @@ describe('browser.yml splits the checks into shards and merges their reports', (
 
   // Linux WebKit keeps no cookie from another site, so sign-in cannot work there; macOS 26's does, as Safari does
   // (measured 2026-12-19, shyden-labs/hands-on#227; Playwright's docs: WebKit on macOS is the closest to Safari).
+  // GitHub's arm64 Macs ran short in December 2026 and jobs got no runner, so it uses the free Intel pool, Shyden's
+  // choice (shyden-labs/hands-on#330).
   // One job took 19.7 of its 20 minutes (shyden-labs/hands-on#296), so WebKit runs in two shards.
-  it('runs WebKit on macOS 26 in two shards, with the same checks, report and traces as the others', () => {
+  it('runs WebKit on macOS 26 (Intel) in two shards, with the same checks, report and traces as the others', () => {
     const webkit = jobs['webkit'] as (Job & { 'runs-on': string; 'timeout-minutes': number }) | undefined;
-    expect(webkit?.['runs-on']).toBe('macos-26');
+    expect(webkit?.['runs-on']).toBe('macos-26-intel');
     expect(webkit?.['timeout-minutes']).toBe(30);
     expect(webkit?.permissions).toEqual({ contents: 'read' });
     expect(webkit?.strategy).toEqual({ 'fail-fast': false, matrix: { shardIndex: [1, 2], shardTotal: [2] } });

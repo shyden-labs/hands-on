@@ -11,8 +11,14 @@ interface Step {
   env?: Record<string, string>;
 }
 const workflow = parse(readFileSync('.github/workflows/install.yml', 'utf8')) as {
-  jobs: Record<string, { permissions?: Record<string, string>; steps: Step[] }>;
+  jobs: Record<string, { 'runs-on'?: string; permissions?: Record<string, string>; steps: Step[] }>;
 };
+
+// GitHub's arm64 Macs ran short in December 2026 and the macOS install got no runner, so it uses the free Intel pool on
+// macOS 26, Shyden's choice (shyden-labs/hands-on#330).
+it('runs the macOS install on the macOS 26 Intel pool', () => {
+  expect(workflow.jobs['macos']?.['runs-on']).toBe('macos-26-intel');
+});
 
 it("gives the Windows install the job's own read-only token", () => {
   const job = workflow.jobs['windows'];
