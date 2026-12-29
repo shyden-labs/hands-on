@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { LANGUAGES } from '../../../game/list.ts';
 import { SIGN_IN } from '../../../game/sign-in.ts';
 import { record } from '../../../game/recorder.ts';
@@ -318,5 +318,20 @@ describe("a result's hands-on mode (shyden-labs/hands-on#41)", () => {
   it('is refused when it is no mode', () => {
     const p = player([]);
     expect(() => p.run(JSON.stringify({ ...(JSON.parse(answer()) as object), mode: 'half' }))).toThrow('mode is auto, partial or full');
+  });
+});
+
+describe('recording a result (shyden-labs/hands-on#331)', () => {
+  // MDN, Number.prototype.toLocaleString: for many numbers, one Intl.NumberFormat and its format() are faster than
+  // toLocaleString, which sets its formatting up again on every call (about 150 calls a recording, measured).
+  it('formats no number with toLocaleString, so a recording stays fast on a busy laptop', () => {
+    const p = player([]);
+    const each = vi.spyOn(Number.prototype, 'toLocaleString');
+    try {
+      p.run(answer());
+      expect(each).not.toHaveBeenCalled();
+    } finally {
+      each.mockRestore();
+    }
   });
 });
