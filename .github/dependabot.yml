@@ -22,6 +22,7 @@ updates:
     open-pull-requests-limit: 10
     commit-message:
       prefix: 'chore'
+      include: 'scope'
     ignore:
       # No typescript-eslint release accepts TypeScript 6.1 or later yet, and trying it fails the whole run. Remove this
       # when one does (shyden-labs/repo-template#127).
@@ -63,6 +64,7 @@ updates:
     open-pull-requests-limit: 10
     commit-message:
       prefix: 'chore'
+      include: 'scope'
     groups:
       # CONFIGURED, not described. Dependabot treats actions/cache,
       # actions/cache/restore and actions/cache/save as three dependencies, so
@@ -107,3 +109,4 @@ updates:
     open-pull-requests-limit: 10
     commit-message:
       prefix: 'chore'
+      include: 'scope'
