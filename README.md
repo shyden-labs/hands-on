@@ -53,6 +53,7 @@ how to turn them off and on, and how to change the settings.
 
 It installs Node and GitHub's gh tool in `.hands-on` in your home folder (and git if there is none), signs you in to
 GitHub, makes your own public copy in `hands-on`, and runs the steps below for you.
+To make a second copy beside the first, set `HANDS_ON_REPO` to another name before running it (for example `HANDS_ON_REPO=hands-on-2`).
 
 Or, by hand:
 
