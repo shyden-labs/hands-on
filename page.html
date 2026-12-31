@@ -2241,6 +2241,10 @@
                 <button type="button" class="ghButton" id="signAs"></button>
               </p>
               <output id="signSaid" class="said" aria-live="polite"></output>
+              <section id="signCheck" aria-labelledby="signCheckTitle" hidden>
+                <h3 id="signCheckTitle">Sign-in check</h3>
+                <ul id="signCheckLines"></ul>
+              </section>
             </div>
           </div>
           <div class="edit" id="edit" hidden>
@@ -3644,7 +3648,24 @@
           });
           // Every load asks the Worker whether the cookie's sign-in is still the owner's; until it says yes, no controls
           // show (shyden-labs/hands-on#185: a reload never trusts what the tab remembers).
-          const was = shareStore().getItem(marker) !== null;
+          const kept = shareStore().getItem(marker);
+          const was = kept !== null;
+          // Asked for at #sign-in-check, before /me, which clears a cookie it cannot use (shyden-labs/hands-on#338).
+          if (location.hash === '#sign-in-check') {
+            const lines = await signInCheck({
+              ...leaving,
+              marker: kept,
+              access: document.hasStorageAccess && (() => document.hasStorageAccess()),
+            });
+            $('signCheckLines').replaceChildren(
+              ...lines.map((line) => {
+                const item = document.createElement('li');
+                item.textContent = line;
+                return item;
+              }),
+            );
+            $('signCheck').hidden = false;
+          }
           // The head has asked already, unless there was nothing to ask then (a sign-in only now finished).
           const me = was ? await signedInAs({ ...leaving, ask: askedEarly ? () => askedEarly : worker }) : 'signed_out';
           if (was && me === 'signed_out') {
