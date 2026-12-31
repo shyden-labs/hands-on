@@ -65,45 +65,27 @@ const merge = jobs['merge'];
 const named = (job: Job | undefined, name: string) => job?.steps.find((step) => step.name === name);
 
 describe('browser.yml splits the checks into shards and merges their reports', () => {
-  it('runs four shards side by side, none stopping the others', () => {
-    expect(shard?.strategy).toEqual({ 'fail-fast': false, matrix: { shardIndex: [1, 2, 3, 4], shardTotal: [4] } });
+  // WebKit runs on Linux with the other browsers, as Playwright's CI guide does (playwright.dev/docs/ci) and
+  // shyden-labs/repo-template#530 chose for every repository (Shyden, 2026-12-30): the Intel Macs timed WebKit out
+  // and the arm Macs got no runner (shyden-labs/hands-on#330). Its 96 checks join the 384, so five shards keep
+  // each one near the 96 a shard ran before.
+  it('runs five shards side by side, none stopping the others, WebKit among the browsers', () => {
+    expect(shard?.strategy).toEqual({ 'fail-fast': false, matrix: { shardIndex: [1, 2, 3, 4, 5], shardTotal: [5] } });
     expect(named(shard, 'Browser checks')?.run).toBe(
-      "npm run test:e2e -- --shard=${{ matrix.shardIndex }}/${{ matrix.shardTotal }} --project 'chromium-*' --project 'chrome-*' --project 'firefox-*' --project 'msedge-*'",
+      "npm run test:e2e -- --shard=${{ matrix.shardIndex }}/${{ matrix.shardTotal }} --project 'chromium-*' --project 'chrome-*' --project 'firefox-*' --project 'webkit-*' --project 'msedge-*'",
     );
+  });
+
+  it('has no macOS WebKit job', () => {
+    expect(Object.keys(jobs)).toEqual(['browser', 'merge']);
   });
 
   // A hang ran into the job's 20-minute limit, which cancels the job and skips the report steps (run 52212622666,
   // shyden-labs/hands-on#320). Each Browser checks step now stops at 17 minutes, shyden-labs/repo-template#496's value
   // (the longest of 20 green steps took 670 s), and each job has 30, as the template's does, so the steps after it run.
-  it('stops a hung Browser checks step at 17 minutes in either job, leaving the job time for its reports', () => {
-    for (const job of [shard, jobs['webkit']]) {
-      expect(job?.['timeout-minutes']).toBe(30);
-      expect(named(job, 'Browser checks')?.['timeout-minutes']).toBe(17);
-    }
-  });
-
-  // Linux WebKit keeps no cookie from another site, so sign-in cannot work there; macOS 26's does, as Safari does
-  // (measured 2026-12-19, shyden-labs/hands-on#227; Playwright's docs: WebKit on macOS is the closest to Safari).
-  // GitHub's arm64 Macs ran short in December 2026 and jobs got no runner, so it uses the free Intel pool, Shyden's
-  // choice (shyden-labs/hands-on#330).
-  // The Intel Macs ran each check 3 to 5 times slower than the arm ones, and their 4 cores gave Playwright 2 workers,
-  // so 38 checks ran past 30 s (run 52593317637). WebKit runs one worker, as Playwright's CI guide recommends
-  // (playwright.dev/docs/ci#workers), and four shards side by side so each fits its run limit (shyden-labs/hands-on#330).
-  it('runs WebKit on macOS 26 (Intel) in four shards of one worker, with the same checks, report and traces as the others', () => {
-    const webkit = jobs['webkit'] as (Job & { 'runs-on': string; 'timeout-minutes': number }) | undefined;
-    expect(webkit?.['runs-on']).toBe('macos-26-intel');
-    expect(webkit?.['timeout-minutes']).toBe(30);
-    expect(webkit?.permissions).toEqual({ contents: 'read' });
-    expect(webkit?.strategy).toEqual({ 'fail-fast': false, matrix: { shardIndex: [1, 2, 3, 4], shardTotal: [4] } });
-    expect(named(webkit, 'Browser checks')?.run).toBe(
-      "npm run test:e2e -- --shard=${{ matrix.shardIndex }}/${{ matrix.shardTotal }} --project 'webkit-*' --workers=1",
-    );
-    const blob = named(webkit, 'Keep the WebKit report');
-    expect(blob?.if).toBe('${{ !cancelled() }}');
-    expect(blob?.with).toEqual({ name: 'blob-report-webkit-${{ matrix.shardIndex }}', path: 'blob-report/', 'retention-days': 1 });
-    const saw = named(webkit, 'What the failed checks saw');
-    expect(saw?.if).toBe('${{ failure() || cancelled() }}');
-    expect(saw?.with).toEqual({ ...keep?.with, name: 'browser-results-webkit-${{ matrix.shardIndex }}' });
+  it('stops a hung Browser checks step at 17 minutes in the browser job, leaving the job time for its reports', () => {
+    expect(shard?.['timeout-minutes']).toBe(30);
+    expect(named(shard, 'Browser checks')?.['timeout-minutes']).toBe(17);
   });
 
   it('keeps each shard blob report for a day, unless the run was cancelled, and each shard traces apart', () => {
@@ -115,7 +97,7 @@ describe('browser.yml splits the checks into shards and merges their reports', (
   });
 
   it('merges every shard report once all shards end, then lists the tests and runs the one-suite check on the merge', () => {
-    expect(merge?.needs).toEqual(['browser', 'webkit']);
+    expect(merge?.needs).toEqual(['browser']);
     expect(merge?.if).toBe('${{ !cancelled() }}');
     const order = [
       'Download the shard reports',
