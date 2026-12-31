@@ -54,7 +54,7 @@ jobs:
         with:
           node-version: ${{ steps.node.outputs.version }}
           cache: npm
-      - uses: shyden-labs/repo-template/.github/actions/template-root@v0.5.2
+      - uses: shyden-labs/repo-template/.github/actions/template-root@v0.6.0
         id: template
       - name: The image is the locked Playwright's
         env:
@@ -145,7 +145,7 @@ jobs:
         with:
           node-version: ${{ steps.node.outputs.version }}
           cache: npm
-      - uses: shyden-labs/repo-template/.github/actions/template-root@v0.5.2
+      - uses: shyden-labs/repo-template/.github/actions/template-root@v0.6.0
         id: template
       - name: Install
         timeout-minutes: 10
@@ -224,7 +224,7 @@ jobs:
         with:
           node-version: ${{ steps.node.outputs.version }}
           cache: npm
-      - uses: shyden-labs/repo-template/.github/actions/template-root@v0.5.2
+      - uses: shyden-labs/repo-template/.github/actions/template-root@v0.6.0
         id: template
       - name: Install
         timeout-minutes: 10
