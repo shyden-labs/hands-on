@@ -1,6 +1,15 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { askEarly, finishSignIn, forgetOldKey, signedInAs, signOut, startSignIn, throughWorker } from '../../../game/sign-in.ts';
+import {
+  askEarly,
+  finishSignIn,
+  forgetOldKey,
+  signedInAs,
+  signInCheck,
+  signOut,
+  startSignIn,
+  throughWorker,
+} from '../../../game/sign-in.ts';
 
 /**
  * The page's side of Sign in with GitHub (shyden-labs/hands-on#185; plan
@@ -334,6 +343,11 @@ describe('askEarly', () => {
     expect(early({ share: () => tab() })).toEqual({ asked: [], answer: null });
   });
 
+  // The sign-in check asks for the cookie before /me can clear it (shyden-labs/hands-on#338), so the head waits.
+  it('asks nothing while the page runs its sign-in check', () => {
+    expect(early({ href: `${PAGE}#sign-in-check` })).toEqual({ asked: [], answer: null });
+  });
+
   it('asks nothing on the way back from GitHub, whose sign-in is not finished yet', () => {
     expect(early({ href: `${PAGE}?code=c1&state=s1` })).toEqual({ asked: [], answer: null });
   });
@@ -350,5 +364,51 @@ describe('askEarly', () => {
     // The page reads it only once it has loaded; until then the browser must not report it as unhandled.
     await new Promise((later) => setTimeout(later, 0));
     await expect(answer).rejects.toThrow('Failed to fetch');
+  });
+});
+
+// What the page shows at #sign-in-check (shyden-labs/hands-on#338): Mac Safari lost the sign-in after a quit, and its
+// stores cannot be read from the terminal, so the page says what it kept and what reached the Worker.
+describe('signInCheck', () => {
+  const ENDS = Date.UTC(2027, 5, 1, 8, 0, 0);
+  const SIGNED = String(Date.UTC(2026, 11, 30, 7, 0, 0));
+  const check = (over: Partial<Parameters<typeof signInCheck>[0]> = {}) =>
+    signInCheck({ worker: WORKER, repo: REPO, ask: worker(200, { cookie: 'kept', ends: ENDS }).ask, marker: SIGNED, ...over });
+
+  it('asks the Worker what cookie came, for this copy', async () => {
+    const { asked, ask } = worker(200, { cookie: 'none' });
+    await check({ ask });
+    expect(asked.map(({ url }) => url)).toEqual([`${WORKER}/cookie?repo=${REPO}`]);
+  });
+
+  it('a kept sign-in: the marker, the cookie and when it ends, storage access', async () => {
+    expect(await check({ access: () => Promise.resolve(true) })).toEqual([
+      'Signed-in marker in this browser: kept, from 2026-12-30T07:00:00.000Z',
+      'Cookie at the sign-in Worker: kept, its sign-in ends 2027-06-01T08:00:00.000Z',
+      'Storage access: granted',
+    ]);
+  });
+
+  it('a lost sign-in: no marker and no cookie, and storage access not granted', async () => {
+    expect(await check({ marker: null, ask: worker(200, { cookie: 'none' }).ask, access: () => Promise.resolve(false) })).toEqual([
+      'Signed-in marker in this browser: none',
+      'Cookie at the sign-in Worker: none came',
+      'Storage access: not granted',
+    ]);
+  });
+
+  it('a cookie the Worker cannot open, and a browser that offers no storage access', async () => {
+    expect(await check({ ask: worker(200, { cookie: 'unreadable' }).ask })).toEqual([
+      'Signed-in marker in this browser: kept, from 2026-12-30T07:00:00.000Z',
+      'Cookie at the sign-in Worker: one came that it cannot open',
+      'Storage access: not offered by this browser',
+    ]);
+  });
+
+  it('says so when the Worker cannot be reached or refuses, and when storage access fails', async () => {
+    const down = () => Promise.reject(new TypeError('Load failed'));
+    const lines = await check({ ask: down, access: () => Promise.reject(new Error('no')) });
+    expect(lines.slice(1)).toEqual(['Cookie at the sign-in Worker: could not be reached', 'Storage access: could not be read']);
+    expect((await check({ ask: worker(403, 'Not this page.').ask }))[1]).toBe('Cookie at the sign-in Worker: refused (403)');
   });
 });

@@ -178,7 +178,9 @@ export function askEarly({
   share: () => Pick<Keep, 'getItem'>;
   ask: typeof fetch;
 }): Promise<Response> | null {
-  if (new URL(href).searchParams.has('code')) return null;
+  const at = new URL(href);
+  // The sign-in check asks for the cookie before /me can clear it (shyden-labs/hands-on#338).
+  if (at.searchParams.has('code') || at.hash === '#sign-in-check') return null;
   try {
     if (share().getItem(`hands-on-signed-in:${repo}`) === null) return null;
   } catch {
@@ -188,6 +190,50 @@ export function askEarly({
   // The page meets a failure when it reads the answer; until then it must not count as unhandled.
   answer.catch(() => undefined);
   return answer;
+}
+
+/**
+ * What the page shows at #sign-in-check (shyden-labs/hands-on#338): whether this browser kept its signed-in marker, what
+ * cookie reached the sign-in Worker and when its sign-in ends, and whether the page has storage access
+ * (`document.hasStorageAccess`, Storage Access API). Read in a browser after a quit, it says which part was lost.
+ */
+export async function signInCheck({
+  worker,
+  repo,
+  ask,
+  marker,
+  access,
+}: {
+  worker: string;
+  repo: string;
+  ask: typeof fetch;
+  /** The marker's value as the page loaded, before anything removed it. */
+  marker: string | null;
+  access?: () => Promise<boolean>;
+}): Promise<string[]> {
+  const when = (ms: number) => new Date(ms).toISOString();
+  const kept = marker === null ? 'none' : `kept, from ${when(Number(marker))}`;
+  let cookie: string;
+  try {
+    const reply = await ask(`${worker}/cookie?repo=${repo}`);
+    if (reply.ok) {
+      const said = (await reply.json()) as { cookie: string; ends?: number };
+      if (said.cookie === 'kept') cookie = `kept, its sign-in ends ${when(Number(said.ends))}`;
+      else if (said.cookie === 'unreadable') cookie = 'one came that it cannot open';
+      else cookie = 'none came';
+    } else cookie = `refused (${reply.status})`;
+  } catch {
+    cookie = 'could not be reached';
+  }
+  let granted: string;
+  if (access) {
+    try {
+      granted = (await access()) ? 'granted' : 'not granted';
+    } catch {
+      granted = 'could not be read';
+    }
+  } else granted = 'not offered by this browser';
+  return [`Signed-in marker in this browser: ${kept}`, `Cookie at the sign-in Worker: ${cookie}`, `Storage access: ${granted}`];
 }
 
 /** Removes the key the page kept before the Worker kept it (shyden-labs/hands-on#185), so none is left to leak. */
