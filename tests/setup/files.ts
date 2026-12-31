@@ -6,3 +6,6 @@ export const UNIT_REFUSAL = 'tests/setup/unit-refusal.ts';
 export const NODE_WARNINGS = 'tests/setup/node-warnings.ts';
 
 export const UNIT_SETUP = [UNIT_REFUSAL, NODE_WARNINGS];
+
+/** Makes the run's RSA test keys once, before any file (shyden-labs/hands-on#331). */
+export const TEST_KEYS = 'tests/setup/test-keys.ts';
