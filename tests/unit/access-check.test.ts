@@ -1,11 +1,12 @@
-import { describe, it, expect, beforeAll, vi } from 'vitest';
-import { SignJWT, createLocalJWKSet, exportJWK, generateKeyPair, type JWTVerifyGetKey } from 'jose';
+import { createPublicKey } from 'node:crypto';
+import { describe, it, expect, beforeAll, inject, vi } from 'vitest';
+import { SignJWT, createLocalJWKSet, importPKCS8, type JWK, type JWTVerifyGetKey } from 'jose';
 
 /**
  * The DEV Worker's Access check (shyden-labs/repo-template#312; the v0.2.0 design, goal 5): a request is let
  * through only with a valid `Cf-Access-Jwt-Assertion`, checked the way Cloudflare documents (team key set,
- * issuer, audience) and its stricter reference (RS256 only, `exp` and `sub` required). Keys are made here,
- * so no test reaches the network.
+ * issuer, audience) and its stricter reference (RS256 only, `exp` and `sub` required). The keys are the unit run's
+ * own, made once before any file (tests/setup/test-keys.ts, shyden-labs/hands-on#331), so no test reaches the network.
  */
 
 // The default key set is Cloudflare's remote one; here it is stood in, so its address and caching are seen.
@@ -30,10 +31,9 @@ let signingKey: CryptoKey;
 let otherKey: CryptoKey;
 
 beforeAll(async () => {
-  const [mine, other] = await Promise.all([generateKeyPair('RS256'), generateKeyPair('RS256')]);
-  signingKey = mine.privateKey;
-  otherKey = other.privateKey;
-  const jwk = { ...(await exportJWK(mine.publicKey)), kid: 'k1', alg: 'RS256' };
+  const [mine, other] = inject('testKeys');
+  [signingKey, otherKey] = await Promise.all([importPKCS8(mine, 'RS256'), importPKCS8(other, 'RS256')]);
+  const jwk: JWK = { ...createPublicKey(mine).export({ format: 'jwk' }), kid: 'k1', alg: 'RS256' };
   keys = createLocalJWKSet({ keys: [jwk] });
   remote.keys = keys;
 });
@@ -97,14 +97,15 @@ describe('verifyAccess', () => {
   });
 
   it("refuses a PS256 token even when the key set's key does not name its algorithm", async () => {
-    const pss = await generateKeyPair('PS256');
-    const bare = createLocalJWKSet({ keys: [{ ...(await exportJWK(pss.publicKey)), kid: 'k2' }] });
+    const [, other] = inject('testKeys');
+    const pss = await importPKCS8(other, 'PS256');
+    const bare = createLocalJWKSet({ keys: [{ ...createPublicKey(other).export({ format: 'jwk' }), kid: 'k2' }] });
     const ps = await new SignJWT({ sub: 'user-1' })
       .setProtectedHeader({ alg: 'PS256', kid: 'k2' })
       .setAudience(AUD)
       .setIssuer(TEAM)
       .setExpirationTime('10m')
-      .sign(pss.privateKey);
+      .sign(pss);
     await expectRefused(verifyAccess(request('/', ps), { teamDomain: TEAM, aud: AUD, keys: bare }));
   });
 

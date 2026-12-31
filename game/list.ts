@@ -1,4 +1,5 @@
 import { HIDDEN } from './hidden.ts';
+import { count } from './numbers.ts';
 import { pick } from './pick.ts';
 import { STAGES } from './stages.ts';
 import type { Count, Grade, Medal, Tally } from './types.ts';
@@ -601,7 +602,7 @@ const RANKS = [
   'Infinite',
   'Apex',
 ];
-const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-GB')} ${n === 1 ? one : many}`;
+const plural = (n: number, one: string, many = `${one}s`) => `${count(n)} ${n === 1 ? one : many}`;
 const again = (n: number) => (n > 1 ? `, ${n} times` : '');
 
 export const LANGUAGES = [
@@ -782,8 +783,8 @@ ladder(
   'Sharpshooter',
 );
 ladder('Progress', 'Coder level', 'coder', 'Coder level', 'coder', (n) => `Reach coder level ${n}`, 'Coder');
-ladder('Progress', 'XP', 'xp', 'XP earned', 'xp', (n) => `Earn ${n.toLocaleString('en-GB')} XP`, 'XP');
-ladder('Progress', 'Collections', 'collector', 'Medals won', 'unlocked', (n) => `Win ${n.toLocaleString('en-GB')} medals`, 'Medal');
+ladder('Progress', 'XP', 'xp', 'XP earned', 'xp', (n) => `Earn ${count(n)} XP`, 'XP');
+ladder('Progress', 'Collections', 'collector', 'Medals won', 'unlocked', (n) => `Win ${count(n)} medals`, 'Medal');
 ladder('Progress', 'Collections', 'badges', 'Badges unlocked', 'badges', (n) => `Unlock ${plural(n, 'badge')} to wear`, 'Badge');
 
 ladder('Streaks', 'Streaks', 'daily', 'Day streak', 'streak', (n) => `Reach a ${n}-day streak`, 'Streak');
@@ -971,7 +972,7 @@ const roundOf = (size: number, name: string): Own =>
   once(
     `round-${size}`,
     name,
-    `Land on an XP total that is an exact multiple of ${size.toLocaleString('en-GB')}`,
+    `Land on an XP total that is an exact multiple of ${count(size)}`,
     size < 1000 ? String(size) : `${size / 1000}k`,
     'roundest',
     (m) => m.roundest >= size,

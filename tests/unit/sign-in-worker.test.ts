@@ -1,5 +1,4 @@
-import { generateKeyPairSync } from 'node:crypto';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 import { cookieName, open, seal, type Keys } from '../../workers/sign-in/cookie.ts';
 import worker, { forgetPages, handle, type Env } from '../../workers/sign-in/sign-in.ts';
 import { withRenewals } from '../durable-objects.ts';
@@ -9,7 +8,8 @@ import { withRenewals } from '../durable-objects.ts';
  * Task 1): it swaps a GitHub code for a token for a copy's own page, and sends a browser back only to that page.
  */
 
-const KEY = generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ type: 'pkcs8', format: 'pem' });
+// Made once for the whole run (tests/setup/test-keys.ts, shyden-labs/hands-on#331).
+const [KEY] = inject('testKeys');
 const COOKIE_KEY = Buffer.alloc(32, 5).toString('base64');
 /** Workers KV, stood in: what it holds, each entry gone once its expirationTtl has passed, and every write with its options. */
 const stored = new Map<string, string>();

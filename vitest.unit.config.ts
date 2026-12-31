@@ -1,5 +1,5 @@
 import type { ViteUserConfig } from 'vitest/config';
-import { UNIT_SETUP } from './tests/setup/files.ts';
+import { TEST_KEYS, UNIT_SETUP } from './tests/setup/files.ts';
 import { failOnWarnings } from './tests/setup/warnings.ts';
 
 // The unit suite: tests under tests/unit, 1 s per test and hook, no process or
@@ -11,7 +11,11 @@ export default {
   test: {
     include: ['tests/unit/**/*.test.ts'],
     setupFiles: UNIT_SETUP,
+    globalSetup: [TEST_KEYS],
     testTimeout: 1_000,
+    // At most half the CPUs: other projects build on the same laptop (shyden-labs/hands-on#331; Jest's CLI docs advise 50% where
+    // resources are limited).
+    maxWorkers: '50%',
     hookTimeout: 1_000,
     coverage: {
       provider: 'v8',

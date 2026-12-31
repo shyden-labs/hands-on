@@ -1,6 +1,7 @@
 // The player card: one picture for a README, which shows only images. Everything it needs is inside it, and it has its own
 // background, so it reads the same on a light page and a dark one.
 import { TOP } from './engine.ts';
+import { count } from './numbers.ts';
 import type { Grade } from './types.ts';
 
 export interface Player {
@@ -56,7 +57,7 @@ ${badgeImage}
 <text class="level" x="172" y="70">Coder level ${coder.n}, ${coder.title}</text>
 <rect x="172" y="82" width="${BAR}" height="10" rx="5" fill="#22304a"/>
 <rect class="done" x="172" y="82" height="10" rx="5" fill="url(#fill)" width="${done}"/>
-<text class="small" x="532" y="112" text-anchor="end">${(coder.next - xp).toLocaleString('en-GB')} XP to level ${coder.n + 1}</text>
+<text class="small" x="532" y="112" text-anchor="end">${count(coder.next - xp)} XP to level ${coder.n + 1}</text>
 <text class="small" x="172" y="134">Difficulty</text>
 <text class="small strong" x="172" y="157">${level} of ${TOP}, ${safe(player.stage)}</text>
 <text class="small" x="172" y="112">Streak: <tspan class="strong">${streak} ${streak === 1 ? 'day' : 'days'}</tspan></text>
