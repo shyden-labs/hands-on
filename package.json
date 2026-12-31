@@ -47,5 +47,8 @@
     "*": "prettier --write --ignore-unknown",
     "*.{ts,mts,cts,js,mjs,cjs}": "eslint --max-warnings 0"
   },
-  "prettier": "@shyden-labs/eslint-config/prettier"
+  "prettier": "@shyden-labs/eslint-config/prettier",
+  "overrides": {
+    "ws": "^8.23.4"
+  }
 }
