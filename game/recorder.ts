@@ -11,7 +11,7 @@ import { ACHIEVEMENTS, LANGUAGES, TOPICS } from './list.ts';
 import { ART, artOf } from './medals.ts';
 import { pick } from './pick.ts';
 import { reportLink } from './report.ts';
-import { askEarly, finishSignIn, forgetOldKey, SIGN_IN, signedInAs, signOut, startSignIn, throughWorker } from './sign-in.ts';
+import { askEarly, finishSignIn, forgetOldKey, SIGN_IN, signedInAs, signInCheck, signOut, startSignIn, throughWorker } from './sign-in.ts';
 import { pageStore } from './store.ts';
 import type { Entry, Grade, Mode, Scored } from './types.ts';
 
@@ -200,6 +200,7 @@ export function record(to: {
         finishSignIn,
         signOut,
         signedInAs,
+        signInCheck,
         throughWorker,
         forgetOldKey,
       ]

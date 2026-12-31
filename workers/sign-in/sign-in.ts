@@ -389,6 +389,16 @@ const fileWith = withKey(async (asked, key, origin, body) => {
 const file: Route = async (asked) =>
   FILES.has(asked.url.searchParams.get('name') ?? '') ? fileWith(asked) : new Response('Not one of the page’s files.', { status: 400 });
 
+/** What the browser sent, for the page's sign-in check (shyden-labs/hands-on#338): whether the cookie came, and when its
+ * sign-in ends. Nothing is asked of GitHub and no cookie is set, so the check changes nothing it reads. */
+const cookie = fromThePage(async (asked, origin) => {
+  const sealed = readCookie(asked.request, asked.repo);
+  if (!sealed) return Response.json({ cookie: 'none' }, { headers: cors(origin) });
+  const keys = await open(sealed, asked.repo, asked.env.COOKIE_KEY);
+  if (!keys) return Response.json({ cookie: 'unreadable' }, { headers: cors(origin) });
+  return Response.json({ cookie: 'kept', ends: keys.refreshExpires }, { headers: cors(origin) });
+});
+
 const ROUTES: Record<string, Route> = {
   'GET /callback': callback,
   'GET /installed': installed,
@@ -401,6 +411,8 @@ const ROUTES: Record<string, Route> = {
   'GET /file': file,
   'PUT /file': file,
   'OPTIONS /file': file,
+  'GET /cookie': cookie,
+  'OPTIONS /cookie': cookie,
 };
 
 export async function handle(
