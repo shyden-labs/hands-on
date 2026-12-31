@@ -15,6 +15,7 @@
 # HANDS_ON_PAGE_WAIT: seconds the finish waits for GitHub to publish the copy's page (3 minutes; the checks use 0).
 # HANDS_ON_OPEN_LOG: a file each page is written to instead of opened (the checks have no browser).
 # HANDS_ON_ONLY=finish: after step 5, show only the ending (the automatic checks use it).
+# HANDS_ON_REPO: the copy's repository and folder name (hands-on when unset), for a second copy beside the first.
 # GITHUB_TOKEN: used, when set, to read git's newest release from GitHub's API.
 
 $NodeVersion = '26.15.1'
@@ -22,13 +23,17 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 
+# The copy's repository and folder name (shyden-labs/hands-on#336): HANDS_ON_REPO lets a second copy sit beside the first.
+$copyName = if ($env:HANDS_ON_REPO) { $env:HANDS_ON_REPO } else { 'hands-on' }
+
 $script:HandsOn = @{
     Template = 'shyden-labs/hands-on'
     # The release this script is attached to, stamped by scripts/stamp-version.sh when the release is made; empty when
     # it is run from the repository (shyden-labs/hands-on#156).
     Version  = ''
     Tools    = Join-Path $HOME '.hands-on'
-    Copy     = Join-Path $HOME 'hands-on'
+    Name     = $copyName
+    Copy     = Join-Path $HOME $copyName
     Again    = 'Check the internet connection, then run this again.'
     Step     = 0
 }
@@ -338,18 +343,18 @@ function Copy-HandsOnRepository {
     }
     $account = Invoke-HandsOnLimited 'gh api user' 60 { & gh api user --jq .login }
     if ($LASTEXITCODE -ne 0) { Exit-HandsOn 'your GitHub account could not be read.' $script:HandsOn.Again }
-    Invoke-HandsOnLimited 'gh repo view' 60 { & gh repo view "$account/hands-on" *> $null }
+    Invoke-HandsOnLimited 'gh repo view' 60 { & gh repo view "$account/$($script:HandsOn.Name)" *> $null }
     if ($LASTEXITCODE -eq 0) {
-        Write-HandsOnLine "Your account already has a hands-on repository: downloading it to $copy."
+        Write-HandsOnLine "Your account already has a $($script:HandsOn.Name) repository: downloading it to $copy."
         Invoke-HandsOnChecked 'your copy could not be downloaded.' $script:HandsOn.Again {
-            Invoke-HandsOnLimited 'gh repo clone' 600 { & gh repo clone "$account/hands-on" $copy -- --quiet }
+            Invoke-HandsOnLimited 'gh repo clone' 600 { & gh repo clone "$account/$($script:HandsOn.Name)" $copy -- --quiet }
         }
         return
     }
     Push-Location $HOME
     try {
         Invoke-HandsOnChecked 'your copy could not be made on GitHub.' $script:HandsOn.Again {
-            Invoke-HandsOnLimited 'gh repo create' 600 { & gh repo create hands-on --template $script:HandsOn.Template --public --clone }
+            Invoke-HandsOnLimited 'gh repo create' 600 { & gh repo create $script:HandsOn.Name --template $script:HandsOn.Template --public --clone }
         }
     }
     finally { Pop-Location }
@@ -439,16 +444,16 @@ function Show-HandsOnFinish {
     # the command that starts the AI chosen, and the pre-release line with the bug link.
     $lines = @('')
     if ($page) { $lines += '   Your progress shows on your page:', '', "       $page" }
-    else { $lines += '   Your progress shows on your page. Its address', '   is under Settings, Pages, in your hands-on', '   repository on GitHub.' }
+    else { $lines += '   Your progress shows on your page. Its address', "   is under Settings, Pages, in your $($script:HandsOn.Name)", '   repository on GitHub.' }
     $lines += '',
         '   Updates come by themselves once a day (on by default).',
-        '   In your hands-on folder, run:',
+        "   In your $($script:HandsOn.Name) folder, run:",
         '',
         '       gh workflow run follow-releases       (update now)',
         '       gh workflow disable follow-releases   (turn updates off)',
         '       gh workflow enable follow-releases    (turn them on again)',
         '',
-        '   Or use the Actions tab of your hands-on repository on GitHub.',
+        "   Or use the Actions tab of your $($script:HandsOn.Name) repository on GitHub.",
         '   Everything else you can change is in the user guide:',
         '',
         '       https://github.com/shyden-labs/hands-on/blob/main/docs/using.md',
@@ -456,7 +461,7 @@ function Show-HandsOnFinish {
     foreach ($line in $lines) { Write-HandsOnLine $line }
     if (-not (Open-HandsOnCopy $repo $page)) {
         $waited = if ($env:HANDS_ON_PAGE_WAIT) { $env:HANDS_ON_PAGE_WAIT } else { '180' }
-        Exit-HandsOn "your page is not published yet, after waiting $waited s." "Your copy is set up. Your page shows at $page within a few minutes; if it does not, look under Settings, Pages, in your hands-on repository on GitHub."
+        Exit-HandsOn "your page is not published yet, after waiting $waited s." "Your copy is set up. Your page shows at $page within a few minutes; if it does not, look under Settings, Pages, in your $($script:HandsOn.Name) repository on GitHub."
     }
     # Design 4, fireworks, in bold white on green (Shyden, 2026-12-13, shyden-labs/hands-on#168); no colour with
     # NO_COLOR (no-color.org) or TERM=dumb. Each row is padded so the green makes one block.
@@ -532,10 +537,12 @@ function Open-HandsOnCopy([string]$Repo, [string]$Page) {
 }
 
 function Install-HandsOn {
+    # GitHub takes letters, digits, '.', '-' and '_' in a repository name, up to 100 of them, and never '.' or '..'.
+    if ($script:HandsOn.Name -notmatch '^[A-Za-z0-9._-]{1,100}$' -or $script:HandsOn.Name -in '.', '..') { Exit-HandsOn "HANDS_ON_REPO is not a name GitHub takes: '$($script:HandsOn.Name)'." 'Use up to 100 letters, digits, dots, dashes and underscores, or leave it unset.' }
     Write-HandsOnStep 'Getting ready'
     if ($script:HandsOn.Version) { Write-HandsOnLine "This is Hands-On $($script:HandsOn.Version)." } else { Write-HandsOnLine 'This is Hands-On from outside a release.' }
     Write-HandsOnLine "This installs Hands-On. It puts Node, GitHub's gh tool and git in the folder .hands-on in your home"
-    Write-HandsOnLine 'folder, signs you in to GitHub, and makes your own copy in hands-on.'
+    Write-HandsOnLine "folder, signs you in to GitHub, and makes your own copy in $($script:HandsOn.Name)."
     Write-HandsOnLine 'Hands-On is a pre-release, so there may be bugs. Please report any, with screenshots or a video, at'
     # The bug form, with the version and the system filled in (only the form's text fields take a value from the link).
     $bug = 'https://github.com/shyden-labs/hands-on/issues/new?template=bug.yml'

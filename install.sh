@@ -11,6 +11,7 @@
 # HANDS_ON_STOP_AT=sign-in: stop before signing in to GitHub; =copy: stop after it; =setup: stop before the setup
 # (the automatic checks use them). HANDS_ON_NEWEST: a folder holding the newest release's code, used instead of
 # downloading it (the automatic checks give the code under test).
+# HANDS_ON_REPO: the copy's repository and folder name (hands-on when unset), for a second copy beside the first.
 # HANDS_ON_PAGE_WAIT: seconds the finish waits for GitHub to publish the copy's page (3 minutes; the checks use 0).
 # HANDS_ON_ONLY=finish: after step 5, show only the ending (the automatic checks use it).
 # HANDS_ON_TTY: where the answers are typed (the terminal); the automatic checks give a file of answers.
@@ -28,7 +29,9 @@ case "$(uname -s)" in
 esac
 BUG="https://github.com/shyden-labs/hands-on/issues/new?template=bug.yml${VERSION:+&version=$VERSION}&system-version=$SYSTEM"
 TOOLS="$HOME/.hands-on"
-COPY="$HOME/hands-on"
+# The copy's repository and folder name (shyden-labs/hands-on#336): HANDS_ON_REPO lets a second copy sit beside the first.
+COPY_NAME="${HANDS_ON_REPO:-hands-on}"
+COPY="$HOME/$COPY_NAME"
 STEPS=9
 TTY="${HANDS_ON_TTY:-/dev/tty}"
 step=0
@@ -67,25 +70,25 @@ finish() {
     say "       $page"
   else
     say '   Your progress shows on your page. Its address'
-    say '   is under Settings, Pages, in your hands-on'
+    say "   is under Settings, Pages, in your $COPY_NAME"
     say '   repository on GitHub.'
   fi
   say ''
   say '   Updates come by themselves once a day (on by default).'
-  say '   In your hands-on folder, run:'
+  say "   In your $COPY_NAME folder, run:"
   say ''
   say '       gh workflow run follow-releases       (update now)'
   say '       gh workflow disable follow-releases   (turn updates off)'
   say '       gh workflow enable follow-releases    (turn them on again)'
   say ''
-  say '   Or use the Actions tab of your hands-on repository on GitHub.'
+  say "   Or use the Actions tab of your $COPY_NAME repository on GitHub."
   say '   Everything else you can change is in the user guide:'
   say ''
   say '       https://github.com/shyden-labs/hands-on/blob/main/docs/using.md'
   say ''
   if ! open_copy "$repo" "$page"; then
     fail "your page is not published yet, after waiting ${HANDS_ON_PAGE_WAIT:-180} s." \
-      "Your copy is set up. Your page shows at $page within a few minutes; if it does not, look under Settings, Pages, in your hands-on repository on GitHub."
+      "Your copy is set up. Your page shows at $page within a few minutes; if it does not, look under Settings, Pages, in your $COPY_NAME repository on GitHub."
   fi
   # Design 4, fireworks, in bold white on green (Shyden, 2026-12-13, shyden-labs/hands-on#168); no colour with NO_COLOR
   # (no-color.org) or TERM=dumb. Each row is padded so the green makes one block.
@@ -349,8 +352,14 @@ as_admin() {
 # --- 1. What will happen --------------------------------------------------------------------------------------
 next 'Getting ready'
 if [ -n "$VERSION" ]; then say "This is Hands-On $VERSION."; else say 'This is Hands-On from outside a release.'; fi
+# GitHub takes letters, digits, '.', '-' and '_' in a repository name, up to 100 of them, and never '.' or '..'.
+case "$COPY_NAME" in
+  ''|.|..|*[!A-Za-z0-9._-]*) fail "HANDS_ON_REPO is not a name GitHub takes: '$COPY_NAME'." 'Use letters, digits, dots, dashes and underscores only, or leave it unset.' ;;
+esac
+[ ${#COPY_NAME} -le 100 ] || fail "HANDS_ON_REPO is longer than GitHub's 100 characters: '$COPY_NAME'." 'Choose a shorter name, or leave it unset.'
+
 say 'This installs Hands-On. It puts Node and GitHub'"'"'s gh tool in the folder .hands-on in your home folder,'
-say 'installs git if this computer has none, signs you in to GitHub, and makes your own copy in hands-on.'
+say "installs git if this computer has none, signs you in to GitHub, and makes your own copy in $COPY_NAME."
 say 'Hands-On is a pre-release, so there may be bugs. Please report any, with screenshots or a video, at'
 say "$BUG"
 if [ -e "$COPY" ] && [ ! -d "$COPY/.git" ]; then
@@ -621,12 +630,12 @@ if [ -d "$COPY/.git" ]; then
   say "Your copy is already in $COPY."
 else
   account="$(limited 'gh api user' 60 gh api user --jq .login)" || fail 'your GitHub account could not be read.' "$AGAIN"
-  if limited 'gh repo view' 60 gh repo view "$account/hands-on" >/dev/null 2>&1; then
-    say "Your account already has a hands-on repository: downloading it to $COPY."
-    limited 'gh repo clone' 600 gh repo clone "$account/hands-on" "$COPY" -- --quiet ||
+  if limited 'gh repo view' 60 gh repo view "$account/$COPY_NAME" >/dev/null 2>&1; then
+    say "Your account already has a $COPY_NAME repository: downloading it to $COPY."
+    limited 'gh repo clone' 600 gh repo clone "$account/$COPY_NAME" "$COPY" -- --quiet ||
       fail 'your copy could not be downloaded.' "$AGAIN"
   else
-    (cd "$HOME" && limited 'gh repo create' 600 gh repo create hands-on --template "$TEMPLATE" --public --clone) ||
+    (cd "$HOME" && limited 'gh repo create' 600 gh repo create "$COPY_NAME" --template "$TEMPLATE" --public --clone) ||
       fail 'your copy could not be made on GitHub.' "$AGAIN"
     made=yes
   fi
