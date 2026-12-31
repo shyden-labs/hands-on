@@ -69,8 +69,8 @@ Or, by hand:
    Antigravity session has read it yet.
 5. For Claude Code, it also installs the Hands-On hooks in `~/.claude/settings.json`, keeping any already there: one
    makes Claude ask how hands-on to be at the start of every session, the other alerts you only when your choices allow
-   it. Claude Code's own alerts are turned off, because a hook cannot stop them. The hooks are untested: no real Claude
-   Code session has proven them yet.
+   it. Claude Code's own alerts are turned off, because a hook cannot stop them. Both hooks are proven in real Claude Code
+   sessions (shyden-labs/hands-on#30).
 6. For OpenAI Codex, it installs the same hooks in `~/.codex/hooks.json`, keeping any already there, and turns off
    Codex's own alerts in `~/.codex/config.toml`. Codex runs a new hook only once you trust it: start `codex`, type
    `/hooks`, and trust the Hands-On ones. These hooks are untested: no real Codex session has proven them yet.
@@ -110,7 +110,7 @@ format. It needs no API key of its own.
 
 | Assistant | How to add it | Tested |
 | --- | --- | --- |
-| Claude Code | Copy `skills/hands-on` into `~/.claude/skills/` | Yes (its hooks: not yet) |
+| Claude Code | Copy `skills/hands-on` into `~/.claude/skills/` | Yes, hooks included |
 | Aider | `aider --read skills/hands-on/SKILL.md` | Not yet |
 | A chat AI that reads no files | Open "For an AI that reads no files" on the page and copy the rules; nothing is enforced | Not yet |
 | Any other that reads Agent Skills | Copy `skills/hands-on` into its skills folder | Not yet |
