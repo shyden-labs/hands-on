@@ -1064,3 +1064,41 @@ describe('calling fetch as Cloudflare requires', () => {
     expect(answer.status).toBe(status);
   });
 });
+
+// What the browser sent, for the page's sign-in check (shyden-labs/hands-on#338): Mac Safari lost the sign-in after a
+// quit, and the terminal cannot read Safari's stores, so the page shows whether its cookie still reaches the Worker.
+describe('/cookie', () => {
+  it('with no cookie, says none came', async () => {
+    const answer = await handle(call('GET', `/cookie?repo=${REPO}`), ENV, gitHub().ask);
+    expect(answer.status).toBe(200);
+    expect(await answer.json()).toEqual({ cookie: 'none' });
+    expect(answer.headers.get('access-control-allow-credentials')).toBe('true');
+  });
+
+  it('with a cookie it cannot open, says so', async () => {
+    const theirs = await signedIn(KEYS, 'shyden-labs/other');
+    const moved = { cookie: theirs.cookie.replace(cookieName('shyden-labs/other'), cookieName(REPO)) };
+    const answer = await handle(call('GET', `/cookie?repo=${REPO}`, moved), ENV, gitHub().ask);
+    expect(await answer.json()).toEqual({ cookie: 'unreadable' });
+  });
+
+  it('with the cookie, gives the time its sign-in ends, asking GitHub nothing with its key and setting no cookie', async () => {
+    const { ask, seen } = gitHub();
+    const answer = await handle(call('GET', `/cookie?repo=${REPO}`, await signedIn()), ENV, ask);
+    expect(answer.status).toBe(200);
+    expect(await answer.json()).toEqual({ cookie: 'kept', ends: KEYS.refreshExpires });
+    expect(seen.some((s) => s.headers.get('authorization') === 'Bearer ghu_user')).toBe(false);
+    expect(answer.headers.get('set-cookie')).toBeNull();
+  });
+
+  it('answers only the copy’s own page', async () => {
+    const answer = await handle(call('GET', `/cookie?repo=${REPO}`, { origin: 'https://evil.test' }), ENV, gitHub().ask);
+    expect(answer.status).toBe(403);
+  });
+
+  it('lets the page ask, with its header, from its own origin', async () => {
+    const answer = await handle(at(`/cookie?repo=${REPO}`, { method: 'OPTIONS', headers: { origin: PAGE } }), ENV, gitHub().ask);
+    expect(answer.status).toBe(204);
+    expect(answer.headers.get('access-control-allow-origin')).toBe(PAGE);
+  });
+});
