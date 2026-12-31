@@ -319,6 +319,41 @@ test('only the signed-in owner can edit, and signing out takes the controls away
 });
 
 // The dialog follows WAI-ARIA's Dialog (Modal) pattern, and never closes by accident (shyden-labs/hands-on#187).
+// The page's sign-in check (shyden-labs/hands-on#338): what this browser kept and what reached the Worker, read in a
+// browser after a quit, where the stores cannot be read from outside.
+test('the sign-in check says what the browser kept, signed in and signed out, in light and dark', async ({ player }) => {
+  await standIn(player);
+  const lines = player.getByRole('region', { name: 'Sign-in check' }).getByRole('listitem');
+  await goSignIn(player);
+  await expect(signOut(player)).toBeVisible();
+  await player.goto(`${PAGES}#sign-in-check`);
+  await player.reload();
+  await expect(lines).toHaveText([
+    /^Signed-in marker in this browser: kept, from \d{4}-\d\d-\d\dT/,
+    /^Cookie at the sign-in Worker: kept, its sign-in ends \d{4}-\d\d-\d\dT/,
+    'Storage access: granted',
+  ]);
+  await expect(signOut(player), 'the check leaves the sign-in working').toBeVisible();
+  for (const colorScheme of ['light', 'dark'] as const)
+    await test.step(colorScheme, async () => {
+      await player.emulateMedia({ colorScheme });
+      expect.soft(await contrast(lines.first()), `the check's text, ${colorScheme}`).toBeGreaterThanOrEqual(4.5);
+    });
+
+  await signOut(player).click();
+  await expect(signIn(player)).toBeVisible();
+  await player.reload();
+  await expect(lines).toHaveText([
+    'Signed-in marker in this browser: none',
+    'Cookie at the sign-in Worker: none came',
+    'Storage access: granted',
+  ]);
+
+  await player.goto(PAGES);
+  await player.reload();
+  await expect(player.getByRole('region', { name: 'Sign-in check' }), 'shown only when asked for').toBeHidden();
+});
+
 test('the picture dialog keeps focus inside and closes only on purpose', async ({ player }) => {
   const github = await standIn(player);
   await goSignIn(player);
