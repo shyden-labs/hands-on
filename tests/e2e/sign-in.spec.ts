@@ -355,6 +355,9 @@ test('the sign-in check says what the browser kept, signed in and signed out, in
 });
 
 test('the picture dialog keeps focus inside and closes only on purpose', async ({ player }) => {
+  // One journey making every check: 25.3 s in WebKit on GitHub's macOS runner (run 53244245658, 2027-01-02) against the 30 s default, with no
+  // step hanging, so it gets Playwright's slow-test time (playwright.dev/docs/api/class-test#test-slow) (shyden-labs/hands-on#354).
+  test.slow();
   const github = await standIn(player);
   await goSignIn(player);
   const said = editor(player).locator('#cropSaid');
@@ -423,6 +426,9 @@ test('the picture dialog keeps focus inside and closes only on purpose', async (
 // The badge is chosen where the picture is (Shyden, 2026-12-14: "when they click the little edit icon (to change their
 // picture) they should also be able to equip any badges they have unlocked here (and also unequip)", shyden-labs/hands-on#224).
 test('the edit button also wears a badge or takes it off, each saved on its own', async ({ player }) => {
+  // One journey making every check: 25.6 s in WebKit on GitHub's macOS runner (run 53244245658, 2027-01-02) against the 30 s default, with no
+  // step hanging, so it gets Playwright's slow-test time (playwright.dev/docs/api/class-test#test-slow) (shyden-labs/hands-on#354).
+  test.slow();
   const github = await standIn(player);
   await goSignIn(player);
   await expect(change(player)).toBeVisible();
@@ -612,6 +618,9 @@ test('a reload signs out an account that no longer owns the copy, though GitHub 
 // One sign-in covers every tab of the browser, and Sign out ends it in every tab (Shyden, 2026-12-14: "i had 2 tabs.
 // one that was signed in, one that wasn't. when i refreshed both, they both remained in thier current state").
 test('a sign-in covers every tab of the browser, and Sign out ends it in every tab', async ({ player }) => {
+  // Two tabs in one journey: 26.0 s in WebKit on GitHub's macOS runner (run 53244245658, 2027-01-02) against the 30 s default, with no
+  // step hanging, so it gets Playwright's slow-test time (playwright.dev/docs/api/class-test#test-slow) (shyden-labs/hands-on#354).
+  test.slow();
   const github = await standIn(player);
   const other = await player.context().newPage();
   await serve(other, github);

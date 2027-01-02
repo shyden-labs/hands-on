@@ -164,6 +164,9 @@ test('on a wide screen, the drawer is open beside the content, goes to each sect
 });
 
 test('on narrower screens, a Sections button slides the drawer out over a dimmed page, and it closes again', async ({ player }) => {
+  // Three widths in one journey: 31.2 s in WebKit on GitHub's macOS runner (run 53244245658, 2027-01-02), timed out, against the 30 s default, with no
+  // step hanging, so it gets Playwright's slow-test time (playwright.dev/docs/api/class-test#test-slow) (shyden-labs/hands-on#354).
+  test.slow();
   const open = player.getByRole('button', { name: 'Sections', exact: true });
   const drawer = player.getByRole('navigation', { name: 'On this page' });
   const address = player.url();
@@ -218,6 +221,9 @@ test('on narrower screens, a Sections button slides the drawer out over a dimmed
 });
 
 test('Back to top shows only once scrolled past the first screen, and returns to the start', async ({ player }) => {
+  // Every width in one journey: 23.2 s in WebKit on GitHub's macOS runner (run 53244245658, 2027-01-02) against the 30 s default, with no
+  // step hanging, so it gets Playwright's slow-test time (playwright.dev/docs/api/class-test#test-slow) (shyden-labs/hands-on#354).
+  test.slow();
   const back = player.getByRole('button', { name: 'Back to top' });
   for (const width of [...WIDTHS, 1920])
     await test.step(`${width} pixels wide`, async () => {
