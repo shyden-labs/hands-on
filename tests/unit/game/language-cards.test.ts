@@ -32,6 +32,13 @@ describe('Platinum leaves the per-language cards out', () => {
     expect(platinum(['C'])?.goal).toBe(platinum(['TypeScript', 'Ruby', 'Zig'])?.goal);
   });
 
+  it('counts the fixed medals won, and none won on a language card', () => {
+    const p = progress([code({ language: 'C' })], {}, ['C']);
+    const won = p.achievements.filter((a) => a.on);
+    expect(won.some((a) => a.addOn)).toBe(true);
+    expect(p.achievements.find((a) => a.grade === 'platinum')?.have).toBe(won.filter((a) => !a.addOn).length);
+  });
+
   it('counts no per-language medal', () => {
     const fixed = medalsFor([]).filter((a) => a.grade !== 'platinum');
     expect(fixed.some((a) => a.card.startsWith('lang-'))).toBe(false);

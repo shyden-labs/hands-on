@@ -5,7 +5,7 @@
 
 import { BADGES } from './badges.ts';
 import { HIDDEN, holds, type Facts } from './hidden.ts';
-import { ACHIEVEMENTS, HOURS, ROUND } from './list.ts';
+import { ACHIEVEMENTS, HOURS, LANGUAGES, medalsFor, ROUND } from './list.ts';
 import { STAGES } from './stages.ts';
 import type { Entry, Medal, Scored, Tally } from './types.ts';
 
@@ -135,7 +135,8 @@ type RecordTally = 'language' | 'topic' | 'perMonth' | 'perDay';
 /** The mark of a tally not looked at yet. */
 const UNSEEN = Symbol('unseen');
 
-export function progress(log: Entry[], held: Held = {}) {
+export function progress(log: Entry[], held: Held = {}, languages: readonly string[] = LANGUAGES) {
+  const medals = medalsFor(languages);
   /** Each day's number, worked out once, as a log holds many answers a day. */
   const dayNumbers = new Map<string, number>();
   const dayNo = (day: string): number => {
@@ -167,6 +168,7 @@ export function progress(log: Entry[], held: Held = {}) {
     skills: 0,
     weekends: 0,
     unlocked: 0,
+    coreUnlocked: 0,
     badges: 0,
     skillMix: 0,
     langDay: 0,
@@ -861,6 +863,6 @@ export function progress(log: Entry[], held: Held = {}) {
     entries,
     days,
     dayTarget: DAY_TARGET,
-    achievements: ACHIEVEMENTS.map(({ read, ...a }) => ({ ...a, have: Math.min(read(m), a.goal), on: on.get(a.id) ?? '' })),
+    achievements: medals.map(({ read, ...a }) => ({ ...a, have: Math.min(read(m), a.goal), on: on.get(a.id) ?? '' })),
   };
 }

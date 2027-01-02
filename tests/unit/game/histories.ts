@@ -205,7 +205,7 @@ const ids =
  * many right answers for one).
  */
 export const BY_RULE: Share = (medal) =>
-  (medal.tally === 'unlocked' && medal.goal > 1400) || (medal.tally === 'coder' && medal.goal >= 100);
+  (medal.tally === 'unlocked' && medal.goal > 1400) || medal.tally === 'coreUnlocked' || (medal.tally === 'coder' && medal.goal >= 100);
 
 /** Each history, and the medals it must earn. */
 export const HISTORIES: Record<string, { build: () => Entry[]; share: Share }> = {
