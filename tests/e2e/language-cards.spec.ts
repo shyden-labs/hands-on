@@ -21,18 +21,19 @@ for (const scheme of ['light', 'dark'] as const)
 
     const first = card.locator('[data-id="lang-C-1"]');
     await expect(first, 'the first C medal is won').toBeVisible();
-    // Each medal is drawn as an <img> whose source is the picture's SVG, so the picture is read from that source.
-    const picture = first.locator('img.pic');
-    await expect(picture, 'the medal picture').toHaveAttribute('src', /^data:image\/svg\+xml,/);
-    const inks = await picture.evaluate((img: HTMLImageElement) => {
-      const source = decodeURIComponent(img.src.slice(img.src.indexOf(',') + 1));
-      const svg = new DOMParser().parseFromString(source, 'image/svg+xml');
-      const words = [...svg.querySelectorAll('text')].find((t) => t.textContent === '</>');
-      const tile = words?.previousElementSibling;
-      const stops = [...svg.querySelectorAll('#e stop')].map((s) => s.getAttribute('stop-color') ?? '');
-      return { words: words?.getAttribute('fill') ?? '', tile: tile?.getAttribute('fill') ?? '', stops };
-    });
-    expect(inks.words, 'the generic code picture').not.toBe('');
+    // Each medal is drawn as an <img> whose source is the picture's SVG. Its colours are read from that source as text,
+    // never parsed back into markup (CodeQL js/xss-through-dom).
+    const src = (await first.locator('img.pic').getAttribute('src')) ?? '';
+    expect(src, 'the medal picture').toMatch(/^data:image\/svg\+xml,/);
+    const source = decodeURIComponent(src.slice(src.indexOf(',') + 1));
+    const code = /<rect [^>]*fill="(#[0-9a-f]{3,6})"\/><text [^>]*fill="(#[0-9a-f]{3,6})">&lt;\/&gt;<\/text>/.exec(source);
+    expect(code, 'the generic code picture').not.toBeNull();
+    const glow = /<radialGradient id="e"[^>]*>(.*?)<\/radialGradient>/.exec(source)?.[1] ?? '';
+    const inks = {
+      tile: code?.[1] ?? '',
+      words: code?.[2] ?? '',
+      stops: [...glow.matchAll(/stop-color="(#[0-9a-f]{3,6})"/g)].map((m) => m[1] ?? ''),
+    };
     const ratio = (a: string, b: string) => {
       const lum = (colour: string) => {
         // '#fff' is '#ffffff' written short.
