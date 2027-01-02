@@ -60,6 +60,8 @@ export interface Tally {
   skills: number;
   weekends: number;
   unlocked: number;
+  /** Medals won outside the per-language cards: what Platinum counts. */
+  coreUnlocked: number;
   badges: number;
   skillMix: number;
   langDay: number;
@@ -159,6 +161,8 @@ export interface Medal {
   hidden?: boolean;
   /** On a card whose steps all count one thing, in rising goals: a step can only be won after the one before it. */
   rising?: boolean;
+  /** A per-language card's medal (shyden-labs/hands-on#40): an add-on, which Platinum does not count. */
+  addOn?: boolean;
   /** The one tally `read` looks at: a medal is looked at again only once that tally has changed. */
   tally: keyof Tally;
   /** For a medal counting one key of a record tally (one language, one skill): that key, so the medal is looked at again

@@ -221,7 +221,10 @@ describe('medals', () => {
     }
   });
   it('need every other one for platinum', () => {
-    expect(progress(times(3)).achievements.find((a) => a.grade === 'platinum')).toMatchObject({ on: '', goal: ACHIEVEMENTS.length - 1 });
+    expect(progress(times(3)).achievements.find((a) => a.grade === 'platinum')).toMatchObject({
+      on: '',
+      goal: ACHIEVEMENTS.filter((a) => !a.addOn).length - 1,
+    });
   });
   // Four small histories between them earn every medal but those proven by their rule (shyden-labs/hands-on#61).
   for (const [name, { build, share }] of Object.entries(HISTORIES))
@@ -255,7 +258,14 @@ describe('medals', () => {
   it('at the top of the medals-won ladder, coder level 100 and platinum, are won exactly at their goal', () => {
     const top = ACHIEVEMENTS.filter(BY_RULE);
     expect(top.map((a) => `${a.tally} ${a.goal}`).sort()).toEqual(
-      ['coder 100', 'unlocked 1500', 'unlocked 1600', 'unlocked 1650', 'unlocked 1700', `unlocked ${ACHIEVEMENTS.length - 1}`].sort(),
+      [
+        'coder 100',
+        'unlocked 1500',
+        'unlocked 1600',
+        'unlocked 1650',
+        'unlocked 1700',
+        `coreUnlocked ${ACHIEVEMENTS.filter((a) => !a.addOn).length - 1}`,
+      ].sort(),
     );
     const at = (tally: keyof Tally, n: number) => ({ [tally]: n }) as unknown as Tally;
     for (const medal of top) {

@@ -109,8 +109,9 @@ it('leaves every medal that was already there unchanged', () => {
     ]),
   );
   for (const medal of BEFORE) {
-    // The platinum asks for every other medal, so its goal grows with them; nothing else about it changes.
-    const was = medal['grade'] === 'platinum' ? { ...medal, goal: ACHIEVEMENTS.length - 1 } : medal;
+    // The platinum asks for every other medal but the per-language add-ons (shyden-labs/hands-on#40), so its goal grows
+    // with them; nothing else about it changes.
+    const was = medal['grade'] === 'platinum' ? { ...medal, goal: ACHIEVEMENTS.filter((a) => !a.addOn).length - 1 } : medal;
     expect(now.get(String(medal['id'])), String(medal['id'])).toEqual(was);
   }
 });

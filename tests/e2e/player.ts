@@ -47,12 +47,14 @@ const CHECKS = [
 ];
 
 /** Builds the real page for a player with this log, as the recorder builds it. */
-function build(log: Entry[], suspended: string[]): string {
+function build(log: Entry[], suspended: string[], languages?: string[]): string {
   const root = mkdtempSync(join(tmpdir(), 'hands-on-page-'));
   copyFileSync('page.html', join(root, 'page.html'));
   writeFileSync(join(root, 'log.json'), JSON.stringify(log));
   const days = Object.fromEntries(suspended.map((day) => [day, 'checked']));
   if (suspended.length) writeFileSync(join(root, 'limits.json'), JSON.stringify({ looked: 0, days }));
+  // The languages the player's projects use, as `npm run languages` saves them (shyden-labs/hands-on#40).
+  if (languages) writeFileSync(join(root, 'languages.json'), JSON.stringify(languages));
   record({
     root,
     args: [],
@@ -70,10 +72,10 @@ function build(log: Entry[], suspended: string[]): string {
  * The page, open, at the moment it was built. Nothing outside this machine is fetched, and no script may fail.
  * `rightToday` is how many the player got right today (six unless a test says otherwise; fewer means only those, in one
  * project); `owner` puts the owner's token in the tab, as signing in with GitHub does (shyden-labs/hands-on#185). `story` is a whole log to
- * use instead, with the days (such as 2026-12-10) the AI's usage limit suspended, already checked. It is one object, not
+ * use instead, with the days (such as 2026-12-10) the AI's usage limit suspended, already checked, and `languages`, the scanned languages.json if any. It is one object, not
  * two arrays, because Playwright reads an array whose second item is an object as a value with its options.
  */
-type Story = { log: Entry[]; suspended: string[] };
+type Story = { log: Entry[]; suspended: string[]; languages?: string[] };
 export const test = base.extend<{ rightToday: number; owner: boolean; story: Story; player: Page }>({
   rightToday: [LOG.length, { option: true }],
   owner: [false, { option: true }],
@@ -90,7 +92,7 @@ export const test = base.extend<{ rightToday: number; owner: boolean; story: Sto
         sessionStorage.setItem('hands-on-token', 'ghu_owner');
       });
     await page.clock.setFixedTime(NOW);
-    await page.goto(build(log, story.suspended));
+    await page.goto(build(log, story.suspended, story.languages));
     await use(page);
     base.expect(errors).toEqual([]);
   },
