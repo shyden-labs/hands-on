@@ -1301,3 +1301,5 @@ const PLATINUM: Medal = {
   read: (m) => m.unlocked,
 };
 export const ACHIEVEMENTS: Medal[] = [...all, PLATINUM];
+// Stub for the red tests of shyden-labs/hands-on#40 slice 3: the real list follows the scanned languages.
+export const medalsFor = (languages: readonly string[]): Medal[] => ACHIEVEMENTS.filter((a) => !languages.includes(a.id));
