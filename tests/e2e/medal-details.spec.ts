@@ -5,6 +5,9 @@
 import { contrast, expect, test, WIDTHS } from './player.ts';
 
 test('pressing a medal opens its details under it, on screen, and closes them again', async ({ player }) => {
+  // Two medals at four widths in one journey: 18.9 to 23.5 s in WebKit on GitHub's macOS runner, 31.1 s on a slower one,
+  // against the 30 s default (shyden-labs/hands-on#349). Playwright's test.slow() triples it, as the card test below does.
+  test.slow();
   await player.locator('#nav').getByRole('button', { name: 'Progress' }).click();
   const track = player.locator('article.track', { has: player.getByRole('heading', { name: 'Right answers', exact: true }) });
   const first = track.locator('[data-id="wins-1"]');
