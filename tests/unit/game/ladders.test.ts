@@ -12,12 +12,14 @@ const LADDERS = [
   ...['wins', 'coder', 'xp', 'collector', 'daily', 'active', 'weekly', 'monthly', 'double', 'flawless', 'freeze', 'frozen'],
   ...['again', 'run', 'days', 'burst', 'comeback', 'miss', 'lines', 'biggest', 'blanks', 'alt', 'actions', 'projects'],
   ...['weekend', 'kept', 'kind', 'morning'],
+  // Languages used: the player's scanned languages have no ceiling (ruled 2026-12-12 on shyden-labs/hands-on#40).
+  'languages',
   ...LANGUAGES.map((l) => `lang-${l}`),
   // The skills there were before shyden-labs/hands-on#37; the 16 added in shyden-labs/hands-on#40 start with all 25 steps.
   ...TOPICS.slice(0, 16).map(([id]) => `topic-${id}`),
 ];
 /** Cards whose count has a ceiling the 15 steps already reach or that later tickets raise, and sets of particular things. */
-const KEPT = ['level', 'badges', 'languages', 'skills', 'mix', 'langday', 'hours', 'hour', 'day', 'month', 'date', 'fun'];
+const KEPT = ['level', 'badges', 'skills', 'mix', 'langday', 'hours', 'hour', 'day', 'month', 'date', 'fun'];
 
 const steps = (card: string) => ACHIEVEMENTS.filter((a) => a.card === card);
 

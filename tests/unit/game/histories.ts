@@ -10,6 +10,14 @@ import { code } from './answers.ts';
 const date = (d: number) => new Date(Date.UTC(2027, 0, 1 + d)).toISOString().slice(0, 10);
 const pick = <T>(list: readonly T[], i: number): T[] => list.slice(i % list.length, (i % list.length) + 1);
 
+/** Languages a player's GitHub projects can add beyond the first 16 (shyden-labs/hands-on#40), enough for Languages used's
+ * top step of 50. */
+const SCANNED = [
+  ...['C', 'C++', 'C#', 'PHP', 'Dart', 'Scala', 'Elixir', 'Lua', 'R', 'Zig', 'HCL', 'Dockerfile', 'GraphQL', 'Haskell'],
+  ...['Clojure', 'Erlang', 'OCaml', 'F#', 'Perl', 'Objective-C', 'Groovy', 'Julia', 'Nim', 'Crystal', 'Elm', 'Svelte'],
+  ...['Vue', 'SCSS', 'PowerShell', 'Makefile', 'Nix', 'Solidity', 'Fortran', 'MATLAB'],
+];
+
 /** Two years of everyday play: one language and one skill a day, busy days, quiet days, misses, the hidden medals' proof. */
 function breadth(): Entry[] {
   const log: Entry[] = [];
@@ -180,6 +188,13 @@ function together(): Entry[] {
   return log;
 }
 
+/** One day with a right answer in each of 50 languages: the first 16 and 34 a player's projects can add. */
+function scanned(): Entry[] {
+  return [...LANGUAGES, ...SCANNED].map((language, i) =>
+    code({ at: `${date(0)}T${String(8 + Math.floor(i / 60)).padStart(2, '0')}:${String(i % 60).padStart(2, '0')}`, language }),
+  );
+}
+
 function modes(): Entry[] {
   const log: Entry[] = [];
   for (let d = 0; d < 500; d++) for (const mode of ['partial', 'full'] as const) log.push(code({ at: `${date(d)}T10:00`, mode }));
@@ -216,7 +231,6 @@ export const HISTORIES: Record<string, { build: () => Entry[]; share: Share }> =
         'alternatives',
         'bestDay',
         'langDay',
-        'languages',
         'mornings',
         'perfectDay',
         'skillMix',
@@ -281,6 +295,7 @@ export const HISTORIES: Record<string, { build: () => Entry[]; share: Share }> =
     share: tallies('marathons', 'tiny', 'oneLanguage', 'roundest', 'palindromes', 'modes', 'luckySevens'),
   },
   modes: { build: modes, share: tallies('partialDays', 'fullDays') },
+  scanned: { build: scanned, share: tallies('languages') },
   playStyle: {
     build: playStyle,
     share: tallies('topCombos', 'bests', 'projDay', 'projWeek', 'multiDays', 'switches'),
