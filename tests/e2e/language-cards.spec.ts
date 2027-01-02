@@ -21,13 +21,18 @@ for (const scheme of ['light', 'dark'] as const)
 
     const first = card.locator('[data-id="lang-C-1"]');
     await expect(first, 'the first C medal is won').toBeVisible();
-    await expect(first.locator('svg'), 'the generic code picture').toContainText('</>');
-    const inks = await first.locator('svg').evaluate((svg) => {
+    // Each medal is drawn as an <img> whose source is the picture's SVG, so the picture is read from that source.
+    const picture = first.locator('img.pic');
+    await expect(picture, 'the medal picture').toHaveAttribute('src', /^data:image\/svg\+xml,/);
+    const inks = await picture.evaluate((img: HTMLImageElement) => {
+      const source = decodeURIComponent(img.src.slice(img.src.indexOf(',') + 1));
+      const svg = new DOMParser().parseFromString(source, 'image/svg+xml');
       const words = [...svg.querySelectorAll('text')].find((t) => t.textContent === '</>');
       const tile = words?.previousElementSibling;
       const stops = [...svg.querySelectorAll('#e stop')].map((s) => s.getAttribute('stop-color') ?? '');
       return { words: words?.getAttribute('fill') ?? '', tile: tile?.getAttribute('fill') ?? '', stops };
     });
+    expect(inks.words, 'the generic code picture').not.toBe('');
     const ratio = (a: string, b: string) => {
       const lum = (colour: string) => {
         // '#fff' is '#ffffff' written short.
