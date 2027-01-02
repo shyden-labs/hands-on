@@ -94,6 +94,8 @@ jobs:
         with:
           persist-credentials: false
       - name: From scratch, beside the runner's own tools
+        # Below the job's 20, so a stall fails here and the log, with its last phase, is kept (shyden-labs/hands-on#352).
+        timeout-minutes: 12
         env:
           # Signed in as the job, for the step after sign-in (shyden-labs/hands-on#86); read-only, like the job.
           GH_TOKEN: ${{ github.token }}

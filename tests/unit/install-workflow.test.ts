@@ -11,13 +11,23 @@ interface Step {
   env?: Record<string, string>;
 }
 const workflow = parse(readFileSync('.github/workflows/install.yml', 'utf8')) as {
-  jobs: Record<string, { 'runs-on'?: string; permissions?: Record<string, string>; steps: Step[] }>;
+  jobs: Record<string, { 'runs-on'?: string; 'timeout-minutes'?: number; permissions?: Record<string, string>; steps: Step[] }>;
 };
 
 // GitHub's arm64 Macs ran short in December 2026 and the macOS install got no runner, so it uses the free Intel pool on
 // macOS 26, Shyden's choice (shyden-labs/hands-on#330).
 it('runs the macOS install on the macOS 26 Intel pool', () => {
   expect(workflow.jobs['macos']?.['runs-on']).toBe('macos-26-intel');
+});
+
+// Run 53241121968 stalled in the macOS install and was cut off at the job's 20 minutes with no log kept at all
+// (shyden-labs/hands-on#352). Its own limit fails the step first, so the job ends normally and the log shows the phase.
+// The longest of 20 green runs took 391 s.
+it('bounds the macOS install step below the job, so a stall fails with its log kept', () => {
+  const job = workflow.jobs['macos'];
+  const step = job?.steps.find((s) => s.run?.includes('tests/install/unix.sh mac'));
+  expect(step?.['timeout-minutes']).toBe(12);
+  expect(step?.['timeout-minutes']).toBeLessThan(job?.['timeout-minutes'] ?? 0);
 });
 
 it("gives the Windows install the job's own read-only token", () => {
