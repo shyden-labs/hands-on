@@ -603,6 +603,8 @@ export const ART: Record<string, Picture> = {
   ...Object.fromEntries(
     Object.entries(langInk).map(([k, [light, dark]]) => [`lang-${k}`, [light, dark, langs[k as Lang]] satisfies Picture]),
   ),
+  // A scanned language outside the 16 (shyden-labs/hands-on#40): one generic code tile in neutral inks.
+  'lang-code': ['#c8ccd6', '#2a2e38', tile('&lt;/&gt;', '#5a6070', W, 22)],
   ...Object.fromEntries(Object.entries(skills).map(([k, v]) => [`topic-${k}`, v])),
   platinum: [
     '#d8c8ff',
@@ -829,5 +831,6 @@ export function artOf(id: string): { key: string; word?: string } {
   if (key === 'stage') return { key, word: tail };
   if (key === 'break') return { key, word: `${tail}d` };
   if (key === 'month') return { key: 'month-all' };
+  if (key.startsWith('lang-') && !ART[key]) return { key: 'lang-code' };
   return { key };
 }

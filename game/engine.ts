@@ -5,7 +5,7 @@
 
 import { BADGES } from './badges.ts';
 import { HIDDEN, holds, type Facts } from './hidden.ts';
-import { ACHIEVEMENTS, HOURS, LANGUAGES, medalsFor, ROUND } from './list.ts';
+import { HOURS, LANGUAGES, medalsFor, ROUND } from './list.ts';
 import { STAGES } from './stages.ts';
 import type { Entry, Medal, Scored, Tally } from './types.ts';
 
@@ -102,7 +102,6 @@ export function heldUntilChecked(held: Held, built: number, today: number): Held
 const comboBonus = (combo: number) => Math.min(combo, 10) * 2;
 const add = (counts: Record<string, number>, key: string | number) => (counts[key] = (counts[key] ?? 0) + 1);
 
-/** Everything the page shows, from the log, oldest entry first. */
 /** A rising card's steps, won in turn, or one other medal on its own; `next` is the first step still to win. */
 interface Group {
   steps: Medal[];
@@ -113,11 +112,11 @@ interface Group {
  * won in turn, and every other medal as a group of its own. Looking only at each group's next step, and only once its
  * tally has changed, keeps working out the medals quick.
  */
-function lockedGroups(): { tally: keyof Tally; key: string | undefined; groups: Group[] }[] {
+function lockedGroups(medals: readonly Medal[]): { tally: keyof Tally; key: string | undefined; groups: Group[] }[] {
   // A medal naming a key of its tally is grouped with that key alone, so only that key's count is watched for it.
   const byTally = new Map<string, { tally: keyof Tally; key: string | undefined; groups: Group[] }>();
   let last: Group | undefined;
-  for (const medal of ACHIEVEMENTS) {
+  for (const medal of medals) {
     if (medal.rising && last?.steps[0]?.rising && last.steps[0].card === medal.card) {
       last.steps.push(medal);
       continue;
@@ -135,8 +134,14 @@ type RecordTally = 'language' | 'topic' | 'perMonth' | 'perDay';
 /** The mark of a tally not looked at yet. */
 const UNSEEN = Symbol('unseen');
 
+/**
+ * Everything the page shows, from the log, oldest entry first. `languages` are the ones the player's projects use
+ * (languages.json), each with its own card; without a scan, the built-in ones.
+ */
 export function progress(log: Entry[], held: Held = {}, languages: readonly string[] = LANGUAGES) {
   const medals = medalsFor(languages);
+  /** Each medal's place in the list, to put medals won together back in the list's order. */
+  const place = new Map(medals.map((a, i) => [a, i]));
   /** Each day's number, worked out once, as a log holds many answers a day. */
   const dayNumbers = new Map<string, number>();
   const dayNo = (day: string): number => {
@@ -249,7 +254,7 @@ export function progress(log: Entry[], held: Held = {}, languages: readonly stri
   const on = new Map<string, string>();
   // Only what has not been won yet is looked at again: on a rising card, only its lowest step still locked.
   // With each tally, its mark when its medals were last looked at. The medals naming a key are kept by that key instead.
-  const watched = lockedGroups();
+  const watched = lockedGroups(medals);
   let locked = watched
     .filter((w) => w.key === undefined)
     .map((w): { tally: keyof Tally; groups: Group[]; mark: unknown } => ({ tally: w.tally, groups: w.groups, mark: UNSEEN }));
@@ -746,21 +751,22 @@ export function progress(log: Entry[], held: Held = {}, languages: readonly stri
     }
     touched.clear();
     // Medals from the keys come after the rest, so put them back in the list's order.
-    if (won.length > 1) won.sort((a, b) => ACHIEVEMENTS.indexOf(a) - ACHIEVEMENTS.indexOf(b));
+    if (won.length > 1) won.sort((a, b) => (place.get(a) ?? 0) - (place.get(b) ?? 0));
     // A tally with every medal won is not looked at again.
     if (done) locked = locked.filter((still) => still.groups.length);
     return won;
   };
 
   /** The medals won by what has just been counted. */
-  const award = (day: string, facts: Facts): typeof ACHIEVEMENTS => {
+  const award = (day: string, facts: Facts): Medal[] => {
     find(facts);
     // Collecting medals earns medals, so look again until nothing more unlocks.
-    const earned: typeof ACHIEVEMENTS = [];
+    const earned: Medal[] = [];
     for (let more = look(); more.length; more = look()) {
       for (const a of more) {
         on.set(a.id, day);
         m.badges += Number(UNLOCKS.has(a.id));
+        m.coreUnlocked += Number(!a.addOn);
       }
       earned.push(...more);
       m.unlocked = on.size;

@@ -7,7 +7,7 @@ import { addResult, dayDetail } from './day.ts';
 import { DAY_TARGET, dayNumber, heldUntilChecked, LEVELS, progress, streakOf, TOP } from './engine.ts';
 import { isMode } from './hooks.ts';
 import { localTime, markChecked, suspendedDays } from './limits.ts';
-import { ACHIEVEMENTS, LANGUAGES, TOPICS } from './list.ts';
+import { LANGUAGES, TOPICS } from './list.ts';
 import { ART, artOf } from './medals.ts';
 import { pick } from './pick.ts';
 import { reportLink } from './report.ts';
@@ -131,14 +131,15 @@ export function record(to: {
   if (checked) markChecked(at('limits.json'), today);
   const suspended = suspendedDays({ ...to, file: at('limits.json'), since: logDays[0] ?? today, today, logDays });
   const held = Object.fromEntries(Object.entries(suspended).map(([day, state]) => [dayNumber(day), state]));
-  const p = progress(log, held);
+  const p = progress(log, held, languages);
   const streak = streakOf(p.days, dayNumber(stamp), DAY_TARGET, held);
-  const badges = BADGES.map((badge) => {
-    const { name, on, what, have, goal, tab } = pick(
-      p.achievements.filter((a) => a.id === badge.needs),
-      0,
-    );
-    return { ...badge, on, what, have, goal, tab, medal: name };
+  // A badge whose medal is on a language card the player's projects do not use is left out with that card.
+  const medals = new Map(p.achievements.map((a) => [a.id, a]));
+  const badges = BADGES.flatMap((badge) => {
+    const medal = medals.get(badge.needs);
+    if (!medal) return [];
+    const { name, on, what, have, goal, tab } = medal;
+    return [{ ...badge, on, what, have, goal, tab, medal: name }];
   });
 
   const said: string[] = [];
@@ -230,7 +231,7 @@ export function record(to: {
     said.push(...celebrations(last, { title: p.coder.title, streak: streak.run }));
     for (const b of badges) if (last.earned.includes(b.medal)) said.push(`CELEBRATE, BADGE UNLOCKED: ${b.name}. ${b.says}`);
     const won = last.medals.join('; ') || 'none this time';
-    said.push(`XP: +${last.xp}, total ${p.xp}. Medals won: ${won} (${p.unlocked} of ${ACHIEVEMENTS.length})`);
+    said.push(`XP: +${last.xp}, total ${p.xp}. Medals won: ${won} (${p.unlocked} of ${p.achievements.length})`);
   }
   const { what, about } = pick(LEVELS, p.level - 1);
   said.push(

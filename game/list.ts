@@ -1090,24 +1090,31 @@ card('Craft', 'Projects', 'together', 'Projects side by side', [
 ladder('Languages', 'Languages', 'languages', 'Languages used', 'languages', (n) => `Write in ${n} languages`, 'Language');
 ladder('Languages', 'Languages', 'langday', 'Languages in one day', 'langDay', (n) => `Write in ${n} languages in one day`, 'Switch');
 const EACH = [1, 2, 3, 5, 10, 15, 20, 25, 30, 40, 50, 60, 75, 90, 100, 125, 150, 175, 200, 250, 300, 350, 400, 450, 500];
-for (const l of LANGUAGES)
-  card(
-    'Languages',
-    'Languages',
-    `lang-${l}`,
-    l,
-    EACH.map((goal, i) => ({
+/**
+ * One rising card per language the player's projects use (shyden-labs/hands-on#40, ruled 2026-12-12): add-ons, like
+ * PlayStation's add-on trophies, so Platinum leaves them out. The ids stay `lang-<language>-<goal>`, so medals already won stay won.
+ */
+const languageCards = (languages: readonly string[]): Medal[] =>
+  languages.flatMap((l) =>
+    EACH.map((goal, i): Medal => ({
       id: `lang-${l}-${goal}`,
       name: i ? `${l} ${pick(RANKS, i)}` : `First ${l}`,
       goal,
       what: `Get ${plural(goal, 'piece')} of ${l} right`,
+      tab: 'Languages',
+      group: 'Languages',
+      card: `lang-${l}`,
+      title: l,
+      grade: grade(i),
       tally: 'language',
       key: l,
       read: (m) => m.language[l] ?? 0,
+      rising: true,
+      addOn: true,
     })),
-
-    true,
   );
+/** Where the language cards go in the list: after the Languages ladders, as before. */
+const LANGUAGE_CARDS_AT = all.length;
 
 ladder('Skills', 'Skills', 'skills', 'Range of skills', 'skills', (n) => `Get ${n} different skills right`, 'Skill');
 ladder('Skills', 'Skills', 'mix', 'Skills in one day', 'skillMix', (n) => `Get ${n} different skills right in one day`, 'Medley');
@@ -1297,9 +1304,15 @@ const PLATINUM: Medal = {
   grade: 'platinum',
   goal: all.length,
   what: 'Win every other medal',
-  tally: 'unlocked',
-  read: (m) => m.unlocked,
+  tally: 'coreUnlocked',
+  read: (m) => m.coreUnlocked,
 };
-export const ACHIEVEMENTS: Medal[] = [...all, PLATINUM];
-// Stub for the red tests of shyden-labs/hands-on#40 slice 3: the real list follows the scanned languages.
-export const medalsFor = (languages: readonly string[]): Medal[] => ACHIEVEMENTS.filter((a) => !languages.includes(a.id));
+/** Every medal for a player whose projects use these languages: the fixed set, their language cards and Platinum. */
+export const medalsFor = (languages: readonly string[]): Medal[] => [
+  ...all.slice(0, LANGUAGE_CARDS_AT),
+  ...languageCards(languages),
+  ...all.slice(LANGUAGE_CARDS_AT),
+  PLATINUM,
+];
+/** The medals with no scan of the player's projects: the built-in languages, as the recorder falls back to. */
+export const ACHIEVEMENTS: Medal[] = medalsFor(LANGUAGES);
