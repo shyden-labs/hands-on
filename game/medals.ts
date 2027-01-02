@@ -604,7 +604,7 @@ export const ART: Record<string, Picture> = {
     Object.entries(langInk).map(([k, [light, dark]]) => [`lang-${k}`, [light, dark, langs[k as Lang]] satisfies Picture]),
   ),
   // A scanned language outside the 16 (shyden-labs/hands-on#40): one generic code tile in neutral inks.
-  'lang-code': ['#c8ccd6', '#2a2e38', tile('&lt;/&gt;', '#5a6070', W, 22)],
+  'lang-code': ['#e4e7ee', '#1e2129', tile('&lt;/&gt;', '#6e7488', W, 22)],
   ...Object.fromEntries(Object.entries(skills).map(([k, v]) => [`topic-${k}`, v])),
   platinum: [
     '#d8c8ff',
