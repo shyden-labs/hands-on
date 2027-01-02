@@ -1091,6 +1091,8 @@
         --hi: #f0a772;
         --lo: #7a3a12;
         --mi: #1f0c00;
+        /* --m drives the glows and dots; the tag's own stops are a touch lighter so its words reach 4.5:1 (Refs shyden-labs/hands-on#346). */
+        --tag: #bd6a32;
       }
       .t1 {
         --m: #b9c4d4;
@@ -1112,7 +1114,7 @@
       }
       .metal {
         display: inline-block;
-        background: linear-gradient(150deg, var(--hi), var(--m) 50%, var(--m));
+        background: linear-gradient(150deg, var(--hi), var(--tag, var(--m)) 50%, var(--tag, var(--m)));
         color: var(--mi) !important;
         font:
           700 13px/1 'Instrument Sans',
