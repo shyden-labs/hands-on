@@ -140,8 +140,6 @@ const UNSEEN = Symbol('unseen');
  */
 export function progress(log: Entry[], held: Held = {}, languages: readonly string[] = LANGUAGES) {
   const medals = medalsFor(languages);
-  /** Each medal's place in the list, to put medals won together back in the list's order. */
-  const place = new Map(medals.map((a, i) => [a, i]));
   /** Each day's number, worked out once, as a log holds many answers a day. */
   const dayNumbers = new Map<string, number>();
   const dayNo = (day: string): number => {
@@ -751,7 +749,7 @@ export function progress(log: Entry[], held: Held = {}, languages: readonly stri
     }
     touched.clear();
     // Medals from the keys come after the rest, so put them back in the list's order.
-    if (won.length > 1) won.sort((a, b) => (place.get(a) ?? 0) - (place.get(b) ?? 0));
+    if (won.length > 1) won.sort((a, b) => medals.indexOf(a) - medals.indexOf(b));
     // A tally with every medal won is not looked at again.
     if (done) locked = locked.filter((still) => still.groups.length);
     return won;
